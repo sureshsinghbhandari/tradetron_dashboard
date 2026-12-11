@@ -1,0 +1,385 @@
+# Tradetron P&L Dashboard
+
+A local, read-only dashboard that shows P&L and positions for **several Tradetron accounts
+on one screen**. It runs on your PC (no cloud, no database) and talks to Tradetron's
+official **Developer API**.
+
+- Total P&L across all accounts, with capital, return on capital, open positions and the best and worst deployment
+- P&L by account (bar chart) and today's combined P&L curve
+- **By account** view: every deployment with status, open legs, capital, P&L and return; click a deployment to see its positions (symbol, side, qty, entry, LTP or exit, P&L, open or closed)
+- **All positions** view: one sortable table of every leg across all accounts
+- **India / US switch**: see only your Indian (₹) or US ($) strategies, each with its own totals and charts
+- **Notifications** view: Tradetron's engine notifications (status changes, orders, errors) for every account, saved locally so they outlast Tradetron's 24-hour window, with download or save as CSV/JSON named after the strategy
+- **Local API** so your own scripts can read notifications by account or deployment (see [Local API](#local-api-for-your-own-scripts))
+- Live and paper deployments kept apart ("Include paper" switch), "Hide amounts" for screen sharing, light and dark themes
+- Refreshes every 60s in market hours and every 15 min outside them, staying inside Tradetron's API limits
+
+The keys this dashboard uses **cannot trade**: a Developer API key can only read. It cannot
+place, change or exit orders, or start or stop strategies.
+
+## Requirements
+
+- Node.js 22.9 or newer (`node --version`). Nothing else: no `npm install` needed.
+
+## 1. Create one read-only key per Tradetron account
+
+Do this in **each** Tradetron account you want on the dashboard:
+
+1. Log in to Tradetron and open **Creator Hub → Developer API**.
+2. Create a key. Tick **"Your deployments, their status and open positions"** (`deployments:read`),
+   **"Today's live P&L of your deployments"** (`pnl:read`) and **"Engine notifications on your deployments"**
+   (`events:read`). Nothing else is needed.
+3. Choose an expiry (30 days, 90 days or none). Optionally restrict it to your IP.
+4. Copy the key (it starts with `ttk_`). Tradetron shows it only once.
+
+Without `pnl:read` the dashboard still shows deployments and positions, but P&L and capital stay blank.
+Without `events:read` the Notifications view says that key can't read notifications. A key's permissions can't
+be changed later: make a new key instead.
+
+A key only sees the deployments of the Tradetron login it was made in, and the API has no region option.
+If your Indian and US strategies run under different logins, make a key in each and add both. You can tag an
+account with `"market": "India"` or `"market": "US"`; deployments are sorted into India or US by their currency
+(₹ or $) anyway, so the tag only matters for accounts with no deployments yet.
+Don't use the old signal `auth-token` here: that key is for sending signals into strategies and won't work.
+
+## 2. Add your accounts
+
+Copy the example file and edit it:
+
+```powershell
+Copy-Item accounts.example.json accounts.json
+```
+
+```json
+{
+  "accounts": [
+    { "name": "Personal", "apiKey": "ttk_..." },
+    { "name": "Family",   "apiKeyEnv": "TT_KEY_FAMILY" },
+    { "name": "HUF",      "apiKey": "ttk_...", "enabled": false }
+  ]
+}
+```
+
+- `apiKey`: the key itself, or
+- `apiKeyEnv`: the name of an environment variable that holds it. You can put those in a `.env` file (copy `.env.example`), which `npm start` reads.
+- `enabled: false` skips an account without deleting it.
+- `accountOrder`: where the account is listed in the app (cards, charts, filters, the Strategies table),
+  smallest first. Accounts without one come after the numbered ones, in the order they are in the file.
+  It is named so that it stays the first key when a JSON formatter sorts keys alphabetically. The shorter
+  `order` also works.
+- `id`: a fixed id for the account, used for its saved notifications (`data/notifications/<id>/`) and in the
+  local API. Without it the id is made from the name, so **renaming an account changes its id** and the
+  notifications saved under the old name stop showing. Set an `id` once and you can rename freely.
+  Letters, digits, `-` and `_` only.
+
+- `username`: whose account it is, when several people use one dashboard. See
+  [Several people, one dashboard](#several-people-one-dashboard-sign-in).
+
+```json
+{ "accountOrder": 1, "apiKey": "ttk_...", "id": "acme-cc-ten", "name": "Acme CC Ten", "username": "alex" }
+```
+
+`accounts.json`, `passwords.json`, `.env`, `.cache/` and `probe-output/` are in `.gitignore`. Keep them out of any repo you share.
+
+Check the keys work before starting: click **Check keys** in the launcher, or run `npm run check`.
+It says per account whether the key works and has P&L access, and prints no keys and no P&L.
+
+To add another account later, add one more line inside `"accounts": [ ... ]`, with a comma after the previous one:
+
+```json
+{ "name": "Personal", "apiKey": "ttk_..." },
+{ "name": "Family", "apiKey": "ttk_..." }
+```
+
+## 3. Run it
+
+**Easiest: double-click `bat-launcher.hta`.** It opens a small launcher window with:
+
+- **Start dashboard** (your accounts) or **Start demo** (made-up data). The browser opens when the server is ready.
+- **Build and restart**, for after you update the code: it runs the automated tests first and only then stops the
+  running dashboard (whoever started it) and starts the latest version, in the same live or demo mode. If the
+  check fails, the running dashboard keeps going and the launcher shows what failed.
+- **Stop**, and a status light showing whether the dashboard is running, how many accounts it sees and whether any need attention
+- **Edit accounts.json** (creates it from the example the first time and opens it in Notepad), **Open folder**, and **Desktop shortcut**, which puts a "Tradetron Dashboard" shortcut to the launcher on your desktop
+- **Run probe** for a chosen account (see troubleshooting below)
+- The last lines of the server log (`.cache\server.log`)
+
+The server keeps running in the background after you close the launcher, unless you tick
+"Stop the dashboard when this window closes". Reopen the launcher any time to see its status or stop it.
+
+If your PC blocks `.hta` files, or after updating the code, double-click **`start-dashboard.bat`**. It asks:
+
+- **1 Build and restart**: checks the code (the automated tests), stops the dashboard that is already running
+  (one started by the launcher too) and starts the latest version. If the check fails, nothing is stopped.
+- **2 Just start**: starts the dashboard, or opens it in the browser if it is already running.
+
+`start-dashboard.bat restart` and `start-dashboard.bat start` skip the question; add `demo` for demo data. It runs
+the server in a console window and opens the browser; close that window to stop.
+
+From a terminal:
+
+```powershell
+npm start
+```
+
+Open http://127.0.0.1:4300. The server only listens on this computer (127.0.0.1), and your keys never reach the browser.
+
+To look around first with made-up accounts and prices:
+
+```powershell
+npm run demo
+```
+
+## Settings (all optional, in accounts.json)
+
+| Setting | Default | What it does |
+|---|---|---|
+| `refreshSeconds` | `60` | How often each account refreshes during market hours |
+| `offHoursRefreshSeconds` | `900` | Refresh interval outside market hours |
+| `marketHours` | Mon-Fri NSE 09:00-15:45 IST and NYSE 09:30-16:15 New York | A list of sessions; the fast refresh applies while any is open. Widen an `end` (e.g. `"23:30"`) for MCX |
+| `timezone` | this computer's | Where "today" starts for the combined P&L curve |
+| `closedDeploymentRefreshMinutes` | `15` | Deployments with no open positions only get their positions re-read this often |
+| `notificationsRefreshSeconds` | `120` | How often notifications are read (at most every refresh, so every 15 min outside market hours) |
+| `dataDir` | `data` | Where notifications are stored (`data/notifications/<account>/<YYYY-MM-DD>.jsonl`) |
+| `exportDir` | `exports` | Where **Save to exports folder** writes files |
+| `callsPerMinute` | `11` | Calls per key per minute (Tradetron allows 12) |
+| `dailyCallBudget` | `9000` | Calls per key per day before polling stops (Tradetron allows 10,000) |
+| `port` | `4300` | Local port |
+
+### How the API limits are respected
+
+Each key allows 12 calls a minute and 10,000 a day. The dashboard spaces calls about 5.5s apart per
+key, counts calls per day (kept in `.cache/usage.json` across restarts), pauses when Tradetron answers
+429, and backs off for 5 minutes on 401/403. One refresh costs one call for the deployment list plus one
+per deployment whose positions are due. With 10 deployments that have open positions, a full refresh takes
+about a minute.
+
+Give the dashboard its own keys. Another tool using the same key shares the same limits.
+
+## Notifications
+
+The **Notifications** tab lists Tradetron's engine notifications for the accounts in the selected market:
+status changes (for example Live-Entered → Live-Tranching), orders and errors. Filter by account, strategy,
+time and type, or type in the search box to filter messages.
+
+### Entry, Exit, Repair and Tranching lines (Import website log)
+
+Tradetron's Developer API only sends **status changes**. The log on tradetron.tech also shows the engine's
+lines, such as `Repair Once (S1 R1) satisfied, taking position OPTIDX_SPX_10DEC2026_CE_7000, Qty -100`,
+and the values each condition was checked with. The API has no way to read those, so copy them in:
+
+1. On tradetron.tech, open the strategy's notifications.
+2. Press **F12**, open **Network**, click the `notifications` request and open **Response**.
+3. Select all (Ctrl+A), copy, and in the dashboard click **Import website log** (next to **Fetch now**).
+   Pick the strategy, paste, and click **Import**. You can also save the Response as a `.json` file and choose it.
+
+Imported lines are saved with the others and kept for good. Importing the same log again, or a longer one
+that overlaps it, adds only what is new, and status changes the API already sent are not doubled. Each line
+gets its **kind** (status, signal, order, repair, other), its **source** (the engine queue, such as
+`LocalQueues-02`), and, where the message has them, the **condition** (`S1 R1`), **instrument** and **qty**.
+Lines with condition values show their first line in the table; click it to see the values.
+
+Status changes also get **from_status** / **to_status**, and **churn** = true when the change was undone within
+2 seconds (the engine flips Live-Entered → Live-Tranching → Live-Entered around each order), as the website's
+own churn flag does. Filter them out with `churn=false` in the local API.
+
+Tradetron only keeps the last 24 hours, so the dashboard reads them every 2 minutes and saves every one in
+`data/notifications/`, one file per account per day. Whatever it collected stays available after Tradetron
+drops it; anything from times the dashboard wasn't running and that is more than 24 hours old is lost.
+Run one copy of the dashboard at a time, or two copies will both save the same notifications.
+
+To export, pick the filters, then:
+
+- **Download…** asks where to save the file (Chrome and Edge). The suggested name is
+  **Account_Strategy_from_to**, with times in this PC's time zone, e.g.
+  `AcmeCC10_Sample SPX 0DTE ITM2 Buying V11_20261209-1458_20261210-1458.csv`. With no account or
+  strategy picked those parts read `All accounts` / `All strategies`; for "Everything saved" the times are the
+  first and last notification. You can change the name in the **File name** box first.
+- **Save to exports folder** writes the same file to `exports/` in this folder, adding " (2)" rather than
+  overwriting an earlier export.
+- **Export all** (next to **Fetch now**) saves one file per strategy in a single click, each named
+  Account_Strategy_from_to, into a new folder such as `exports/All US accounts_20261209-1500_20261210-1500/`.
+  It covers every strategy of the selected account (or of every account in the selected market) for the chosen
+  time range and type, in the chosen format.
+- **Open exports folder** opens `exports/` in Explorer, with the file or folder you saved last selected.
+- **Copy API link** copies the local API address for the current filters, for use in a script.
+
+A deployment's positions panel also has a **Notifications** button that opens this view for that strategy.
+
+## Several people, one dashboard (sign-in)
+
+To keep two people's accounts apart (for example yours and your spouse's), give every account a
+`"username"` in `accounts.json`:
+
+```json
+{ "accountOrder": 1, "apiKey": "ttk_...", "id": "acme-cc-ten", "name": "Acme CC Ten", "username": "alex" },
+{ "accountOrder": 2, "apiKey": "ttk_...", "id": "her-account", "name": "Her account", "username": "sam" },
+{ "accountOrder": 3, "apiKey": "ttk_...", "id": "joint", "name": "Joint account", "username": ["alex", "sam"] }
+```
+
+As soon as one account has a username, sign-in is on:
+
+- Each person has their own page: `http://localhost:4300/u/alex/` and `http://localhost:4300/u/sam/`.
+  The address says whose page it is, so signing in asks only for the password.
+- There is no page at `http://localhost:4300/` any more (it says Not found), and nothing the dashboard
+  serves names the people using it. So the launchers don't open the browser by themselves: each person
+  opens (or bookmarks) their own page. The launcher window and the server window list the pages,
+  read from `accounts.json` on this PC.
+- A page shows only the accounts with that username: cards, charts, P&L curve, Strategies,
+  Notifications, imports and exports. A list such as `["alex", "sam"]` shares an account.
+- An account **without** a username is shown to nobody (the console and the launcher's warnings say so).
+- Usernames: letters, digits, `-` and `_`, up to 32. Case doesn't matter.
+
+**Set each password** (once per person, and again to change one): run `start-dashboard.bat` and choose
+**3 (Set a password)**, or `node scripts/set-password.js alex`. You type the password there; it is never
+shown. It works right away, also while the dashboard runs, and ends that person's earlier sign-ins.
+At least 6 characters. Forgot it? Set a new one the same way.
+
+Signing in:
+
+- Tick **Stay signed in on this computer for 30 days**, or the sign-in ends when the browser closes
+  (12 hours at most). **Sign out** is at the top right of the dashboard.
+- Both people can be signed in at the same time in one browser: each page has its own sign-in cookie.
+- 5 wrong passwords in a row lock that username for a minute.
+
+What it protects, and what it doesn't: the password keeps one person's page and local API calls from
+the other person. Anyone who can open this folder on the PC can still read `accounts.json` (your API
+keys) and the files in `data/` and `exports/`. To keep those apart too, run the dashboard from a folder
+only you can open, or from your own Windows account.
+
+Stored on disk: `passwords.json` (next to `accounts.json`) holds only a scrypt hash per username, never the
+password; `data/sessions.json` holds hashes of the sign-in cookies. Exports go to `exports/<username>/`.
+
+Scripts and the local API then need your username and password (HTTP Basic), and see only your accounts:
+
+```powershell
+curl.exe -u alex "http://localhost:4300/api/accounts"
+python examples/notifications_client.py --user alex --accounts
+```
+
+The Python client takes the password from the `TT_DASH_PASSWORD` environment variable, or asks for it.
+The API docs are at `/u/<username>/docs/` and use your page's sign-in.
+
+To try it with made-up data: `npm run demo -- --users`. The demo accounts belong to `alex` and `sam`,
+whose demo password is `demo-password`.
+
+## Local API (for your own scripts)
+
+While the dashboard runs, other programs on this PC can read the collected data. It answers on
+`http://localhost:4300` (or your `port`) and only to requests from this machine. Answers use Tradetron's
+envelope: `{"success": true, "data": …}` or `{"success": false, "error": "…"}`.
+
+| Endpoint | What it returns |
+|---|---|
+| `GET /api/accounts` | Accounts with their ids, market and deployments (id, name, type, status, broker, currency, market) |
+| `GET /api/notifications` | Saved notifications, newest first |
+| `POST /api/notifications/save` | Writes an export file to `exports/` (body: `{"filters": {…}, "format": "csv", "filename": "…"}`) |
+| `POST /api/notifications/export-all` | One file per strategy in a new folder under `exports/` (body: `{"filters": {"market": "US", "since": "24h"}, "format": "csv"}`); answers with the folder and file list |
+| `POST /api/notifications/import` | Imports a log copied from tradetron.tech for one strategy (body: `{"deployment": "1000000101", "data": "<the pasted JSON text>"}`); answers with how many lines were added, already saved or skipped |
+| `POST /api/exports/open` | Opens `exports/` in Explorer on this PC (body `{}`, or `{"path": "<a file inside exports>"}` to select it) |
+| `GET /api/openapi.json` | The description of this API (OpenAPI 3), for Postman or code generators |
+| `GET /docs` | Swagger page to read about and try every endpoint in the browser (with sign-in on: `/u/<username>/docs/`) |
+| `GET /api/status` | Is the dashboard running, is sign-in on, how many accounts need attention. No names or amounts, open to everyone |
+| `POST /api/login`, `POST /api/logout` | With sign-in on, under `/u/<username>/`: sign in (`{"password": "…", "remember": true}`) or out. The page uses these |
+
+With sign-in on, every other call needs your username and password (HTTP Basic, for example
+`curl.exe -u alex …`) or your page's sign-in, and sees only your accounts.
+
+`GET /api/notifications` parameters, all optional:
+
+| Parameter | Example | Meaning |
+|---|---|---|
+| `account` | `acmecc16b` or `AcmeCC16b` | Account id or name; comma-separate several |
+| `deployment` | `1000000102` or the exact strategy name | Deployment id(s) or name; enough on its own, no account needed |
+| `strategy` | `spx 0dte` | Part of a strategy name |
+| `since`, `until` | `2026-12-10`, `2026-12-10T09:15:00+05:30`, `6h`, `7d`, `today` | Time range; a plain date is local midnight (or end of day for `until`) |
+| `hours` | `1` | Shortcut for the last N hours |
+| `market` | `IN` or `US` | Only Indian or US strategies |
+| `module`, `category`, `sub_category` | `sub_category=Status Change` | Notification type; comma-separate several |
+| `kind` | `repair,signal` | `status`, `signal`, `order`, `repair` or `other` (the last four come from imported website logs) |
+| `churn` | `false` | `false` hides status changes undone within 2 seconds; `true` shows only those |
+| `q` | `rejected` | Text in the message, strategy or account name |
+| `order` | `asc` | Oldest first (default `desc`) |
+| `limit`, `offset` | `1000`, `0` | Paging (default limit 10,000) |
+| `format` | `json`, `csv`, `jsonl` | Default `json` |
+| `download` | `1` | Send as a file named Account_Strategy_from_to (`filename=` to override) |
+| `refresh` | `1` | Ask Tradetron for anything new before answering (waits up to 45s) |
+
+Each notification has `at` (UTC), `at_local` (this PC's time zone), `account_id`, `account_name`,
+`deployment_id`, `deployment_name`, `market`, `module`, `category`, `sub_category` and `message`, then
+`kind`, `source`, `condition`, `instrument`, `qty`, `from_status`, `to_status`, `churn` and `origin`
+(`api` or `website`). CSV files have the columns in that order, so scripts that read the first eleven by
+position keep working.
+The JSON answer also has `total`, `truncated`, `default_filename` (Account_Strategy_from_to), `first_at` and
+`last_at`, per-type counts in `facets`, and per-account collection status in `collection`. `GET /api/accounts`
+also lists, per account, `seen_before`: deployments the dashboard saw earlier under the other region, which
+Tradetron's list doesn't return while the account is set to this one. A deployment of the same market as the
+current list that is no longer listed was deleted, and is left out.
+
+```powershell
+curl "http://localhost:4300/api/notifications?deployment=1000000102&hours=1"
+curl -o notifications.csv "http://localhost:4300/api/notifications?account=AcmeCC16b&since=7d&format=csv"
+```
+
+In Python (pandas):
+
+```python
+import pandas as pd
+df = pd.read_csv("http://localhost:4300/api/notifications?deployment=1000000102&since=7d&format=csv&order=asc",
+                 parse_dates=["at"])
+```
+
+`examples/notifications_client.py` is a small client with no dependencies that you can copy into another repo:
+
+```powershell
+python examples/notifications_client.py --deployment 1000000102 --since 7d --csv
+python examples/notifications_client.py --market US --since 24h --export-all
+python examples/notifications_client.py --deployment 1000000101 --import website_log.json
+python examples/notifications_client.py --deployment 1000000101 --since today --kind repair,signal --csv
+```
+
+## If something looks wrong
+
+- **The account card shows "HTTP 401"**: the key is wrong, expired or revoked. Create a new one.
+- **"HTTP 403"**: the key is missing `deployments:read`, or your IP isn't on the key's allowlist.
+- **A deployment says "No positions were found in Tradetron's answer"** but it has positions: Tradetron's
+  positions answer isn't publicly documented, so the dashboard recognises the usual field names. Run the probe
+  and check what fields come back:
+
+  ```powershell
+  npm run probe -- "Personal"
+  ```
+
+  It makes 3-4 calls, prints the field names and types only (no values), and saves the full answers to
+  `probe-output/`. The **Raw JSON** links on each account and deployment show the same data in the browser.
+  Field-name matching lives in `src/normalize.js`.
+
+- **P&L numbers**: the deployment P&L is the `pnl` value Tradetron reports. The "Sum of legs" row adds up the
+  leg P&L values Tradetron returns, and can differ slightly. Nothing is estimated: a missing value shows as "—".
+- **The "Combined P&L today" curve** is sampled by this dashboard while it runs (Tradetron's API has no
+  intraday history), so it starts when you start the dashboard. It is kept per day in `.cache/`.
+
+## Project layout
+
+```
+bat-launcher.hta     launcher window: start/stop, open browser, edit accounts, probe
+start-dashboard.bat  console launcher: 1 Build and restart, 2 Just start, 3 Set a password
+server.js            starts the dashboard: loads accounts.json, the workers and the web server
+src/http.js          the web server: page, local API, and the /u/<username>/ sign-in pages
+src/auth.js          usernames, password hashes (scrypt), sign-ins
+scripts/set-password.js  sets one person's password (start-dashboard.bat option 3)
+src/tradetron.js     Developer API client (Bearer ttk_ key)
+src/dashboard.js     one polling worker per account, scheduling, error handling
+src/limiter.js       per-key rate limiter and daily budget
+src/normalize.js     turns API answers into deployments and legs
+src/history.js       today's P&L samples
+src/notifications.js notification store (data/notifications), queries, CSV and file names
+examples/            notifications_client.py for using the local API from another repo
+src/demo.js          made-up data for npm run demo
+public/              the dashboard page (plain HTML, CSS and JS)
+scripts/running.js   used by start-dashboard.bat: is the dashboard running, stop the old copy
+src/openapi.js       the description of the local API, served at /api/openapi.json
+public/docs/         the Swagger page at /docs (Swagger UI 5.36.0, Apache-2.0, see LICENSE.txt there)
+scripts/probe.js     dumps raw API answers for one account
+test/                unit tests: npm test
+```

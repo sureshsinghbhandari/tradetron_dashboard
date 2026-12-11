@@ -1,0 +1,768 @@
+import path from 'node:path';
+import { fieldsWithoutPnl, ROOT } from './config.js';
+import { BudgetExhaustedError, RateLimiter } from './limiter.js';
+import { normalizeDeploymentsPage, normalizePositions } from './normalize.js';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { DeploymentRegistry, exportName, fileStamp, freePath, localTime, marketOfCurrency, NotificationStore, parseImport, parseTime, renderFile, safeFileName } from './notifications.js';
+import { PnlHistory } from './history.js';
+import { UsageStore } from './usage.js';
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Is "now" inside any of the configured market sessions (one object or a list)? */
+export function isMarketOpen(marketHours, now = new Date()) {
+  return [].concat(marketHours || []).some((s) => {
+    try {
+      return isSessionOpen(s, now);
+    } catch {
+      return false; // e.g. a mistyped time zone
+    }
+  });
+}
+
+/** Each configured session with its name and whether it is open now. */
+export function marketSessions(marketHours, now = new Date()) {
+  return [].concat(marketHours || []).map((s) => ({ name: s.name || s.timezone, open: isMarketOpen(s, now) }));
+}
+
+function isSessionOpen(marketHours, now) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: marketHours.timezone,
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value]),
+  );
+  if (!marketHours.days.includes(parts.weekday)) return false;
+  const minutes = Number(parts.hour) * 60 + Number(parts.minute);
+  const toMin = (hhmm) => {
+    const [h, m] = String(hhmm).split(':').map(Number);
+    return h * 60 + (m || 0);
+  };
+  return minutes >= toMin(marketHours.start) && minutes <= toMin(marketHours.end);
+}
+
+class AccountWorker {
+  constructor(account, config, { client, usage, onUpdate, store, registry }) {
+    this.account = account;
+    this.config = config;
+    this.client = client;
+    this.onUpdate = onUpdate;
+    this.store = store;
+    this.registry = registry;
+    this.notif = { lastFetchedAt: null, lastFetchedMs: 0, latestAt: null, lastAdded: 0, error: null, missingScope: false };
+    this.notifPromise = null;
+    this.limiter = new RateLimiter({
+      id: account.id,
+      callsPerMinute: config.callsPerMinute,
+      dailyBudget: config.dailyCallBudget,
+      usage,
+    });
+    this.fields = config.deploymentFields;
+    this.status = 'loading';
+    this.error = null;
+    this.warning = null;
+    this.lastUpdated = null;
+    this.nextRefreshAt = null;
+    this.deployments = new Map(); // id -> normalized deployment
+    this.positions = new Map(); // id -> { fetchedAt, error, legs, recognised }
+    this.raw = { deployments: [], positions: new Map() };
+    this.forced = new Set();
+    this.forceAll = false;
+    this.wake = null;
+    this.lastForcedCycle = 0;
+  }
+
+  async run() {
+    if (!this.account.apiKey) {
+      this.status = 'error';
+      this.error = 'No API key configured for this account (see accounts.json). It is not being polled.';
+      this.onUpdate(this);
+      return;
+    }
+    for (;;) {
+      const started = Date.now();
+      let backoffMs = 0;
+      try {
+        await this.cycle();
+      } catch (err) {
+        backoffMs = this.handleError(err);
+      }
+      this.onUpdate(this);
+      const open = isMarketOpen(this.config.marketHours);
+      const every = (open ? this.config.refreshSeconds : this.config.offHoursRefreshSeconds) * 1000;
+      const pending = this.forceAll || this.forced.size > 0;
+      const wait = pending && !backoffMs ? 2000 : Math.max(backoffMs, started + every - Date.now(), 2000);
+      this.nextRefreshAt = new Date(Date.now() + wait).toISOString();
+      await this.sleepOrWake(wait);
+    }
+  }
+
+  sleepOrWake(ms) {
+    return new Promise((resolve) => {
+      const timer = setTimeout(done, ms);
+      const self = this;
+      function done() {
+        clearTimeout(timer);
+        self.wake = null;
+        resolve();
+      }
+      this.wake = done;
+    });
+  }
+
+  requestRefresh(deploymentId) {
+    if (deploymentId) this.forced.add(String(deploymentId));
+    else this.forceAll = true;
+    // Manual refreshes start a cycle at most every 10s; the rate limiter still applies.
+    if (!this.wake || this.status === 'rate_limited' || this.status === 'budget') return;
+    const delay = Math.max(0, this.lastForcedCycle + 10_000 - Date.now());
+    clearTimeout(this.forceTimer);
+    this.forceTimer = setTimeout(() => {
+      if (!this.wake) return;
+      this.lastForcedCycle = Date.now();
+      this.wake();
+    }, delay);
+  }
+
+  async call(pathAndQuery) {
+    await this.limiter.acquire();
+    return this.client.get(pathAndQuery);
+  }
+
+  async fetchDeployments() {
+    const rows = [];
+    const rawPages = [];
+    let page = 1;
+    for (;;) {
+      let body;
+      try {
+        body = await this.call(`/me/deployments?page=${page}&fields=${encodeURIComponent(this.fields)}`);
+      } catch (err) {
+        // A key without pnl:read may be refused when it asks for P&L fields: retry without them.
+        const withoutPnl = fieldsWithoutPnl(this.fields);
+        if (err.status === 403 && page === 1 && withoutPnl !== this.fields) {
+          this.fields = withoutPnl;
+          this.warning = 'This key has no pnl:read scope, so P&L and capital are hidden. Create a key with deployments:read and pnl:read.';
+          continue;
+        }
+        throw err;
+      }
+      rawPages.push(body);
+      const { deployments, lastPage } = normalizeDeploymentsPage(body);
+      rows.push(...deployments);
+      if (page >= lastPage || page >= 50) break;
+      page += 1;
+    }
+    this.raw.deployments = rawPages;
+    return rows;
+  }
+
+  positionsDue(d, now, forceAll, forced) {
+    if (forceAll || forced.has(d.id)) return true;
+    const p = this.positions.get(d.id);
+    if (!p) return true;
+    if (d.openPositions == null || d.openPositions > 0) return true;
+    return now - p.fetchedAtMs > this.config.closedDeploymentRefreshMinutes * 60_000;
+  }
+
+  async cycle() {
+    // Take the manual-refresh requests made so far; later ones wait for the next cycle.
+    const forceAll = this.forceAll;
+    const forced = new Set(this.forced);
+    this.forceAll = false;
+    this.forced.clear();
+
+    const list = await this.fetchDeployments();
+    const seen = new Set();
+    for (const d of list) {
+      if (!d.id) continue;
+      seen.add(d.id);
+      this.deployments.set(d.id, d);
+      this.registry?.remember(this.account.id, d);
+    }
+    for (const id of [...this.deployments.keys()]) {
+      if (!seen.has(id)) {
+        this.deployments.delete(id);
+        this.positions.delete(id);
+        this.raw.positions.delete(id);
+      }
+    }
+    // The list itself is already worth showing while positions load.
+    this.status = 'ok';
+    this.error = null;
+    this.lastUpdated = new Date().toISOString();
+    this.onUpdate(this);
+
+    const now = Date.now();
+    const due = [...this.deployments.values()]
+      .filter((d) => this.positionsDue(d, now, forceAll, forced))
+      .sort((a, b) => Number(forced.has(b.id)) - Number(forced.has(a.id)) || (b.openPositions || 0) - (a.openPositions || 0));
+
+    for (const d of due) {
+      if (d.inlineLegs) {
+        this.positions.set(d.id, { fetchedAt: new Date().toISOString(), fetchedAtMs: Date.now(), error: null, legs: d.inlineLegs, recognised: true });
+        continue;
+      }
+      try {
+        const body = await this.call(`/me/deployments/${encodeURIComponent(d.id)}/positions`);
+        this.raw.positions.set(d.id, body);
+        const { legs, recognised, hidden, asOf } = normalizePositions(body);
+        this.positions.set(d.id, { fetchedAt: new Date().toISOString(), fetchedAtMs: Date.now(), error: null, legs, recognised, hidden, asOf });
+      } catch (err) {
+        // Account-wide problems stop the cycle; anything else stays on this deployment.
+        if (err.status === 401 || err.status === 429 || err instanceof BudgetExhaustedError) throw err;
+        const prev = this.positions.get(d.id);
+        this.positions.set(d.id, {
+          ...(prev || { legs: [], recognised: false }),
+          fetchedAt: prev?.fetchedAt || null,
+          fetchedAtMs: Date.now(),
+          error: err.message,
+        });
+      }
+      this.onUpdate(this);
+    }
+
+    if (this.notificationsDue(Date.now(), forceAll)) {
+      await this.fetchNotifications();
+      this.onUpdate(this);
+    }
+  }
+
+  notificationsDue(now, force) {
+    if (!this.store || this.notif.missingScope) return false;
+    if (force || !this.notif.lastFetchedMs) return true;
+    return now - this.notif.lastFetchedMs >= this.config.notificationsRefreshSeconds * 1000;
+  }
+
+  /** Which deployment a notification is about, for storing its name and market with it. */
+  describeDeployment(depId) {
+    const d = this.deployments.get(String(depId)) || this.registry?.get(depId);
+    return d
+      ? { deployment_name: d.name, market: marketOfCurrency(d.currency, this.account.market || null) }
+      : {};
+  }
+
+  /**
+   * Reads notifications since the newest one stored (Tradetron keeps 24 hours), following
+   * next_cursor pages, and stores the new ones. One run at a time per account.
+   */
+  fetchNotifications() {
+    if (!this.store || !this.account.apiKey) return Promise.resolve(0);
+    if (this.notifPromise) return this.notifPromise;
+    this.notifPromise = (async () => {
+      const latest = await this.store.latest(this.account.id);
+      const floor = Date.now() - 24 * 3600_000 + 60_000;
+      const sinceMs = Math.max(floor, latest ? Date.parse(latest) - 120_000 : 0);
+      const since = new Date(sinceMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
+      const items = [];
+      let cursor = null;
+      try {
+        for (let page = 0; page < 20; page++) {
+          const q = new URLSearchParams({ since, limit: '500' });
+          if (cursor) q.set('cursor', cursor);
+          const body = await this.call(`/me/notifications?${q}`);
+          const data = body?.data || {};
+          items.push(...(Array.isArray(data.notifications) ? data.notifications : []));
+          cursor = data.truncated && data.next_cursor ? String(data.next_cursor) : null;
+          if (!cursor) break;
+        }
+      } catch (err) {
+        if (err.status === 401 || err.status === 429 || err instanceof BudgetExhaustedError) throw err;
+        this.notif.error = err.message;
+        if (err.status === 403) {
+          // Scopes are fixed when a key is made, so there is no point asking again until restart.
+          this.notif.missingScope = true;
+          this.notif.error = /events:read/i.test(err.message)
+            ? 'This key cannot read notifications: create a key with "Engine notifications on your deployments" (events:read) ticked.'
+            : err.message;
+        }
+        this.notif.lastFetchedMs = Date.now();
+        return 0;
+      }
+      const fresh = await this.store.merge(this.account, items, (id) => this.describeDeployment(id));
+      this.notif.lastFetchedAt = new Date().toISOString();
+      this.notif.lastFetchedMs = Date.now();
+      this.notif.lastAdded = fresh.length;
+      this.notif.latestAt = (await this.store.latest(this.account.id)) || this.notif.latestAt;
+      this.notif.error = null;
+      return fresh.length;
+    })().finally(() => {
+      this.notifPromise = null;
+    });
+    return this.notifPromise;
+  }
+
+  /** Records the error and returns how long to wait before trying again. */
+  handleError(err) {
+    if (err instanceof BudgetExhaustedError) {
+      this.status = 'budget';
+      this.error = err.message;
+      return 30 * 60_000;
+    }
+    if (err.status === 429) {
+      this.status = 'rate_limited';
+      this.error = err.message;
+      this.limiter.pause(err.retryAfter || 60);
+      return (err.retryAfter || 60) * 1000;
+    }
+    this.status = 'error';
+    this.error = err.message;
+    if (err.status === 401 || err.status === 403) return 5 * 60_000;
+    return 30_000;
+  }
+
+  snapshot() {
+    return {
+      id: this.account.id,
+      name: this.account.name,
+      order: this.account.order ?? null,
+      market: this.account.market || null,
+      status: this.status,
+      error: this.error,
+      warning: this.warning,
+      lastUpdated: this.lastUpdated,
+      nextRefreshAt: this.nextRefreshAt,
+      usage: this.limiter.stats(),
+      notifications: {
+        lastFetchedAt: this.notif.lastFetchedAt,
+        latestAt: this.notif.latestAt,
+        lastAdded: this.notif.lastAdded,
+        error: this.notif.error,
+        missingScope: this.notif.missingScope,
+      },
+      deployments: [...this.deployments.values()].map(({ inlineLegs, ...d }) => {
+        const p = this.positions.get(d.id);
+        return {
+          ...d,
+          positions: p
+            ? { fetchedAt: p.fetchedAt, error: p.error, legs: p.legs, recognised: p.recognised, hidden: Boolean(p.hidden), asOf: p.asOf || null }
+            : null,
+        };
+      }),
+    };
+  }
+}
+
+export class Dashboard {
+  constructor(config, { clientFactory, persist = true, historyIntervalMs = 60_000 }) {
+    this.config = config;
+    const cacheDir = path.join(ROOT, '.cache');
+    this.usage = new UsageStore(path.join(cacheDir, 'usage.json'), config.usageTimezone, { persist });
+    this.history = new PnlHistory(cacheDir, config.timezone, { persist, minIntervalMs: historyIntervalMs });
+    this.notifications = new NotificationStore(path.join(config.dataDir || path.join(ROOT, 'data'), 'notifications'), { persist });
+    this.registry = new DeploymentRegistry(path.join(config.dataDir || path.join(ROOT, 'data'), 'deployments.json'), { persist });
+    this.workers = config.accounts.map(
+      (account) =>
+        new AccountWorker(account, config, {
+          client: clientFactory(account),
+          usage: this.usage,
+          store: this.notifications,
+          registry: this.registry,
+          onUpdate: () => this.onUpdate(),
+        }),
+    );
+  }
+
+  /**
+   * The dashboard as one person sees it: only the accounts that list their username. Every request
+   * method (state, history, notifications, import, export, raw, refresh) goes through this.workers,
+   * so on this view none of them can reach another person's accounts.
+   */
+  forUser(username) {
+    const view = Object.create(this);
+    view.username = username;
+    view.workers = this.workers.filter((w) => (w.account.usernames || []).includes(username));
+    return view;
+  }
+
+  /** Accounts by id or name (comma-separated, case-insensitive). Empty means all. */
+  resolveAccounts(param) {
+    const wanted = String(param || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (!wanted.length) return this.workers;
+    return wanted.map((w) => {
+      const hit = this.workers.find((x) => x.account.id === w.toLowerCase() || x.account.name.toLowerCase() === w.toLowerCase());
+      if (!hit) {
+        throw Object.assign(new Error(`No account "${w}". Accounts: ${this.workers.map((x) => `${x.account.id} (${x.account.name})`).join(', ')}`), { status: 404 });
+      }
+      return hit;
+    });
+  }
+
+  /** Deployment ids from ids or exact deployment names (comma-separated). */
+  resolveDeployments(param, workers) {
+    const wanted = String(param || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (!wanted.length) return null;
+    const ids = new Set();
+    for (const w of wanted) {
+      if (/^\d+$/.test(w)) {
+        ids.add(w);
+        continue;
+      }
+      const known = workers.flatMap((x) => [...x.deployments.values(), ...this.registry.forAccount(x.account.id)]);
+      const hits = known.filter((d) => String(d.name || '').toLowerCase() === w.toLowerCase());
+      if (!hits.length) throw Object.assign(new Error(`No deployment named "${w}". Use its id or exact name (see /api/accounts).`), { status: 404 });
+      for (const d of hits) ids.add(String(d.id));
+    }
+    return ids;
+  }
+
+  /** A deployment by id: from the current lists, else from the deployments seen before. */
+  findDeployment(id) {
+    for (const w of this.workers) {
+      const d = w.deployments.get(String(id));
+      if (d) return { worker: w, d };
+    }
+    const known = this.registry.get(id);
+    const worker = known && this.workers.find((w) => w.account.id === known.account_id);
+    return worker ? { worker, d: { id: String(id), ...known }, listed: false } : null;
+  }
+
+  /**
+   * Notifications from the local store. params: account, deployment, strategy, since, until,
+   * hours, market, module, category, sub_category, kind, churn, q, order, limit, offset, refresh.
+   */
+  async queryNotifications(params) {
+    const get = (k) => params.get(k) ?? '';
+    const list = (k) => {
+      const v = get(k).split(',').map((s) => s.trim()).filter(Boolean);
+      return v.length ? new Set(v) : null;
+    };
+    let workers = this.resolveAccounts(get('account'));
+    const deploymentIds = this.resolveDeployments(get('deployment'), workers);
+    // A deployment alone is enough: search the accounts that hold it.
+    if (deploymentIds && !get('account')) {
+      const owners = new Set([...deploymentIds].map((id) => this.findDeployment(id)?.worker).filter(Boolean));
+      if (owners.size) workers = [...owners];
+    }
+    const market = String(get('market')).toUpperCase();
+    if (market && !['IN', 'US'].includes(market)) throw Object.assign(new Error('market must be IN or US'), { status: 400 });
+
+    if (/^(1|true|yes)$/i.test(get('refresh'))) {
+      const timeout = new Promise((resolve) => setTimeout(resolve, 45_000));
+      await Promise.race([Promise.allSettled(workers.map((w) => w.fetchNotifications())), timeout]);
+    }
+
+    const sinceMs = get('hours') ? Date.now() - Number(get('hours')) * 3_600_000 : parseTime(get('since'));
+    const untilMs = parseTime(get('until'), { end: true });
+    const limit = Math.min(Math.max(Number(get('limit')) || 10_000, 1), 200_000);
+    const tz = this.config.timezone;
+    const enrich = (r) => {
+      const found = r.deployment_id != null ? this.findDeployment(r.deployment_id) : null;
+      if (found) {
+        r.deployment_name ??= found.d.name;
+        r.market ??= marketOfCurrency(found.d.currency, found.worker.account.market || null);
+      }
+      r.market ??= this.workers.find((w) => w.account.id === r.account_id)?.account.market || null;
+      r.at_local = localTime(r.at, tz);
+      return r;
+    };
+    const { total, rows, facets, first, last } = await this.notifications.query(
+      {
+        accountIds: workers.map((w) => w.account.id),
+        deploymentIds,
+        strategy: get('strategy') || null,
+        sinceMs,
+        untilMs,
+        market: market || null,
+        modules: list('module'),
+        categories: list('category'),
+        subCategories: list('sub_category'),
+        kinds: list('kind'),
+        churn: /^(1|true|yes)$/i.test(get('churn')) ? true : /^(0|false|no)$/i.test(get('churn')) ? false : null,
+        q: get('q') || null,
+        order: get('order') === 'asc' ? 'asc' : 'desc',
+        limit,
+        offset: Number(get('offset')) || 0,
+      },
+      enrich,
+    );
+
+    // Default file name: Account_Strategy_from_to (times in this PC's zone).
+    let strategyName = null;
+    let accountName = workers.length === 1 ? workers[0].account.name : null;
+    const depNames = new Set(rows.map((r) => r.deployment_name).filter(Boolean));
+    if (deploymentIds && deploymentIds.size === 1) {
+      const id = [...deploymentIds][0];
+      const found = this.findDeployment(id);
+      strategyName = found?.d.name || rows[0]?.deployment_name || `Deployment ${id}`;
+      accountName = found?.worker.account.name || rows[0]?.account_name || accountName;
+    } else if (get('strategy') && depNames.size === 1) strategyName = [...depNames][0];
+    if (!accountName) accountName = market ? `All ${market === 'IN' ? 'India' : 'US'} accounts` : 'All accounts';
+    const now = Date.now();
+    const fromMs = sinceMs ?? (first ? Date.parse(first) : now);
+    const toMs = untilMs != null ? Math.min(untilMs, now) : sinceMs != null ? now : last ? Date.parse(last) : now;
+    const defaultName = exportName({ account: accountName, strategy: strategyName, fromMs, toMs, timeZone: tz });
+
+    return {
+      count: rows.length,
+      total,
+      truncated: total > rows.length,
+      timezone: tz,
+      default_filename: defaultName,
+      account_label: accountName,
+      export_range: { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() },
+      first_at: first,
+      last_at: last,
+      filters: {
+        account: workers.length === this.workers.length ? null : workers.map((w) => w.account.id),
+        deployment: deploymentIds ? [...deploymentIds] : null,
+        since: sinceMs != null ? new Date(sinceMs).toISOString() : null,
+        until: untilMs != null ? new Date(untilMs).toISOString() : null,
+        market: market || null,
+      },
+      facets,
+      collection: workers.map((w) => ({
+        account_id: w.account.id,
+        account_name: w.account.name,
+        last_fetched_at: w.notif.lastFetchedAt,
+        latest_at: w.notif.latestAt,
+        error: w.notif.error,
+      })),
+      notifications: rows,
+    };
+  }
+
+  /**
+   * "Export all": one file per strategy (Account_Strategy_from_to.<format>) in a new folder
+   * <accounts>_<from>_<to> under dir. Uses the same filters as queryNotifications, except that
+   * it always covers every strategy of the selected account(s).
+   */
+  async exportAll(params, { format = 'csv', dir }) {
+    const p = new URLSearchParams(params);
+    for (const k of ['deployment', 'strategy', 'offset', 'refresh']) p.delete(k);
+    p.set('limit', '200000');
+    p.set('order', 'asc');
+    const result = await this.queryNotifications(p);
+    const tz = this.config.timezone;
+    const fromMs = Date.parse(result.export_range.from);
+    const toMs = Date.parse(result.export_range.to);
+    if (!result.notifications.length) return { folder: null, files: [], total: 0, export_range: result.export_range };
+
+    const groups = new Map();
+    for (const r of result.notifications) {
+      const k = `${r.account_id}|${r.deployment_id}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(r);
+    }
+    await mkdir(dir, { recursive: true });
+    const folder = await freePath(dir, safeFileName(`${result.account_label}_${fileStamp(fromMs, tz)}_${fileStamp(toMs, tz)}`));
+    await mkdir(folder, { recursive: true });
+
+    const files = [];
+    const sorted = [...groups.values()].sort((a, b) =>
+      `${a[0].account_name}|${a[0].deployment_name || ''}`.localeCompare(`${b[0].account_name}|${b[0].deployment_name || ''}`),
+    );
+    for (const rows of sorted) {
+      const r0 = rows[0];
+      const strategy = r0.deployment_name || `Deployment ${r0.deployment_id}`;
+      const name = exportName({ account: r0.account_name, strategy, fromMs, toMs, timeZone: tz });
+      const file = await freePath(folder, name, format);
+      await writeFile(file, renderFile(rows, format), 'utf8');
+      files.push({ file: path.basename(file), account: r0.account_name, deployment_id: r0.deployment_id, strategy, rows: rows.length });
+    }
+    return { folder, files, total: result.total, export_range: result.export_range };
+  }
+
+  /**
+   * Import a log copied from the Tradetron website for one deployment (the Developer API only
+   * sends status changes; the website also lists Entry/Exit/Repair/Tranching lines).
+   * body: { deployment: id or exact name, data: the pasted JSON text or the parsed answer }
+   */
+  async importNotifications({ deployment, data } = {}) {
+    const bad = (message, status = 400) => Object.assign(new Error(message), { status });
+    if (deployment == null || String(deployment).trim() === '') throw bad('Pick the strategy this log belongs to.');
+    const ids = this.resolveDeployments(String(deployment), this.workers);
+    if (!ids || ids.size !== 1) throw bad('Pick one strategy for the log.');
+    const id = [...ids][0];
+    const found = this.findDeployment(id);
+    if (!found) throw bad(`Deployment ${id} is not one this dashboard has seen. Pick the strategy from the list.`, 404);
+
+    const { records, skipped } = parseImport(data);
+    const mine = records.filter((r) => r.deployment_id == null || String(r.deployment_id) === String(id));
+    const otherStrategy = records.length - mine.length;
+    if (!mine.length) {
+      throw bad(
+        otherStrategy
+          ? `All ${otherStrategy} notifications in it belong to another strategy, not ${found.d.name || id}.`
+          : 'No notifications found in what was pasted.',
+      );
+    }
+
+    const w = found.worker;
+    const described = w.describeDeployment(id);
+    const name = found.d.name ?? described.deployment_name ?? null;
+    const market = described.market ?? marketOfCurrency(found.d.currency, w.account.market || null);
+    const depId = /^\d+$/.test(id) ? Number(id) : id;
+    const recs = mine.map(({ at, deployment_id: _ignored, module, category, sub_category, message, ...extra }) => ({
+      at,
+      account_id: w.account.id,
+      account_name: w.account.name,
+      deployment_id: depId,
+      deployment_name: name,
+      market,
+      module,
+      category,
+      sub_category,
+      message,
+      ...extra,
+    }));
+    const fresh = await this.notifications.add(w.account.id, recs);
+    const byType = {};
+    for (const r of fresh) byType[r.sub_category || r.category || 'Other'] = (byType[r.sub_category || r.category || 'Other'] || 0) + 1;
+    const times = mine.map((r) => r.at).sort();
+    return {
+      account_id: w.account.id,
+      account_name: w.account.name,
+      deployment_id: depId,
+      deployment_name: name,
+      market,
+      received: records.length,
+      added: fresh.length,
+      already_saved: mine.length - fresh.length,
+      other_strategy: otherStrategy,
+      skipped,
+      added_by_type: byType,
+      first_at: times[0],
+      last_at: times.at(-1),
+    };
+  }
+
+  /**
+   * Deployments seen before that Tradetron's list no longer returns because the login is set to the
+   * other region now. One of the same market as the current list is not in another region: it was
+   * deleted, so it is left out. (With nothing listed now, there is no telling, so all are kept.)
+   */
+  otherRegion(w) {
+    const listedMarkets = new Set([...w.deployments.values()].map((d) => marketOfCurrency(d.currency, w.account.market || null)).filter(Boolean));
+    return this.registry
+      .forAccount(w.account.id)
+      .filter((d) => !w.deployments.has(d.id))
+      .map((d) => ({ ...d, market: marketOfCurrency(d.currency, w.account.market || null) }))
+      .filter((d) => !listedMarkets.size || !d.market || !listedMarkets.has(d.market));
+  }
+
+  /** Accounts and their deployments, for scripts that need ids. */
+  listAccounts() {
+    return this.workers.map((w) => ({
+      id: w.account.id,
+      name: w.account.name,
+      order: w.account.order ?? null,
+      market: w.account.market || null,
+      status: w.status,
+      error: w.error,
+      notifications: { last_fetched_at: w.notif.lastFetchedAt, latest_at: w.notif.latestAt, error: w.notif.error },
+      deployments: [...w.deployments.values()].map((d) => ({
+        id: d.id,
+        name: d.name,
+        type: d.type,
+        status: d.status,
+        broker: d.broker,
+        currency: d.currency,
+        market: marketOfCurrency(d.currency, w.account.market || null),
+        is_paper: Boolean(d.isPaper),
+      })),
+      // Seen before, not in Tradetron's current list because the account is set to the other region now.
+      seen_before: this.otherRegion(w).map((d) => ({ id: d.id, name: d.name, currency: d.currency, market: d.market, last_seen: d.last_seen })),
+    }));
+  }
+
+  async start() {
+    await this.usage.load();
+    await this.history.load();
+    await this.registry.load();
+    for (const w of this.workers) {
+      w.run().catch((err) => console.error(`[${w.account.name}] worker stopped:`, err));
+    }
+  }
+
+  onUpdate() {
+    // Wait until every account has answered (or failed) once, so the curve never shows a partial total.
+    if (this.workers.some((w) => !w.lastUpdated && w.status === 'loading')) return;
+    const ready = this.workers.filter((w) => w.lastUpdated);
+    if (ready.length) this.history.sample(ready.map((w) => ({ id: w.account.id, deployments: [...w.deployments.values()] })));
+  }
+
+  getState() {
+    let warnings = this.config.configWarnings || [];
+    if (this.username != null) {
+      // leave out warnings about accounts this person doesn't see
+      const mine = new Set(this.workers.map((w) => w.account.name));
+      const others = this.config.accounts.map((a) => a.name).filter((n) => !mine.has(n));
+      warnings = warnings.filter((w) => !others.some((n) => w.startsWith(`"${n}":`)));
+    }
+    return {
+      demo: Boolean(this.config.demo),
+      user: this.username ?? null,
+      setupError: this.config.setupError || null,
+      configWarnings: warnings,
+      generatedAt: new Date().toISOString(),
+      settings: {
+        refreshSeconds: this.config.refreshSeconds,
+        offHoursRefreshSeconds: this.config.offHoursRefreshSeconds,
+        notificationsRefreshSeconds: this.config.notificationsRefreshSeconds,
+        marketOpen: isMarketOpen(this.config.marketHours),
+        sessions: marketSessions(this.config.marketHours),
+        marketHours: this.config.marketHours,
+      },
+      accounts: this.workers.map((w) => w.snapshot()),
+    };
+  }
+
+  getHistory() {
+    const h = this.history.get();
+    if (this.username == null) return h;
+    // one person's curve: their accounts only, totals added up again from those
+    const ids = new Set(this.workers.map((w) => w.account.id));
+    const add = (a, b) => Math.round(((a || 0) + b) * 100) / 100;
+    const points = [];
+    for (const p of h.points) {
+      const point = { t: p.t, live: {}, paper: {}, byAccount: {} };
+      let any = false;
+      for (const [id, acc] of Object.entries(p.byAccount || {})) {
+        if (!ids.has(id)) continue;
+        point.byAccount[id] = acc;
+        for (const bucket of ['live', 'paper']) {
+          for (const [cur, v] of Object.entries(acc?.[bucket] || {})) {
+            point[bucket][cur] = add(point[bucket][cur], v);
+            any = true;
+          }
+        }
+      }
+      if (any) points.push(point);
+    }
+    return { ...h, points };
+  }
+
+  /** For the launcher: is it running, and is anything wrong. No names, no amounts. */
+  getStatus({ signIn = false } = {}) {
+    return {
+      app: 'tradetron-dashboard',
+      demo: Boolean(this.config.demo),
+      setupError: this.config.setupError || null,
+      signIn,
+      accounts: this.workers.map((w) => ({ status: w.status })),
+    };
+  }
+
+  findWorker(accountId) {
+    return this.workers.find((w) => w.account.id === accountId);
+  }
+
+  requestRefresh(accountId, deploymentId) {
+    const targets = accountId ? [this.findWorker(accountId)].filter(Boolean) : this.workers;
+    for (const w of targets) w.requestRefresh(deploymentId);
+    return targets.length;
+  }
+
+  getRaw(accountId, deploymentId) {
+    const w = this.findWorker(accountId);
+    if (!w) return null;
+    if (deploymentId) return w.raw.positions.get(String(deploymentId)) ?? null;
+    return w.raw.deployments;
+  }
+}

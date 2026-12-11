@@ -1,0 +1,1792 @@
+/* Tradetron multi-account P&L dashboard: browser side. Polls the local server every 5s. */
+
+const $ = (sel) => document.querySelector(sel);
+const POLL_MS = 5000;
+// one set of view settings per page, so two people on one browser don't change each other's
+const PAGE_USER = (/^\/u\/([^/]+)\//.exec(location.pathname) || [])[1] || '';
+const STORE = PAGE_USER ? `ttdash.ui.v1.${PAGE_USER}` : 'ttdash.ui.v1';
+
+/* ------------------------------------------------------------------ UI state */
+
+const saved = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(STORE) || '{}');
+  } catch {
+    return {};
+  }
+})();
+
+const ui = {
+  // 'auto' shows paper deployments only when there are no live ones; 'on' / 'off' once the user picks
+  paperMode: ['on', 'off'].includes(saved.paperMode) ? saved.paperMode : 'auto',
+  // 'IN' or 'US' once the user picks; until then the market with more deployments
+  marketMode: ['IN', 'US'].includes(saved.marketMode) ? saved.marketMode : 'auto',
+  privacy: saved.privacy ?? false,
+  openOnly: saved.openOnly ?? false,
+  view: ['positions', 'notifications', 'strategies'].includes(saved.view) ? saved.view : 'accounts',
+  stratSort: saved.stratSort?.key ? saved.stratSort : { key: 'account', dir: 1 },
+  stratMarket: ['IN', 'US'].includes(saved.stratMarket) ? saved.stratMarket : 'all',
+  notif: { account: '', deployment: '', range: '24h', type: '', ...(saved.notif || {}) },
+  notifFormat: saved.notifFormat === 'json' ? 'json' : 'csv',
+  notifFilename: null, // the user's own file name; null means the script name
+  sort: saved.sort || { key: 'pnl', dir: -1 },
+  collapsed: new Set(saved.collapsed || []),
+  expanded: new Set(saved.expanded || []),
+  search: '',
+};
+
+function persistUi() {
+  localStorage.setItem(
+    STORE,
+    JSON.stringify({
+      paperMode: ui.paperMode,
+      marketMode: ui.marketMode,
+      privacy: ui.privacy,
+      openOnly: ui.openOnly,
+      view: ui.view,
+      notif: ui.notif,
+      notifFormat: ui.notifFormat,
+      sort: ui.sort,
+      stratSort: ui.stratSort,
+      stratMarket: ui.stratMarket,
+      collapsed: [...ui.collapsed],
+      expanded: [...ui.expanded],
+    }),
+  );
+}
+
+let state = null;
+let history = null;
+let autoPaper = false;
+let autoMarket = 'US';
+let lastModel = null;
+
+const MARKETS = {
+  IN: { label: 'India', currency: 'INR', session: /india|nse/i },
+  US: { label: 'US', currency: 'USD', session: /\bus\b|nyse|new york/i },
+};
+
+/** Which market a deployment belongs to: by its currency, else the account's "market" tag. */
+function depMarket(d, a) {
+  if (d.currency === 'INR') return 'IN';
+  if (d.currency === 'USD') return 'US';
+  return a?.market || null;
+}
+
+function currentMarket() {
+  return ui.marketMode === 'auto' ? autoMarket : ui.marketMode;
+}
+
+/** Does this account belong on the given market's page? Accounts with nothing to go by show on both. */
+function accountInMarket(a, mk) {
+  const markets = new Set(a.deployments.map((d) => depMarket(d, a)).filter(Boolean));
+  if (a.market) markets.add(a.market);
+  return markets.size === 0 || markets.has(mk);
+}
+
+/** Are paper deployments counted right now? */
+function includePaper() {
+  if (ui.paperMode === 'on') return true;
+  if (ui.paperMode === 'off') return false;
+  return autoPaper;
+}
+let serverDown = false;
+const memo = new Map();
+
+/* ------------------------------------------------------------------ formatting */
+
+const fmtCache = new Map();
+function nf(key, make) {
+  if (!fmtCache.has(key)) fmtCache.set(key, make());
+  return fmtCache.get(key);
+}
+const localeFor = (cur) => (cur === 'INR' ? 'en-IN' : 'en-US');
+
+function money(v, cur = 'INR', { sign = false, decimals = 0 } = {}) {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const f = nf(`m|${cur}|${decimals}`, () =>
+    new Intl.NumberFormat(localeFor(cur), { style: 'currency', currency: cur, minimumFractionDigits: decimals, maximumFractionDigits: decimals }),
+  );
+  const s = f.format(Math.abs(v));
+  if (Math.abs(v) < 0.5 / 10 ** decimals) return s;
+  return (v < 0 ? '−' : sign ? '+' : '') + s;
+}
+
+function moneyCompact(v, cur = 'INR', { sign = false } = {}) {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const f = nf(`mc|${cur}`, () =>
+    new Intl.NumberFormat(localeFor(cur), { style: 'currency', currency: cur, notation: 'compact', maximumFractionDigits: 1 }),
+  );
+  const s = f.format(Math.abs(v));
+  if (v === 0) return s;
+  return (v < 0 ? '−' : sign ? '+' : '') + s;
+}
+
+function price(v) {
+  if (v == null || !Number.isFinite(v)) return '—';
+  return nf('p', () => new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })).format(v);
+}
+
+function int(v) {
+  if (v == null || !Number.isFinite(v)) return '—';
+  return nf('i', () => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 })).format(v);
+}
+
+function pct(v, { sign = true } = {}) {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const s = Math.abs(v * 100).toFixed(Math.abs(v) < 0.1 ? 2 : 1) + '%';
+  if (Math.abs(v) < 0.00005) return s;
+  return (v < 0 ? '−' : sign ? '+' : '') + s;
+}
+
+const tone = (v) => (v == null || !Number.isFinite(v) || Math.abs(v) < 0.005 ? '' : v > 0 ? 'pos' : 'neg');
+
+function clock(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+/** Tradetron instrument codes such as OPTIDX_SPX_10DEC2026_CE_7250 or FUTSTK_RELIANCE_29DEC2026, made readable. */
+function prettySymbol(sym) {
+  const s = String(sym ?? '');
+  let m = /^OPT(?:IDX|STK|CUR|COM|FUT)?_([^_]+)_(\d{1,2}[A-Z]{3}\d{2,4})_(CE|PE|C|P|CALL|PUT)_([\d.]+)$/i.exec(s);
+  if (m) return `${m[1]} ${m[2]} ${m[4]} ${m[3].toUpperCase()}`;
+  m = /^FUT(?:IDX|STK|CUR|COM)?_([^_]+)_(\d{1,2}[A-Z]{3}\d{2,4})$/i.exec(s);
+  if (m) return `${m[1]} ${m[2]} FUT`;
+  return s;
+}
+
+const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/* ------------------------------------------------------------------ model */
+
+const isRunning = (d) => /^(active|live)/i.test(d.status || '');
+
+function statusTone(status) {
+  const s = String(status || '').toLowerCase();
+  if (/error|block|fail|reject/.test(s)) return 'critical';
+  if (/pause|pending|wait/.test(s)) return 'warning';
+  if (/^(active|live)/.test(s)) return 'good';
+  return 'neutral';
+}
+
+const SYM = { good: '●', warning: '▲', critical: '✕', neutral: '○' };
+const pill = (toneName, label) => `<span class="pill ${toneName}"><span class="sym" aria-hidden="true">${SYM[toneName]}</span>${esc(label)}</span>`;
+
+const ACCOUNT_STATUS = {
+  ok: ['good', 'Connected'],
+  loading: ['neutral', 'Connecting…'],
+  error: ['critical', 'Error'],
+  rate_limited: ['warning', 'Rate limited'],
+  budget: ['warning', 'Daily limit reached'],
+};
+
+function sumBy(list, field) {
+  const out = {};
+  for (const d of list) {
+    const v = d[field];
+    if (v == null) continue;
+    out[d.currency] = (out[d.currency] || 0) + v;
+  }
+  return out;
+}
+
+function sumOpen(list) {
+  let any = false;
+  let n = 0;
+  for (const d of list) {
+    if (d.openPositions == null) continue;
+    any = true;
+    n += d.openPositions;
+  }
+  return any ? n : null;
+}
+
+function buildModel(s) {
+  const mk = currentMarket();
+  const accounts = s.accounts.filter((a) => accountInMarket(a, mk)).map((a) => {
+    const deps = a.deployments
+      .filter((d) => (depMarket(d, a) || mk) === mk)
+      .map((d) => ({ ...d, accountId: a.id, accountName: a.name, key: `${a.id}:${d.id}` }));
+    const inc = deps.filter((d) => includePaper() || !d.isPaper);
+    return {
+      ...a,
+      deps,
+      inc,
+      pnl: sumBy(inc, 'pnl'),
+      allPnl: sumBy(inc, 'allPnl'),
+      capital: sumBy(inc, 'capital'),
+      open: sumOpen(inc),
+      running: inc.filter(isRunning).length,
+      paperCount: deps.filter((d) => d.isPaper).length,
+    };
+  });
+  const inc = accounts.flatMap((a) => a.inc);
+  const primary = MARKETS[mk].currency;
+  return {
+    market: mk,
+    accounts,
+    inc,
+    primary,
+    pnl: sumBy(inc, 'pnl'),
+    allPnl: sumBy(inc, 'allPnl'),
+    capital: sumBy(inc, 'capital'),
+    open: sumOpen(inc),
+    running: inc.filter(isRunning).length,
+    paperHidden: includePaper() ? 0 : accounts.reduce((n, a) => n + a.paperCount, 0),
+    connected: accounts.filter((a) => a.status === 'ok').length,
+    problems: accounts.filter((a) => a.status !== 'ok' && a.status !== 'loading'),
+  };
+}
+
+/* ------------------------------------------------------------------ data */
+
+async function getJSON(url) {
+  const res = await fetch(url, { cache: 'no-store' });
+  // signed out (here or in another tab), or the sign-in ran out: show the sign-in form
+  if (res.status === 401 && PAGE_USER) location.reload();
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function signOut() {
+  try {
+    await fetch('api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  } finally {
+    location.reload();
+  }
+}
+
+async function poll() {
+  try {
+    const [s, h] = await Promise.all([getJSON('api/state'), getJSON('api/history')]);
+    state = s;
+    history = h;
+    serverDown = false;
+  } catch {
+    serverDown = true;
+  }
+  render();
+  setTimeout(poll, POLL_MS);
+}
+
+async function requestRefresh(body, button) {
+  if (button) {
+    button.disabled = true;
+    button.dataset.label ??= button.textContent;
+    button.textContent = 'Requested';
+    setTimeout(() => {
+      button.disabled = false;
+      button.textContent = button.dataset.label;
+    }, 2500);
+  }
+  try {
+    await fetch('api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    setTimeout(poll, 1500);
+  } catch {
+    serverDown = true;
+    render();
+  }
+}
+
+/* ------------------------------------------------------------------ render */
+
+function renderIf(key, signature, fn) {
+  if (memo.get(key) === signature) return;
+  memo.set(key, signature);
+  fn();
+}
+
+function render() {
+  document.body.classList.toggle('privacy', ui.privacy);
+  const who = $('#who');
+  if (who) {
+    who.hidden = !state?.user;
+    $('#whoName').textContent = state?.user || '';
+  }
+  renderBanner();
+  const main = $('#main');
+  if (!state || state.setupError) {
+    main.hidden = true;
+    return;
+  }
+  main.hidden = false;
+
+  // Market switch: counts per market, and the default market until the user picks one.
+  const perMarket = { IN: 0, US: 0 };
+  for (const a of state.accounts) for (const d of a.deployments) {
+    const mk = depMarket(d, a);
+    if (mk) perMarket[mk] += 1;
+  }
+  const tagged = { IN: 0, US: 0 };
+  for (const a of state.accounts) if (a.market) tagged[a.market] += 1;
+  autoMarket = perMarket.IN > perMarket.US || (perMarket.IN === perMarket.US && tagged.IN > tagged.US) ? 'IN' : 'US';
+  document.querySelectorAll('#marketSwitch [data-market]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.market === currentMarket()));
+    b.querySelector('.count').textContent = perMarket[b.dataset.market];
+    b.title = `${perMarket[b.dataset.market]} ${MARKETS[b.dataset.market].label} deployment${perMarket[b.dataset.market] === 1 ? '' : 's'}`;
+  });
+
+  const marketDeps = state.accounts.filter((a) => accountInMarket(a, currentMarket())).flatMap((a) => a.deployments.filter((d) => (depMarket(d, a) || currentMarket()) === currentMarket()));
+  autoPaper = marketDeps.length > 0 && marketDeps.every((d) => d.isPaper);
+  $('#optPaper').checked = includePaper();
+
+  const model = buildModel(state);
+  lastModel = model;
+  const dataSig = JSON.stringify([
+    currentMarket(),
+    includePaper(),
+    state.accounts.map((a) => [a.id, a.status, a.error, a.warning, a.lastUpdated, a.deployments]),
+  ]);
+
+  renderIf('summary', dataSig, () => renderSummary(model));
+  renderIf('accountsChart', dataSig + innerWidth, () => renderAccountsChart($('#chartAccounts'), model));
+  renderIf('intraday', JSON.stringify([includePaper(), model.primary, history?.points?.length, history?.points?.at(-1), innerWidth]), () =>
+    renderIntraday($('#chartIntraday'), model),
+  );
+  maybeLoadNotifications();
+  loadSeenBefore();
+  const viewSig = ui.view === 'notifications'
+    ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
+    : ui.view === 'strategies'
+      ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket])
+      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, [...ui.expanded], [...ui.collapsed]]);
+  renderIf('view', viewSig, () => renderView(model));
+  updateClock();
+}
+
+function renderBanner() {
+  const el = $('#banner');
+  const parts = [];
+  if (serverDown) {
+    parts.push(`<div class="banner critical"><span class="icon">✕</span><div>Can't reach the dashboard server. Is <code>npm start</code> still running in a terminal?${state ? ' Showing the last data received.' : ''}</div></div>`);
+  }
+  if (state?.demo) {
+    parts.push(`<div class="banner info"><span class="icon">i</span><div><strong>Demo data.</strong> These accounts, strategies and prices are made up. Add your Developer API keys to <code>accounts.json</code> and run <code>npm start</code> to see your real accounts.</div></div>`);
+  }
+  if (state?.configWarnings?.length) {
+    parts.push(`<div class="banner warning"><span class="icon">▲</span><div>Check <code>accounts.json</code>:<ul>${state.configWarnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div></div>`);
+  }
+  if (state?.setupError) parts.push(setupHtml(state.setupError));
+  const html = parts.join('');
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+
+function setupHtml(message) {
+  return `<div class="card setup" style="padding:22px 26px">
+    <h2>Connect your Tradetron accounts</h2>
+    <p class="muted">${esc(message)}</p>
+    <ol>
+      <li>In each Tradetron account, open <strong>Creator Hub → Developer API</strong> and create a key. Tick only <code>deployments:read</code> and <code>pnl:read</code>. Copy the <code>ttk_…</code> key when it is shown (it is shown once).</li>
+      <li>In this folder, copy <code>accounts.example.json</code> to <code>accounts.json</code> and put one entry per account:
+<pre>{
+  "accounts": [
+    { "name": "Personal", "apiKey": "ttk_..." },
+    { "name": "Family",   "apiKeyEnv": "TT_KEY_FAMILY" }
+  ]
+}</pre></li>
+      <li>Restart with <code>npm start</code> and reload this page.</li>
+    </ol>
+    <p class="muted">Want to look around first? Run <code>npm run demo</code> for made-up data.</p>
+  </div>`;
+}
+
+function updateClock() {
+  const sub = $('#subtitle');
+  if (!state) {
+    sub.textContent = serverDown ? 'Server not reachable' : 'Connecting…';
+    return;
+  }
+  if (state.setupError) {
+    sub.textContent = 'Setup needed';
+    return;
+  }
+  const accounts = lastModel ? lastModel.accounts : state.accounts;
+  const updated = accounts.map((a) => a.lastUpdated).filter(Boolean).sort().at(-1);
+  const next = accounts.map((a) => a.nextRefreshAt).filter(Boolean).map((t) => Date.parse(t)).sort((a, b) => a - b)[0];
+  const bits = [`${accounts.length} account${accounts.length === 1 ? '' : 's'}`];
+  bits.push(updated ? `updated ${clock(updated)}` : 'loading…');
+  if (next) {
+    const secs = Math.max(0, Math.round((next - Date.now()) / 1000));
+    bits.push(secs > 0 ? `next refresh in ${secs >= 120 ? Math.round(secs / 60) + ' min' : secs + 's'}` : 'refreshing…');
+  }
+  const mk = MARKETS[currentMarket()];
+  const session = (state.settings.sessions || []).find((s) => mk.session.test(s.name));
+  const open = session ? session.open : state.settings.marketOpen;
+  bits.push(open ? `${mk.label} market open` : `${mk.label} market closed`);
+  if (!state.settings.marketOpen) bits.push('slower refresh');
+  sub.textContent = bits.join(' · ');
+}
+
+/* ---------- summary */
+
+function renderSummary(m) {
+  const cur = m.primary;
+  const total = m.pnl[cur];
+  const others = Object.entries(m.pnl).filter(([c]) => c !== cur);
+  const roi = total != null && m.capital[cur] ? total / m.capital[cur] : null;
+  const scope = includePaper()
+    ? ui.paperMode === 'auto'
+      ? 'Paper deployments (no live ones yet)'
+      : 'Live and paper deployments'
+    : 'Live deployments';
+  const hidden = m.paperHidden ? ` · ${m.paperHidden} paper hidden` : '';
+
+  $('#hero').innerHTML = `
+    <div class="label">Today's P&amp;L</div>
+    <div class="value amt ${tone(total)}">${total == null ? '—' : money(total, cur, { sign: true })}</div>
+    ${others.length ? `<div class="others amt">${others.map(([c, v]) => `<span class="${tone(v)}">${money(v, c, { sign: true })}</span>`).join(' · ')}</div>` : ''}
+    <div class="sub">${scope} across ${m.accounts.length} account${m.accounts.length === 1 ? '' : 's'}${hidden}</div>
+    ${m.allPnl[cur] != null ? `<div class="sub" style="margin-top:4px">Overall P&amp;L <span class="amt ${tone(m.allPnl[cur])}" style="font-weight:600">${money(m.allPnl[cur], cur, { sign: true })}</span></div>` : ''}`;
+
+  const problemNote = m.problems.length
+    ? `<span class="neg">${m.problems.length} need${m.problems.length === 1 ? 's' : ''} attention</span>`
+    : 'all connected';
+  const tiles = [
+    ['Capital deployed', `<span class="amt">${money(m.capital[cur], cur)}</span>`, 'sum of deployment capital'],
+    ['Return on capital', `<span class="${tone(roi)}">${pct(roi)}</span>`, "today's P&L ÷ capital"],
+    ['Deployments running', `${m.running}<span class="muted" style="font-size:15px"> / ${m.inc.length}</span>`, 'active or live-entered'],
+    ['Open positions', int(m.open), 'legs Tradetron reports open'],
+    ['Accounts', `${m.connected}<span class="muted" style="font-size:15px"> / ${m.accounts.length}</span>`, problemNote],
+  ];
+  const ranked = m.inc.filter((d) => d.pnl != null && d.currency === cur).sort((a, b) => b.pnl - a.pnl);
+  const extreme = (d, arrow) =>
+    d
+      ? `<div class="extreme"><span class="dim" aria-hidden="true">${arrow}</span><span class="ex-name" title="${esc(d.name)} · ${esc(d.accountName)}">${esc(d.name)}</span><span class="amt ${tone(d.pnl)}">${money(d.pnl, cur, { sign: true })}</span></div>`
+      : '';
+  const bestWorst = ranked.length
+    ? `<div class="card tile"><div class="label">Best and worst deployment</div>${extreme(ranked[0], '▲')}${ranked.length > 1 ? extreme(ranked[ranked.length - 1], '▼') : ''}</div>`
+    : '';
+  $('#tiles').innerHTML =
+    tiles
+      .map(([label, value, note]) => `<div class="card tile"><div class="label">${label}</div><div class="value">${value}</div><div class="note">${note}</div></div>`)
+      .join('') + bestWorst;
+}
+
+/* ---------- charts: shared */
+
+let measureCtx;
+function textWidth(s, font = '13px system-ui') {
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  measureCtx.font = font;
+  return measureCtx.measureText(s).width;
+}
+
+function truncate(s, maxPx, font) {
+  if (textWidth(s, font) <= maxPx) return s;
+  let lo = 0;
+  let hi = s.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (textWidth(s.slice(0, mid) + '…', font) <= maxPx) lo = mid;
+    else hi = mid - 1;
+  }
+  return s.slice(0, lo) + '…';
+}
+
+function niceTicks(lo, hi, count = 4) {
+  if (lo === hi) {
+    lo -= 1;
+    hi += 1;
+  }
+  const raw = (hi - lo) / count;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const e = raw / mag;
+  const step = (e >= 7.5 ? 10 : e >= 3.5 ? 5 : e >= 1.5 ? 2 : 1) * mag;
+  const start = Math.floor(lo / step) * step;
+  const end = Math.ceil(hi / step) * step;
+  const ticks = [];
+  for (let v = start; v <= end + step / 2; v += step) ticks.push(Math.round(v / step) * step);
+  return ticks;
+}
+
+const tip = $('#tooltip');
+function showTip(html, ev) {
+  tip.innerHTML = html;
+  tip.hidden = false;
+  const pad = 14;
+  const r = tip.getBoundingClientRect();
+  let x = ev.clientX + pad;
+  let y = ev.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - pad;
+  tip.style.left = `${Math.max(8, x)}px`;
+  tip.style.top = `${Math.max(8, y)}px`;
+}
+const hideTip = () => {
+  tip.hidden = true;
+};
+const tipRow = (k, v, cls = '') => `<div class="t-row"><span>${esc(k)}</span><span class="${cls}">${v}</span></div>`;
+
+/** Bar with a 4px rounded data end and a square end at the baseline. */
+function barPath(xa, xb, y, h) {
+  const left = Math.min(xa, xb);
+  const right = Math.max(xa, xb);
+  const w = right - left;
+  if (w < 0.5) return '';
+  const r = Math.min(4, w, h / 2);
+  if (xb >= xa) {
+    return `M${left},${y}H${right - r}Q${right},${y} ${right},${y + r}V${y + h - r}Q${right},${y + h} ${right - r},${y + h}H${left}Z`;
+  }
+  return `M${right},${y}H${left + r}Q${left},${y} ${left},${y + r}V${y + h - r}Q${left},${y + h} ${left + r},${y + h}H${right}Z`;
+}
+
+/* ---------- chart: P&L by account */
+
+function renderAccountsChart(el, m) {
+  hideTip();
+  const cur = m.primary;
+  const rows = m.accounts.map((a) => ({
+    a,
+    pnl: a.pnl[cur] ?? null,
+    capital: a.capital[cur] ?? null,
+  }));
+  const vals = rows.map((r) => r.pnl).filter((v) => v != null);
+  $('#accountsCaption').textContent = `Reported by Tradetron, ${includePaper() ? 'live + paper' : 'live deployments'}, ${cur}`;
+  if (!vals.length) {
+    el.innerHTML = `<div class="empty">No P&amp;L reported yet.</div>`;
+    return;
+  }
+
+  const W = Math.max(300, el.clientWidth - 40);
+  const rowH = 36;
+  const barH = 20;
+  const top = 4;
+  const axisH = 22;
+  const H = top + rows.length * rowH + axisH;
+  const longestName = Math.max(...rows.map((r) => textWidth(r.a.name, '13px system-ui')));
+  const labelW = Math.min(longestName + 4, 200, Math.round(W * 0.42));
+
+  let lo = Math.min(0, ...vals);
+  let hi = Math.max(0, ...vals);
+  const longest = Math.max(...vals.map((v) => textWidth(money(v, cur, { sign: true }), '12px system-ui')));
+  const padNeg = lo < 0 ? longest + 10 : 0;
+  const padPos = hi > 0 ? longest + 10 : 0;
+  const x0 = labelW + 12 + padNeg;
+  const x1 = W - padPos;
+  // about one tick label per 64px of plot, so labels never touch
+  const ticks = niceTicks(lo, hi, Math.max(1, Math.min(5, Math.floor((x1 - x0) / 64))));
+  lo = Math.min(lo, ticks[0]);
+  hi = Math.max(hi, ticks[ticks.length - 1]);
+  const sx = (v) => x0 + ((v - lo) / (hi - lo || 1)) * (x1 - x0);
+  const zx = Math.round(sx(0)) + 0.5;
+
+  const grid = ticks
+    .map((t) => {
+      const x = Math.round(sx(t)) + 0.5;
+      return `<line class="gridline" x1="${x}" x2="${x}" y1="${top}" y2="${H - axisH}"/>
+        <text class="amt" x="${x}" y="${H - 6}" text-anchor="middle">${esc(moneyCompact(t, cur))}</text>`;
+    })
+    .join('');
+
+  const bars = rows
+    .map((r, i) => {
+      const y = top + i * rowH;
+      const by = y + (rowH - barH) / 2;
+      const name = truncate(r.a.name, labelW, '13px system-ui');
+      let mark = '';
+      let label = '';
+      if (r.pnl == null) {
+        const right = hi > 0;
+        label = `<text x="${right ? zx + 6 : zx - 6}" y="${y + rowH / 2 + 4}" text-anchor="${right ? 'start' : 'end'}">no data</text>`;
+      } else {
+        const xe = sx(r.pnl);
+        mark = `<path class="${r.pnl >= 0 ? 'bar-pos' : 'bar-neg'}" d="${barPath(zx, xe, by, barH)}"/>`;
+        const lx = r.pnl >= 0 ? xe + 6 : xe - 6;
+        label = `<text class="ink amt" x="${lx}" y="${y + rowH / 2 + 4}" text-anchor="${r.pnl >= 0 ? 'start' : 'end'}">${esc(money(r.pnl, cur, { sign: true }))}</text>`;
+      }
+      return `<g>
+        <rect class="hover-bg" data-i="${i}" x="0" y="${y}" width="${W}" height="${rowH}" rx="6" fill="transparent"/>
+        <text class="name" x="0" y="${y + rowH / 2 + 4.5}">${esc(name)}</text>
+        ${mark}${label}
+      </g>`;
+    })
+    .join('');
+
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Bar chart of P&L by account">
+    ${grid}
+    <line class="zero" x1="${zx}" x2="${zx}" y1="${top}" y2="${H - axisH}"/>
+    ${bars}
+  </svg>`;
+
+  el.querySelectorAll('.hover-bg').forEach((rect) => {
+    const r = rows[Number(rect.dataset.i)];
+    const html = () => {
+      const roi = r.pnl != null && r.capital ? r.pnl / r.capital : null;
+      return `<div class="t-title">${esc(r.a.name)}</div>
+        ${tipRow("Today's P&L", `<span class="amt">${money(r.pnl, cur, { sign: true })}</span>`, tone(r.pnl))}
+        ${r.a.allPnl[cur] != null ? tipRow('Overall P&L', `<span class="amt">${money(r.a.allPnl[cur], cur, { sign: true })}</span>`, tone(r.a.allPnl[cur])) : ''}
+        ${tipRow('Capital', `<span class="amt">${money(r.capital, cur)}</span>`)}
+        ${tipRow('Return on capital', pct(roi), tone(roi))}
+        ${tipRow('Deployments', `${r.a.running} running / ${r.a.inc.length}`)}`;
+    };
+    rect.addEventListener('mousemove', (ev) => {
+      rect.setAttribute('fill', 'var(--surface-2)');
+      showTip(html(), ev);
+    });
+    rect.addEventListener('mouseleave', () => {
+      rect.setAttribute('fill', 'transparent');
+      hideTip();
+    });
+  });
+}
+
+/* ---------- chart: combined P&L today */
+
+function renderIntraday(el, m) {
+  hideTip();
+  const cur = m.primary;
+  const pts = (history?.points || [])
+    .map((p) => {
+      const live = p.live?.[cur];
+      const paper = p.paper?.[cur];
+      if (live == null && !(includePaper() && paper != null)) return null;
+      return { t: p.t, v: (live || 0) + (includePaper() ? paper || 0 : 0) };
+    })
+    .filter(Boolean);
+  $('#intradayCaption').textContent = `Sampled by this dashboard while it runs, ${includePaper() ? 'live + paper' : 'live deployments'}, ${cur}`;
+
+  if (pts.length < 2) {
+    el.innerHTML = `<div class="empty">The curve fills in as the dashboard refreshes. Tradetron's API has no intraday history, so it starts when this dashboard starts.</div>`;
+    return;
+  }
+
+  const W = Math.max(300, el.clientWidth - 40);
+  const H = 230;
+  const last = pts[pts.length - 1];
+  const endLabel = money(last.v, cur, { sign: true });
+  const yTicksPre = niceTicks(Math.min(0, ...pts.map((p) => p.v)), Math.max(0, ...pts.map((p) => p.v)), 4);
+  const tickW = Math.max(...yTicksPre.map((t) => textWidth(moneyCompact(t, cur), '12px system-ui')));
+  const mg = { l: tickW + 10, r: textWidth(endLabel, '12px system-ui') + 14, t: 10, b: 24 };
+
+  let t0 = pts[0].t;
+  let t1 = last.t;
+  if (t1 - t0 < 5 * 60_000) t1 = t0 + 5 * 60_000;
+  const lo = yTicksPre[0];
+  const hi = yTicksPre[yTicksPre.length - 1];
+  const sx = (t) => mg.l + ((t - t0) / (t1 - t0)) * (W - mg.l - mg.r);
+  const sy = (v) => mg.t + (1 - (v - lo) / (hi - lo || 1)) * (H - mg.t - mg.b);
+  const y0 = sy(0);
+
+  const span = t1 - t0;
+  const maxTicks = Math.max(2, Math.floor((W - mg.l - mg.r) / 72));
+  const stepMin = [5, 10, 15, 30, 60, 120, 180, 240, 360].find((s) => span / (s * 60e3) <= maxTicks) || 720;
+  const xTicks = [];
+  const first = new Date(t0);
+  first.setSeconds(0, 0);
+  first.setMinutes(Math.ceil(first.getMinutes() / stepMin) * stepMin);
+  for (let t = first.getTime(); t <= t1; t += stepMin * 60e3) xTicks.push(t);
+
+  const fmtTime = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const grid =
+    yTicksPre
+      .map((v) => {
+        const y = Math.round(sy(v)) + 0.5;
+        return `<line class="${v === 0 ? 'zero' : 'gridline'}" x1="${mg.l}" x2="${W - mg.r}" y1="${y}" y2="${y}"/>
+          <text class="amt" x="${mg.l - 8}" y="${y + 4}" text-anchor="end">${esc(moneyCompact(v, cur))}</text>`;
+      })
+      .join('') +
+    xTicks.map((t) => `<text x="${sx(t)}" y="${H - 6}" text-anchor="middle">${fmtTime(t)}</text>`).join('');
+
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join('');
+  const area = `M${sx(pts[0].t).toFixed(1)},${y0}${line.replace(/^M/, 'L')}L${sx(last.t).toFixed(1)},${y0}Z`;
+  const id = 'c' + Math.random().toString(36).slice(2, 8);
+
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Line chart of combined P&L today">
+    <defs>
+      <clipPath id="${id}a"><rect x="0" y="0" width="${W}" height="${y0}"/></clipPath>
+      <clipPath id="${id}b"><rect x="0" y="${y0}" width="${W}" height="${H - y0}"/></clipPath>
+    </defs>
+    ${grid}
+    <path class="wash-pos" d="${area}" clip-path="url(#${id}a)"/>
+    <path class="wash-neg" d="${area}" clip-path="url(#${id}b)"/>
+    <path class="line" d="${line}"/>
+    <circle class="dot" cx="${sx(last.t)}" cy="${sy(last.v)}" r="4"/>
+    <text class="ink amt" x="${sx(last.t) + 8}" y="${sy(last.v) + 4}">${esc(endLabel)}</text>
+    <g class="cross" visibility="hidden">
+      <line class="crosshair" y1="${mg.t}" y2="${H - mg.b}"/>
+      <circle class="dot" r="4.5"/>
+    </g>
+    <rect class="overlay" x="${mg.l}" y="${mg.t}" width="${W - mg.l - mg.r}" height="${H - mg.t - mg.b}" fill="transparent"/>
+  </svg>`;
+
+  const svg = el.querySelector('svg');
+  const cross = svg.querySelector('.cross');
+  const cl = cross.querySelector('line');
+  const cd = cross.querySelector('circle');
+  const overlay = svg.querySelector('.overlay');
+  overlay.addEventListener('mousemove', (ev) => {
+    const box = svg.getBoundingClientRect();
+    const px = ((ev.clientX - box.left) / box.width) * W;
+    const t = t0 + ((px - mg.l) / (W - mg.l - mg.r)) * (t1 - t0);
+    let best = pts[0];
+    for (const p of pts) if (Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
+    const x = sx(best.t);
+    cl.setAttribute('x1', x);
+    cl.setAttribute('x2', x);
+    cd.setAttribute('cx', x);
+    cd.setAttribute('cy', sy(best.v));
+    cross.setAttribute('visibility', 'visible');
+    showTip(`<div class="t-title">${new Date(best.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
+      ${tipRow('Combined P&L', `<span class="amt">${money(best.v, cur, { sign: true })}</span>`, tone(best.v))}`, ev);
+  });
+  overlay.addEventListener('mouseleave', () => {
+    cross.setAttribute('visibility', 'hidden');
+    hideTip();
+  });
+}
+
+/* ---------- positions views */
+
+function legMatches(leg, q) {
+  return !q || String(leg.symbol).toLowerCase().includes(q) || prettySymbol(leg.symbol).toLowerCase().includes(q);
+}
+
+function filterDeployment(d, q) {
+  const legs = d.positions?.legs || [];
+  const nameHit = !q || [d.name, d.type, d.status, d.accountName].some((s) => String(s || '').toLowerCase().includes(q));
+  const legHits = q ? legs.filter((l) => legMatches(l, q)) : legs;
+  if (!nameHit && !legHits.length) return null;
+  if (ui.openOnly && d.openPositions === 0) return null;
+  let shown = nameHit ? legs : legHits;
+  if (ui.openOnly) shown = shown.filter((l) => l.status !== 'closed');
+  return { d, legs: shown, autoOpen: !nameHit && legHits.length > 0 };
+}
+
+function renderView(m) {
+  document.querySelectorAll('.tab[data-view]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === ui.view)));
+  const el = $('#view');
+  const empty = emptyMarketHtml(m);
+  const focused = document.activeElement?.id === 'notifFilename' ? document.activeElement.selectionStart : null;
+  const html =
+    ui.view === 'positions' ? positionsViewHtml(m)
+    : ui.view === 'notifications' ? notificationsViewHtml(m)
+    : ui.view === 'strategies' ? strategiesViewHtml()
+    : accountsViewHtml(m);
+  // the strategies table covers both markets, so the "no deployments in this market" note doesn't apply
+  el.innerHTML = (ui.view === 'strategies' ? '' : empty || '') + html;
+  $('#optOpenOnlyWrap').hidden = ui.view === 'notifications' || ui.view === 'strategies';
+  $('#search').placeholder =
+    ui.view === 'notifications' ? 'Filter messages' : ui.view === 'strategies' ? 'Filter by account or strategy' : 'Filter by strategy or symbol';
+  if (focused != null && $('#notifFilename')) {
+    $('#notifFilename').focus();
+    $('#notifFilename').setSelectionRange(focused, focused);
+  }
+}
+
+/* ---------- Strategies: which account runs which strategy ---------- */
+
+// Deployments seen earlier that Tradetron's list no longer returns (the login is set to the other
+// region now), per account id. From /api/accounts, read when the tab is open, at most once a minute.
+let seenBefore = {};
+let seenBeforeStamp = 0;
+let seenBeforeAsked = 0;
+function loadSeenBefore() {
+  if (ui.view !== 'strategies' || Date.now() - seenBeforeAsked < 60_000) return;
+  seenBeforeAsked = Date.now();
+  getJSON('api/accounts')
+    .then((body) => {
+      seenBefore = Object.fromEntries(body.data.accounts.map((a) => [a.id, a.seen_before || []]));
+      seenBeforeStamp = Date.now();
+      render();
+    })
+    .catch(() => {});
+}
+
+const marketName = (mk) => (mk === 'IN' ? 'India' : mk === 'US' ? 'US' : '—');
+const byText = (x, y) => String(x ?? '').localeCompare(String(y ?? ''), undefined, { numeric: true, sensitivity: 'base' });
+
+/** Columns of the strategies table: what each sorts by, and its default direction (money: largest first). */
+const STRAT_COLS = [
+  { key: 'account', label: 'Account', get: (r) => r.a.name }, // sorts by the accounts.json "order"
+  { key: 'name', label: 'Strategy', get: (r) => r.d.name },
+  { key: 'id', label: 'Deployment ID', get: (r) => r.d.id },
+  { key: 'market', label: 'Market', get: (r) => marketName(r.market) },
+  { key: 'kind', label: 'Live / Paper', get: (r) => (r.listed ? (r.d.isPaper ? 'Paper' : 'Live') : null) },
+  { key: 'broker', label: 'Broker', get: (r) => r.d.broker || null },
+  { key: 'status', label: 'Status', get: (r) => (r.listed ? r.d.status || null : null) },
+  { key: 'capital', label: 'Capital', num: true, get: (r) => r.d.capital ?? null },
+  { key: 'pnl', label: 'Today P&amp;L', num: true, get: (r) => r.d.pnl ?? null },
+  { key: 'ret', label: 'Today return', num: true, get: (r) => (r.d.pnl != null && r.d.capital ? r.d.pnl / r.d.capital : null) },
+  { key: 'allPnl', label: 'Overall P&amp;L', num: true, get: (r) => r.d.allPnl ?? null },
+];
+
+function strategiesViewHtml() {
+  const text = ui.search.trim().toLowerCase();
+  const { key, dir } = ui.stratSort;
+  const col = STRAT_COLS.find((c) => c.key === key) || STRAT_COLS[0];
+  const grouped = col.key === 'account';
+
+  // accounts in the order accounts.json gives them ("order", else as listed in the file)
+  const rank = new Map(state.accounts.map((a, i) => [a.id, i]));
+  const byAccount = (x, y) => (rank.get(x.id) - rank.get(y.id)) * dir;
+
+  // every strategy of every account, both markets; plus the ones seen before under the other region
+  const all = [];
+  const empties = [];
+  for (const a of state.accounts) {
+    const ids = new Set(a.deployments.map((d) => String(d.id)));
+    // A remembered strategy of a market this account's current list already has was deleted, not
+    // moved to the other region: leave it out.
+    const listedMarkets = new Set(a.deployments.map((d) => depMarket(d, a)).filter(Boolean));
+    const otherRegion = (d) => !listedMarkets.size || !d.market || !listedMarkets.has(d.market);
+    const rows = [
+      ...a.deployments.map((d) => ({ a, d, market: depMarket(d, a), listed: true })),
+      ...(seenBefore[a.id] || []).filter((d) => !ids.has(String(d.id)) && otherRegion(d)).map((d) => ({ a, d, market: d.market, listed: false })),
+    ];
+    all.push(...rows);
+    if (!rows.length) empties.push(a);
+  }
+  const counts = { all: all.length, IN: all.filter((r) => r.market === 'IN').length, US: all.filter((r) => r.market === 'US').length };
+  const hit = (r) => !text || `${r.a.name} ${r.a.id} ${r.d.name} ${r.d.id}`.toLowerCase().includes(text);
+  let rows = all.filter((r) => (ui.stratMarket === 'all' || r.market === ui.stratMarket) && hit(r));
+
+  // sort: grey (not listed) rows after the listed ones of their group; empty values last either way.
+  // Money in rupees and dollars can't be compared, so those columns sort each currency on its own.
+  const isMoney = col.num && col.key !== 'ret';
+  const value = (r) => col.get(r);
+  rows.sort((x, y) => {
+    if (grouped) {
+      return byAccount(x.a, y.a) || Number(y.listed) - Number(x.listed) || byText(x.market, y.market) || byText(x.d.name, y.d.name);
+    }
+    if (isMoney && x.d.currency !== y.d.currency) return byText(x.d.currency, y.d.currency);
+    const vx = value(x);
+    const vy = value(y);
+    if (vx == null && vy == null) return byText(x.d.name, y.d.name);
+    if (vx == null) return 1;
+    if (vy == null) return -1;
+    return (col.num ? (vx - vy) * dir : byText(vx, vy) * dir) || byText(x.d.name, y.d.name);
+  });
+
+  const th = (c) => {
+    const active = c.key === col.key;
+    const arrow = active ? `<span class="arrow" aria-hidden="true">${dir > 0 ? '▲' : '▼'}</span>` : '';
+    const tip = c.key === 'account' ? 'Sort by account, in the order set in accounts.json' : `Sort by ${c.label.replace('&amp;', '&')}`;
+    return `<th class="${c.num ? 'num' : ''}" aria-sort="${active ? (dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="th-sort" data-action="strat-sort" data-key="${c.key}" title="${tip}">${c.label}${arrow}</button></th>`;
+  };
+
+  const cells = (r) => {
+    const { d, listed } = r;
+    const kind = listed ? (d.isPaper ? '<span class="badge paper">Paper</span>' : '<span class="badge">Live</span>') : '<span class="dim">—</span>';
+    const status = listed
+      ? d.status ? pill(statusTone(d.status), d.status) : '<span class="dim">—</span>'
+      : `<span class="dim" title="Last seen ${esc(d.last_seen ? stamp(d.last_seen) : 'earlier')}. Tradetron's list for this login only has the region it is set to now.">Not in the current list (other region)</span>`;
+    const cur = d.currency || MARKETS[r.market]?.currency;
+    const roi = d.pnl != null && d.capital ? d.pnl / d.capital : null;
+    return `<td class="sname">${esc(d.name || '—')}</td>
+      <td class="nowrap">${esc(d.id)}</td>
+      <td>${marketName(r.market)}</td>
+      <td>${kind}</td>
+      <td class="nowrap">${d.broker ? esc(d.broker) : '<span class="dim">—</span>'}</td>
+      <td class="nowrap">${status}</td>
+      <td class="num amt">${listed ? money(d.capital, cur) : '<span class="dim">—</span>'}</td>
+      <td class="num amt ${tone(d.pnl)}">${listed ? money(d.pnl, cur, { sign: true }) : '<span class="dim">—</span>'}</td>
+      <td class="num ${tone(roi)}">${listed ? pct(roi) : '<span class="dim">—</span>'}</td>
+      <td class="num amt ${tone(d.allPnl)}">${listed ? money(d.allPnl, cur, { sign: true }) : '<span class="dim">—</span>'}</td>`;
+  };
+  const span = STRAT_COLS.length - 1;
+
+  let body = '';
+  if (grouped) {
+    const groups = new Map();
+    for (const r of rows) {
+      if (!groups.has(r.a.id)) groups.set(r.a.id, { a: r.a, rows: [] });
+      groups.get(r.a.id).rows.push(r);
+    }
+    // accounts without any strategy (key failing, nothing deployed) still get a row
+    if (ui.stratMarket === 'all') {
+      for (const a of empties) if (!text || `${a.name} ${a.id}`.toLowerCase().includes(text)) groups.set(a.id, { a, rows: [] });
+    }
+    const ordered = [...groups.values()].sort((x, y) => byAccount(x.a, y.a));
+    for (const { a, rows: list } of ordered) {
+      const problem = a.status !== 'ok' && a.status !== 'loading' && a.error ? pill('critical', 'Not connected') : '';
+      const acct = `<td class="acct" rowspan="${Math.max(list.length, 1)}">${esc(a.name)}<span class="dim">${list.length} strateg${list.length === 1 ? 'y' : 'ies'}</span>${problem}</td>`;
+      if (!list.length) {
+        const why = a.status === 'loading' ? 'Loading…' : a.error ? esc(a.error) : 'No strategies deployed.';
+        body += `<tr class="group-start">${acct}<td colspan="${span}" class="dim">${why}</td></tr>`;
+        continue;
+      }
+      body += list.map((r, i) => `<tr class="${i === 0 ? 'group-start' : ''} ${r.listed ? '' : 'not-listed'}">${i === 0 ? acct : ''}${cells(r)}</tr>`).join('');
+    }
+  } else {
+    body = rows.map((r) => `<tr class="${r.listed ? '' : 'not-listed'}"><td class="acct-flat">${esc(r.a.name)}</td>${cells(r)}</tr>`).join('');
+  }
+
+  // totals per currency, counting what the rest of the dashboard counts (paper only with "Include paper")
+  const counted = rows.filter((r) => r.listed && (includePaper() || !r.d.isPaper));
+  const paperLeftOut = rows.some((r) => r.listed && r.d.isPaper) && !includePaper();
+  const foot = ['IN', 'US']
+    .map((mk) => {
+      const cur = MARKETS[mk].currency;
+      const list = counted.filter((r) => (r.d.currency || MARKETS[r.market]?.currency) === cur);
+      if (!list.length) return '';
+      const sum = (f) => (list.some((r) => r.d[f] != null) ? list.reduce((n, r) => n + (r.d[f] ?? 0), 0) : null);
+      const capital = sum('capital');
+      const pnl = sum('pnl');
+      const allPnl = sum('allPnl');
+      return `<tr class="total">
+        <td colspan="7">Total ${marketName(mk)}: ${list.length} strateg${list.length === 1 ? 'y' : 'ies'}${paperLeftOut ? ', paper not counted' : ''}</td>
+        <td class="num amt">${money(capital, cur)}</td>
+        <td class="num amt ${tone(pnl)}">${money(pnl, cur, { sign: true })}</td>
+        <td class="num ${tone(pnl != null && capital ? pnl / capital : null)}">${pct(pnl != null && capital ? pnl / capital : null)}</td>
+        <td class="num amt ${tone(allPnl)}">${money(allPnl, cur, { sign: true })}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const seg = (value, label) =>
+    `<button class="tab" type="button" data-action="strat-market" data-value="${value}" aria-pressed="${ui.stratMarket === value}">${label} <span class="count">${int(counts[value])}</span></button>`;
+  const shownAccounts = new Set(rows.map((r) => r.a.id)).size;
+  const note = rows.length
+    ? `${int(rows.length)} strateg${rows.length === 1 ? 'y' : 'ies'} in ${int(shownAccounts)} account${shownAccounts === 1 ? '' : 's'}.`
+    : 'Nothing matches.';
+  const mixed = isMoney && !grouped && ui.stratMarket === 'all' && new Set(rows.map((r) => r.d.currency)).size > 1 ? ' Rupee and dollar amounts are sorted separately.' : '';
+  return `<div class="card" style="padding:14px 16px">
+    <div class="strat-head">
+      <div class="tabs market-switch" role="group" aria-label="Show strategies of">${seg('all', 'Both')}${seg('IN', 'India')}${seg('US', 'US')}</div>
+      <p class="caption" style="margin:0">${note}${mixed} Click a column title to sort. Grey rows: strategies seen before under the other region, which Tradetron doesn't list for that login now.</p>
+    </div>
+    <div class="table-wrap"><table class="grid strategies-table">
+      <thead><tr>${STRAT_COLS.map(th).join('')}</tr></thead>
+      <tbody>${body || `<tr><td colspan="${STRAT_COLS.length}" class="dim" style="text-align:center;padding:18px">No strategy matches${text ? ` "${esc(ui.search)}"` : ''}${ui.stratMarket !== 'all' ? ` in ${marketName(ui.stratMarket)}` : ''}.</td></tr>`}</tbody>
+      ${foot ? `<tfoot>${foot}</tfoot>` : ''}
+    </table></div>
+  </div>`;
+}
+
+/** Shown when the selected market has no deployments in any account. */
+function emptyMarketHtml(m) {
+  if (m.accounts.some((a) => a.deps.length) || !state.accounts.length) return '';
+  const label = MARKETS[m.market].label;
+  const other = m.market === 'IN' ? 'US' : 'India';
+  return `<div class="card" style="padding:18px 22px;margin-bottom:14px">
+    <h2 style="margin:0 0 6px">No ${label} deployments yet</h2>
+    <p class="muted" style="margin:0 0 8px">None of the keys in <code>accounts.json</code> returned a ${label} deployment. A Tradetron Developer API key only sees the deployments of the login it was created in, and the API has no region option, so ${other} keys don't show ${label} strategies.</p>
+    <ol class="muted" style="margin:0;padding-left:20px">
+      <li>Log in to Tradetron where your ${label} strategies run and create a key in <strong>Creator Hub → Developer API</strong> (tick deployments, P&amp;L and engine notifications).</li>
+      <li>Add it to <code>accounts.json</code>: <code>{ "name": "My ${label} account", "apiKey": "ttk_...", "market": "${label}" }</code></li>
+      <li>Restart the dashboard.</li>
+    </ol>
+  </div>`;
+}
+
+function accountsViewHtml(m) {
+  const q = ui.search.trim().toLowerCase();
+  const cards = m.accounts.map((a) => {
+    const [st, label] = ACCOUNT_STATUS[a.status] || ['neutral', a.status];
+    const cur = Object.keys(a.pnl)[0] || m.primary;
+    const collapsed = ui.collapsed.has(a.id);
+    const rows = a.inc.map((d) => filterDeployment(d, q)).filter(Boolean);
+    const hiddenPaper = includePaper() ? 0 : a.paperCount;
+    const usage = a.usage ? `API calls today ${int(a.usage.today)} / ${int(a.usage.dailyBudget)}` : '';
+
+    let body = '';
+    if (!collapsed) {
+      const notices = [
+        a.error ? `<div class="notice ${a.status === 'error' ? 'critical' : 'warning'}"><span class="icon">${a.status === 'error' ? '✕' : '▲'}</span><div>${esc(a.error)}${a.lastUpdated ? ` Showing data from ${clock(a.lastUpdated)}.` : ''}</div></div>` : '',
+        a.warning ? `<div class="notice warning"><span class="icon">▲</span><div>${esc(a.warning)}</div></div>` : '',
+      ].join('');
+      let table;
+      if (a.status === 'loading' && !a.deps.length) table = `<div class="empty" style="min-height:80px">Loading deployments…</div>`;
+      else if (!rows.length) {
+        const msg = a.inc.length
+          ? 'No deployments match the filter.'
+          : a.deps.length
+            ? 'Only paper deployments here. Turn on “Include paper” to see them.'
+            : a.lastUpdated
+              ? 'No deployments in this account.'
+              : '';
+        table = msg ? `<div class="empty" style="min-height:70px">${msg}</div>` : '';
+      } else table = deploymentsTableHtml(a, rows);
+      body = `<div class="account-body">${notices}${table}${hiddenPaper ? `<p class="caption" style="margin-top:8px">${hiddenPaper} paper deployment${hiddenPaper === 1 ? '' : 's'} hidden.</p>` : ''}</div>`;
+    }
+
+    return `<article class="card account">
+      <div class="account-head" data-action="toggle-account" data-account="${esc(a.id)}" tabindex="0" role="button" aria-expanded="${!collapsed}">
+        <span class="caret ${collapsed ? '' : 'open'}" aria-hidden="true">▸</span>
+        <div class="account-title"><h3>${esc(a.name)}</h3>${pill(st, label)}</div>
+        <dl class="metrics">
+          <div><dt>Today P&amp;L</dt><dd class="amt ${tone(a.pnl[cur])}">${money(a.pnl[cur], cur, { sign: true })}</dd></div>
+          ${a.allPnl[cur] != null ? `<div><dt>Overall P&amp;L</dt><dd class="amt ${tone(a.allPnl[cur])}">${money(a.allPnl[cur], cur, { sign: true })}</dd></div>` : ''}
+          <div><dt>Capital</dt><dd class="amt">${money(a.capital[cur], cur)}</dd></div>
+          <div><dt>Running</dt><dd>${a.running} / ${a.inc.length}</dd></div>
+          <div><dt>Open legs</dt><dd>${int(a.open)}</dd></div>
+        </dl>
+        <div class="account-meta">
+          <span>Updated ${clock(a.lastUpdated)}</span>
+          <span>${usage}</span>
+          <button class="btn small" type="button" data-action="refresh-account" data-account="${esc(a.id)}">Refresh</button>
+          <a href="api/raw?account=${encodeURIComponent(a.id)}" target="_blank" rel="noopener" data-stop>Raw JSON</a>
+        </div>
+      </div>
+      ${body}
+    </article>`;
+  });
+  return cards.join('') || `<div class="empty">No accounts configured.</div>`;
+}
+
+function deploymentsTableHtml(a, rows) {
+  const showAll = rows.some(({ d }) => d.allPnl != null);
+  const cols = 7 + (showAll ? 1 : 0);
+  const body = rows
+    .map(({ d, legs, autoOpen }) => {
+      const open = ui.expanded.has(d.key) || autoOpen;
+      const roi = d.pnl != null && d.capital ? d.pnl / d.capital : null;
+      const typeBadge = d.type ? `<span class="badge ${d.isPaper ? 'paper' : ''}">${esc(d.type)}</span>` : '';
+      const broker = d.broker ? `<div class="dim" style="font-size:12px">${esc(d.broker)}</div>` : '';
+      const legsCell = d.totalPositions != null ? `${int(d.openPositions)}<span class="dim"> / ${int(d.totalPositions)}</span>` : int(d.openPositions);
+      return `<tr class="dep-row ${open ? 'expanded' : ''}" data-action="toggle-dep" data-key="${esc(d.key)}" tabindex="0" aria-expanded="${open}">
+          <td style="width:28px"><span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span></td>
+          <td>${esc(d.name)}${typeBadge}${broker}</td>
+          <td>${d.status ? pill(statusTone(d.status), d.status) : '<span class="dim">—</span>'}</td>
+          <td class="num">${legsCell}</td>
+          <td class="num amt">${money(d.capital, d.currency)}</td>
+          <td class="num amt ${tone(d.pnl)}">${money(d.pnl, d.currency, { sign: true })}</td>
+          <td class="num ${tone(roi)}">${pct(roi)}</td>
+          ${showAll ? `<td class="num amt ${tone(d.allPnl)}">${money(d.allPnl, d.currency, { sign: true })}</td>` : ''}
+        </tr>
+        ${open ? `<tr class="legs-row"><td colspan="${cols}">${legsPanelHtml(a, d, legs)}</td></tr>` : ''}`;
+    })
+    .join('');
+  return `<div class="table-wrap"><table class="grid deployments">
+    <thead><tr><th></th><th>Strategy</th><th>Status</th><th class="num" title="open / total positions">Open legs</th><th class="num">Capital</th><th class="num">Today P&amp;L</th><th class="num">Today return</th>${showAll ? '<th class="num" title="all_pnl as reported by Tradetron">Overall P&amp;L</th>' : ''}</tr></thead>
+    <tbody>${body}</tbody>
+  </table></div>`;
+}
+
+/** Only show the columns Tradetron actually sends values for. */
+function legColumns(legs) {
+  return {
+    side: legs.some((l) => l.side),
+    entry: legs.some((l) => l.entryPrice != null),
+    exit: legs.some((l) => l.exitPrice != null),
+    ltp: legs.some((l) => l.ltp != null),
+  };
+}
+
+function legHeadCells(cols, th) {
+  return [
+    th('symbol', 'Symbol'),
+    cols.side ? th('side', 'Side') : '',
+    th('qty', 'Qty', 'num'),
+    cols.entry ? th('entry', 'Entry', 'num') : '',
+    cols.ltp || cols.exit ? th('mark', cols.exit ? 'LTP / exit' : 'LTP', 'num') : '',
+    th('pnl', 'P&amp;L', 'num'),
+    th('status', 'Status'),
+  ].join('');
+}
+
+/** number of leg columns before the P&L column */
+const colsBeforePnl = (cols) => 2 + (cols.side ? 1 : 0) + (cols.entry ? 1 : 0) + (cols.ltp || cols.exit ? 1 : 0);
+
+function legCells(l, cur, cols) {
+  const side = l.side ? `<span class="side-${l.side.toLowerCase()}">${l.side}</span>` : '<span class="dim">—</span>';
+  const mark = l.status === 'closed' ? l.exitPrice ?? l.ltp : l.ltp ?? l.exitPrice;
+  const pretty = prettySymbol(l.symbol);
+  return `<td${pretty !== l.symbol ? ` title="${esc(l.symbol)}"` : ''}>${esc(pretty)}${l.exchange ? `<span class="exch">${esc(l.exchange)}</span>` : ''}</td>
+    ${cols.side ? `<td>${side}</td>` : ''}
+    <td class="num">${int(l.qty)}${l.lots != null ? `<span class="dim"> (${int(l.lots)} lot${l.lots === 1 ? '' : 's'})</span>` : ''}</td>
+    ${cols.entry ? `<td class="num">${price(l.entryPrice)}</td>` : ''}
+    ${cols.ltp || cols.exit ? `<td class="num">${price(mark)}</td>` : ''}
+    <td class="num amt ${tone(l.pnl)}">${money(l.pnl, cur, { sign: true, decimals: 2 })}</td>
+    <td>${l.status === 'open' ? pill('good', 'Open') : l.status === 'closed' ? pill('neutral', 'Closed') : '<span class="dim">—</span>'}</td>`;
+}
+
+const plainTh = (k, label, cls = '') => `<th class="${cls}">${label}</th>`;
+
+function legsPanelHtml(a, d, legs) {
+  const p = d.positions;
+  const raw = `<a href="api/raw?account=${encodeURIComponent(a.id)}&amp;deployment=${encodeURIComponent(d.id)}" target="_blank" rel="noopener">Raw JSON</a>`;
+  const refresh = `<button class="btn small" type="button" data-action="refresh-dep" data-account="${esc(a.id)}" data-dep="${esc(d.id)}">Refresh positions</button>`;
+  if (!p) return `<div class="legs"><div class="empty-row">Loading positions… (requests are spaced to stay inside Tradetron's 12 calls a minute)</div><div class="legs-foot">${refresh}</div></div>`;
+
+  const parts = [];
+  if (p.error) parts.push(`<div class="notice critical" style="margin:8px 6px"><span class="icon">✕</span><div>${esc(p.error)}</div></div>`);
+  const shared = (p.legs || []).length;
+  if (d.totalPositions != null && shared < d.totalPositions && !p.hidden) {
+    parts.push(`<div class="notice info" style="margin:8px 6px"><span class="icon">i</span><div>Tradetron reports ${int(d.totalPositions)} positions for this deployment but its positions answer lists ${int(shared)}, so the sum of legs can differ from the deployment's P&amp;L. The deployment P&amp;L above is Tradetron's own figure.</div></div>`);
+  }
+  if (p.hidden) parts.push(`<div class="notice info" style="margin:8px 6px"><span class="icon">i</span><div>Tradetron hides some or all positions for this deployment (for example, a strategy whose creator keeps its positions private). Only what Tradetron shares is listed.</div></div>`);
+  if (!legs.length) {
+    const why = !p.recognised && !(p.legs || []).length
+      ? (p.hidden ? 'No positions shared.' : `No positions were found in Tradetron's answer. If this deployment has positions, open ${raw} and check the field names.`)
+      : (p.legs || []).length
+        ? 'No positions match the current filter.'
+        : 'No positions reported for this deployment.';
+    parts.push(`<div class="empty-row">${why}</div>`);
+  } else {
+    const cols = legColumns(legs);
+    const legSum = legs.every((l) => l.pnl != null) ? legs.reduce((s, l) => s + l.pnl, 0) : null;
+    const rows = legs.map((l) => `<tr class="${l.status === 'closed' ? 'closed-leg' : ''}">${legCells(l, d.currency, cols)}</tr>`).join('');
+    parts.push(`<div class="table-wrap"><table class="grid">
+      <thead><tr>${legHeadCells(cols, plainTh)}</tr></thead>
+      <tbody>${rows}</tbody>
+      ${legSum != null ? `<tfoot><tr><td colspan="${colsBeforePnl(cols)}">Sum of legs shown</td><td class="num amt ${tone(legSum)}">${money(legSum, d.currency, { sign: true, decimals: 2 })}</td><td></td></tr></tfoot>` : ''}
+    </table></div>`);
+  }
+  const asOf = p.asOf && !Number.isNaN(Date.parse(p.asOf)) ? clock(p.asOf) : clock(p.fetchedAt);
+  const notes = `<button class="btn small" type="button" data-action="notif-for" data-account="${esc(a.id)}" data-dep="${esc(d.id)}">Notifications</button>`;
+  parts.push(`<div class="legs-foot"><span>Positions as of ${asOf}</span>${refresh}${notes}${raw}</div>`);
+  return `<div class="legs">${parts.join('')}</div>`;
+}
+
+const SORTERS = {
+  account: (r) => r.d.accountName.toLowerCase(),
+  strategy: (r) => r.d.name.toLowerCase(),
+  symbol: (r) => String(r.l.symbol).toLowerCase(),
+  side: (r) => r.l.side || '',
+  qty: (r) => r.l.qty,
+  entry: (r) => r.l.entryPrice,
+  mark: (r) => (r.l.status === 'closed' ? r.l.exitPrice ?? r.l.ltp : r.l.ltp ?? r.l.exitPrice),
+  pnl: (r) => r.l.pnl,
+  status: (r) => r.l.status,
+};
+
+function positionsViewHtml(m) {
+  const q = ui.search.trim().toLowerCase();
+  const rows = [];
+  let waiting = 0;
+  let hidden = 0;
+  for (const d of m.inc) {
+    if (!d.positions) {
+      waiting += 1;
+      continue;
+    }
+    if (d.positions.hidden) hidden += 1;
+    const f = filterDeployment(d, q);
+    if (!f) continue;
+    for (const l of f.legs) rows.push({ d, l });
+  }
+  const { key, dir } = SORTERS[ui.sort.key] ? ui.sort : { key: 'pnl', dir: -1 };
+  const get = SORTERS[key];
+  rows.sort((x, y) => {
+    const a = get(x);
+    const b = get(y);
+    if (a == null && b == null) return 0;
+    if (a == null) return 1;
+    if (b == null) return -1;
+    return (a < b ? -1 : a > b ? 1 : 0) * dir;
+  });
+
+  const th = (k, label, cls = '') => {
+    const active = key === k;
+    const arrow = active ? `<span class="arrow" aria-hidden="true">${dir > 0 ? '▲' : '▼'}</span>` : '';
+    return `<th class="${cls}" data-sort="${k}" aria-sort="${active ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${label}${arrow}</th>`;
+  };
+
+  const currencies = new Set(rows.map((r) => r.d.currency));
+  const sumable = currencies.size === 1 && rows.length && rows.every((r) => r.l.pnl != null);
+  const legSum = sumable ? rows.reduce((s, r) => s + r.l.pnl, 0) : null;
+  const notes = [
+    waiting ? `Positions for ${waiting} deployment${waiting === 1 ? ' are' : 's are'} still loading.` : '',
+    hidden ? `Tradetron hides positions for ${hidden} deployment${hidden === 1 ? '' : 's'}.` : '',
+  ].filter(Boolean).join(' ');
+  const note = notes ? `<p class="caption" style="margin:0 0 8px">${notes}</p>` : '';
+
+  if (!rows.length) {
+    return `<div class="card">${note ? `<div style="padding:12px 18px 0">${note}</div>` : ''}<div class="empty" style="min-height:100px">${q || ui.openOnly ? 'No positions match the filter.' : 'No positions reported.'}</div></div>`;
+  }
+
+  const cols = legColumns(rows.map((r) => r.l));
+  const body = rows
+    .map(({ d, l }) => `<tr class="${l.status === 'closed' ? 'closed-leg' : ''}">
+        <td>${esc(d.accountName)}</td>
+        <td>${esc(d.name)}${d.isPaper ? '<span class="badge paper">Paper</span>' : ''}</td>
+        ${legCells(l, d.currency, cols)}
+      </tr>`)
+    .join('');
+
+  return `<div class="card" style="padding:6px 8px">${note ? `<div style="padding:8px 10px 0">${note}</div>` : ''}<div class="table-wrap"><table class="grid">
+    <thead><tr>${th('account', 'Account')}${th('strategy', 'Strategy')}${legHeadCells(cols, th)}</tr></thead>
+    <tbody>${body}</tbody>
+    <tfoot><tr><td colspan="${2 + colsBeforePnl(cols)}">${rows.length} position${rows.length === 1 ? '' : 's'}${legSum != null ? ' · sum of legs shown' : ''}</td><td class="num amt ${tone(legSum)}">${legSum != null ? money(legSum, [...currencies][0], { sign: true, decimals: 2 }) : ''}</td><td></td></tr></tfoot>
+  </table></div></div>`;
+}
+
+/* ---------- notifications */
+
+const NOTIF_RANGES = {
+  '1h': { label: 'Last hour', since: '1h' },
+  today: { label: 'Today', since: 'today' },
+  '24h': { label: 'Last 24 hours', since: '24h' },
+  '7d': { label: 'Last 7 days', since: '7d' },
+  '30d': { label: 'Last 30 days', since: '30d' },
+  all: { label: 'Everything saved', since: '' },
+};
+const NOTIF_SHOWN = 500;
+
+let notifData = null;
+let notifError = null;
+let notifStamp = 0;
+let notifSig = '';
+let notifLoading = false;
+
+/** Query string for the current Notifications filters (also used for downloads and the API link). */
+function notifParams(extra = {}) {
+  const p = new URLSearchParams();
+  p.set('market', currentMarket());
+  if (ui.notif.account) p.set('account', ui.notif.account);
+  if (ui.notif.deployment) p.set('deployment', ui.notif.deployment);
+  const since = NOTIF_RANGES[ui.notif.range]?.since;
+  if (since) p.set('since', since);
+  if (ui.notif.type) p.set('sub_category', ui.notif.type);
+  if (ui.search.trim()) p.set('q', ui.search.trim());
+  for (const [k, v] of Object.entries(extra)) if (v != null && v !== '') p.set(k, String(v));
+  return p;
+}
+
+/** Loads notifications when the filters change or an account has collected new ones. */
+function maybeLoadNotifications(force = false) {
+  if (ui.view !== 'notifications' || !state) return;
+  const fresh = state.accounts.map((a) => [a.notifications?.latestAt, a.notifications?.lastAdded ? a.notifications.lastFetchedAt : null, a.notifications?.error]);
+  const sig = JSON.stringify([notifParams().toString(), fresh]);
+  if (!force && (sig === notifSig || notifLoading)) return;
+  notifSig = sig;
+  notifLoading = true;
+  const params = notifParams({ limit: NOTIF_SHOWN, refresh: force ? 1 : '' });
+  fetch(`api/notifications?${params}`, { cache: 'no-store' })
+    .then((r) => r.json())
+    .then((body) => {
+      if (!body.success) throw new Error(body.error);
+      notifData = body.data;
+      notifError = null;
+    })
+    .catch((err) => {
+      notifError = err.message;
+    })
+    .finally(() => {
+      notifLoading = false;
+      notifStamp += 1;
+      render();
+    });
+}
+
+function stamp(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  const today = new Date().toDateString() === d.toDateString();
+  return today
+    ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    : d.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+const isErrorKind = (r) => /error|reject|fail|block/i.test(`${r.category} ${r.sub_category}`);
+
+function safeName(name) {
+  return String(name || '').replace(/:/g, '-').replace(/[<>"/\\|?*\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 150) || 'notifications';
+}
+
+function notifFileName() {
+  return ui.notifFilename ?? notifData?.default_filename ?? 'notifications';
+}
+
+function notificationsViewHtml(m) {
+  const accounts = m.accounts;
+  const account = accounts.find((a) => a.id === ui.notif.account);
+  const deps = (account ? [account] : accounts).flatMap((a) => a.deps.map((d) => ({ ...d, accountName: a.name })));
+  const opt = (value, label, selected) => `<option value="${esc(value)}"${selected ? ' selected' : ''}>${esc(label)}</option>`;
+  const accountOpts = opt('', 'All accounts', !ui.notif.account) + accounts.map((a) => opt(a.id, a.name, a.id === ui.notif.account)).join('');
+  const depOpts =
+    opt('', 'All strategies', !ui.notif.deployment) +
+    deps.map((d) => opt(d.id, account ? d.name : `${d.name} · ${d.accountName}`, d.id === ui.notif.deployment)).join('');
+  const rangeOpts = Object.entries(NOTIF_RANGES).map(([k, r]) => opt(k, r.label, k === ui.notif.range)).join('');
+  const facets = notifData?.facets?.sub_category || {};
+  const types = Object.entries(facets).sort((a, b) => b[1] - a[1]);
+  if (ui.notif.type && !facets[ui.notif.type]) types.push([ui.notif.type, 0]);
+  const typeOpts = opt('', 'All types', !ui.notif.type) + types.map(([t, n]) => opt(t, `${t || '(none)'} (${int(n)})`, t === ui.notif.type)).join('');
+
+  // collection status for the accounts in view
+  const owner = ui.notif.account || accounts.find((a) => a.deps.some((d) => d.id === ui.notif.deployment))?.id;
+  const inView = state.accounts.filter((a) => (owner ? a.id === owner : accounts.some((x) => x.id === a.id)));
+  const blocked = inView.filter((a) => a.notifications?.error);
+  const last = inView.map((a) => a.notifications?.lastFetchedAt).filter(Boolean).sort().at(-1);
+  const every = Math.round((state.settings.notificationsRefreshSeconds || 120) / 60);
+  const status = `Collected from Tradetron every ${every} min while this dashboard runs${last ? ` · last fetch ${clock(last)}` : ''}. Tradetron keeps only 24 hours; older notifications come from what this dashboard saved.`;
+  const blockedNote = blocked.length
+    ? `<div class="notice warning" style="margin:10px 0 0"><span class="icon">▲</span><div>${blocked.length === inView.length ? 'None of these accounts can' : `${blocked.length} account${blocked.length === 1 ? '' : 's'} can't`} read notifications yet: ${blocked.map((a) => `<strong>${esc(a.name)}</strong>`).join(', ')}. ${esc(blocked[0].notifications.error)}</div></div>`
+    : '';
+
+  let table;
+  if (notifError) table = `<div class="notice critical" style="margin:12px 0 0"><span class="icon">✕</span><div>${esc(notifError)}</div></div>`;
+  else if (!notifData) table = `<div class="empty" style="min-height:100px">Loading notifications…</div>`;
+  else if (!notifData.notifications.length) table = `<div class="empty" style="min-height:100px">No notifications for these filters${ui.notif.range !== 'all' ? '. Try a longer time range.' : '.'}</div>`;
+  else {
+    const rows = notifData.notifications
+      .map(
+        (r) => `<tr>
+        <td class="nowrap" title="${esc(r.at)} UTC">${stamp(r.at)}</td>
+        ${ui.notif.account ? '' : `<td>${esc(r.account_name)}</td>`}
+        ${ui.notif.deployment ? '' : `<td>${r.deployment_name ? esc(r.deployment_name) : `<span class="dim">#${esc(r.deployment_id)}</span>`}</td>`}
+        <td class="nowrap" title="${esc([r.module, r.category, r.sub_category].filter(Boolean).join(' · '))}">${isErrorKind(r) ? pill('critical', r.sub_category || r.category || 'Error') : esc(r.sub_category || r.category || '—')}</td>
+        <td class="msg">${messageHtml(r.message)}</td>
+      </tr>`,
+      )
+      .join('');
+    const more = notifData.truncated
+      ? `<p class="caption" style="margin:8px 4px 0">Showing the newest ${int(notifData.count)} of ${int(notifData.total)}. Download or Save gets all ${int(notifData.total)}.</p>`
+      : '';
+    table = `<div class="table-wrap" style="margin-top:12px"><table class="grid notif-table">
+      <thead><tr><th>Time</th>${ui.notif.account ? '' : '<th>Account</th>'}${ui.notif.deployment ? '' : '<th>Strategy</th>'}<th>Type</th><th>Message</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>${more}`;
+  }
+
+  const count = notifData ? `${int(notifData.total)} notification${notifData.total === 1 ? '' : 's'}` : '';
+  return `<div class="card notif-card">
+    <div class="notif-filters">
+      <label><span>Account</span><select data-notif="account">${accountOpts}</select></label>
+      <label><span>Strategy</span><select data-notif="deployment">${depOpts}</select></label>
+      <label><span>Time</span><select data-notif="range">${rangeOpts}</select></label>
+      <label><span>Type</span><select data-notif="type">${typeOpts}</select></label>
+      <span class="notif-actions"><button class="btn small" type="button" data-action="notif-fetch" title="Ask Tradetron for new notifications now">Fetch now</button>
+      <button class="btn small" type="button" data-action="notif-export-all" title="Save one file per strategy (${ui.notif.account ? 'all strategies of this account' : 'every account'}, this time range and type) into a new folder under exports">Export all</button>
+      <button class="btn small" type="button" data-action="notif-import" title="Add the Entry, Exit, Repair and Tranching lines from the log on tradetron.tech, which the Developer API does not send">Import website log</button></span>
+      <span class="caption notif-count" aria-live="polite">${notifLoading ? 'Loading…' : count}</span>
+    </div>
+    <p class="caption" style="margin-top:8px">${status}</p>
+    ${blockedNote}
+    <div class="notif-export">
+      <label class="grow"><span>File name</span><input id="notifFilename" type="text" value="${esc(notifFileName())}" spellcheck="false" autocomplete="off"></label>
+      <label><span>Format</span><select id="notifFormat">${opt('csv', 'CSV', ui.notifFormat !== 'json')}${opt('json', 'JSON', ui.notifFormat === 'json')}</select></label>
+      <button class="btn" type="button" data-action="notif-download" title="Choose where to save the file">Download…</button>
+      <button class="btn" type="button" data-action="notif-save" title="Write the file to the exports folder of this dashboard">Save to exports folder</button>
+      <button class="btn" type="button" data-action="open-exports" title="${lastSaved ? 'Open the exports folder with the last saved file selected' : 'Open the exports folder in Explorer'}">Open exports folder</button>
+      <button class="btn ghost" type="button" data-action="notif-copy-api" title="Copy the local API address for these filters, for scripts">Copy API link</button>
+      <a class="btn ghost" href="docs/" target="_blank" rel="noopener" title="Swagger page: read about and try every local API call">API docs</a>
+    </div>
+    <p class="caption" id="notifMsg" aria-live="polite" style="min-height:16px;margin-top:6px">${esc(notifMsg)}</p>
+    ${table}
+  </div>`;
+}
+
+/** A message's first line, with any further lines (condition values) folded under it. */
+function messageHtml(message) {
+  const text = String(message ?? '');
+  const cut = text.indexOf('\n');
+  if (cut < 0) return esc(text);
+  return `<details><summary>${esc(text.slice(0, cut))}</summary><pre>${esc(text.slice(cut + 1))}</pre></details>`;
+}
+
+/* ---------- Import the website's log ---------- */
+
+const RANGE_HOURS = { '1h': 1, '24h': 24, '7d': 168, '30d': 720 };
+/** When a time range from NOTIF_RANGES starts, in ms (0 for "Everything saved"). */
+function rangeStart(key) {
+  if (key === 'all') return 0;
+  if (key === 'today') {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }
+  return Date.now() - (RANGE_HOURS[key] ?? 24) * 3_600_000;
+}
+
+async function openImportDialog() {
+  const dlg = $('#importDialog');
+  const sel = $('#importDep');
+  const msg = $('#importMsg');
+  msg.textContent = '';
+  msg.className = 'caption';
+  sel.innerHTML = '<option value="">Loading strategies…</option>';
+  if (!dlg.open) dlg.showModal();
+  try {
+    const body = await (await fetch('api/accounts')).json();
+    if (!body.success) throw new Error(body.error);
+    const market = currentMarket();
+    const groups = body.data.accounts
+      .map((a) => {
+        const deps = [...a.deployments.map((d) => ({ ...d, old: false })), ...(a.seen_before || []).map((d) => ({ ...d, old: true }))];
+        // the selected market first, but every strategy can be picked
+        deps.sort((x, y) => (x.market === market ? 0 : 1) - (y.market === market ? 0 : 1) || String(x.name).localeCompare(String(y.name)));
+        return { a, deps, here: deps.some((d) => d.market === market) };
+      })
+      .filter((g) => g.deps.length)
+      .sort((x, y) => Number(y.here) - Number(x.here));
+    const pick = ui.notif.deployment;
+    sel.innerHTML =
+      `<option value="">Choose the strategy…</option>` +
+      groups
+        .map(
+          ({ a, deps }) =>
+            `<optgroup label="${esc(a.name)}">${deps
+              .map((d) => `<option value="${esc(d.id)}"${String(d.id) === String(pick) ? ' selected' : ''}>${esc(d.name || `#${d.id}`)}${d.market ? ` · ${d.market === 'IN' ? 'India' : 'US'}` : ''}${d.old ? ' · not listed now' : ''} (#${esc(d.id)})</option>`)
+              .join('')}</optgroup>`,
+        )
+        .join('');
+  } catch (err) {
+    sel.innerHTML = '<option value="">Could not load the strategies</option>';
+    msg.textContent = `Could not load the strategies: ${err.message}`;
+    msg.className = 'caption bad';
+  }
+  $('#importText').focus();
+}
+
+async function runImport(button) {
+  const msg = $('#importMsg');
+  const deployment = $('#importDep').value;
+  const data = $('#importText').value;
+  const say = (text, bad = false) => {
+    msg.textContent = text;
+    msg.className = bad ? 'caption bad' : 'caption';
+  };
+  if (!deployment) return say('Choose the strategy this log belongs to.', true);
+  if (!data.trim()) return say('Paste the JSON from the website first, or choose a saved file.', true);
+  button.disabled = true;
+  say('Importing…');
+  try {
+    const res = await fetch('api/notifications/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deployment, data }),
+    });
+    const body = await res.json();
+    if (!body.success) throw new Error(body.error);
+    const r = body.data;
+    const types = Object.entries(r.added_by_type)
+      .sort((a, b) => b[1] - a[1])
+      .map(([t, n]) => `${int(n)} ${t}`)
+      .join(', ');
+    const lines = (n) => `${int(n)} line${n === 1 ? '' : 's'}`;
+    const were = (n) => (n === 1 ? 'was' : 'were');
+    const extra = [
+      r.already_saved ? `${lines(r.already_saved)} ${were(r.already_saved)} already saved` : '',
+      r.other_strategy ? `${lines(r.other_strategy)} belong${r.other_strategy === 1 ? 's' : ''} to another strategy and ${were(r.other_strategy)} left out` : '',
+      r.skipped ? `${lines(r.skipped)} could not be read` : '',
+    ].filter(Boolean);
+    say(
+      r.added
+        ? `Added ${lines(r.added)} to ${r.deployment_name || `#${r.deployment_id}`} (${r.account_name}): ${types}.${extra.length ? ` ${extra.join('; ')}.` : ''}`
+        : `Nothing new: ${r.already_saved === 1 ? 'that line was' : `all ${lines(r.already_saved)} were`} already saved.${extra.length > 1 ? ` ${extra.slice(1).join('; ')}.` : ''}`,
+    );
+    if (r.added) {
+      $('#importText').value = '';
+      $('#importFile').value = '';
+      // show the strategy with its imported lines: its market, and a time range that reaches the oldest one
+      if (r.market && r.market !== currentMarket()) ui.marketMode = r.market;
+      ui.notif = { ...ui.notif, account: '', deployment: String(r.deployment_id), type: '' };
+      if (r.first_at && Date.parse(r.first_at) < rangeStart(ui.notif.range)) {
+        ui.notif.range = ['today', '24h', '7d', '30d', 'all'].find((k) => Date.parse(r.first_at) >= rangeStart(k));
+      }
+      ui.notifFilename = null;
+      persistUi();
+      render();
+      maybeLoadNotifications(true);
+    }
+  } catch (err) {
+    say(`Import failed: ${err.message}`, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+let notifMsg = '';
+function setNotifMsg(text) {
+  notifMsg = text;
+  const el = $('#notifMsg');
+  if (el) el.textContent = text;
+}
+
+async function downloadNotifications() {
+  const fmt = ui.notifFormat === 'json' ? 'json' : 'csv';
+  const name = `${safeName(notifFileName())}.${fmt}`;
+  const url = `api/notifications?${notifParams({ format: fmt, download: 1, filename: safeName(notifFileName()), limit: 200000 })}`;
+  // Ask where to save first (needs the click), then fetch.
+  let handle = null;
+  if (window.showSaveFilePicker) {
+    try {
+      handle = await window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{ description: fmt.toUpperCase(), accept: { [fmt === 'csv' ? 'text/csv' : 'application/json']: [`.${fmt}`] } }],
+      });
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+    }
+  }
+  try {
+    setNotifMsg('Preparing file…');
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+    const blob = await res.blob();
+    const rows = res.headers.get('X-Total-Count');
+    if (handle) {
+      const w = await handle.createWritable();
+      await w.write(blob);
+      await w.close();
+      setNotifMsg(`Saved ${handle.name} (${int(Number(rows))} notifications).`);
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      setNotifMsg(`Downloaded ${name} (${int(Number(rows))} notifications).`);
+    }
+  } catch (err) {
+    setNotifMsg(`Download failed: ${err.message}`);
+  }
+}
+
+/** The file or folder written last by Save or Export all, selected when the exports folder is opened. */
+let lastSaved = null;
+
+async function openExportsFolder(button) {
+  button.disabled = true;
+  setTimeout(() => (button.disabled = false), 1500);
+  try {
+    const res = await fetch('api/exports/open', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: lastSaved }),
+    });
+    const body = await res.json();
+    if (!body.success) throw new Error(body.error);
+    setNotifMsg(`Opened ${body.data.folder}${body.data.selected ? ` (${body.data.selected.split(/[\\/]/).pop()} selected)` : ''}. If no window appeared, check the taskbar.`);
+  } catch (err) {
+    setNotifMsg(`Could not open the exports folder: ${err.message}`);
+  }
+}
+
+async function saveNotifications() {
+  const filters = Object.fromEntries(notifParams());
+  try {
+    setNotifMsg('Saving…');
+    const res = await fetch('api/notifications/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filters, format: ui.notifFormat === 'json' ? 'json' : 'csv', filename: safeName(notifFileName()) }),
+    });
+    const body = await res.json();
+    if (!body.success) throw new Error(body.error);
+    lastSaved = body.data.path;
+    setNotifMsg(`Saved ${int(body.data.rows)} notifications to ${body.data.path}`);
+  } catch (err) {
+    setNotifMsg(`Save failed: ${err.message}`);
+  }
+}
+
+/** One file per strategy, all at once, into a new folder under exports/. */
+async function exportAllNotifications(button) {
+  const filters = Object.fromEntries(notifParams());
+  delete filters.deployment;
+  const fmt = ui.notifFormat === 'json' ? 'json' : 'csv';
+  button.disabled = true;
+  try {
+    setNotifMsg('Exporting every strategy…');
+    const res = await fetch('api/notifications/export-all', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filters, format: fmt }),
+    });
+    const body = await res.json();
+    if (!body.success) throw new Error(body.error);
+    const { files, folder, total } = body.data;
+    if (folder) lastSaved = folder;
+    setNotifMsg(
+      files.length
+        ? `Saved ${files.length} file${files.length === 1 ? '' : 's'} (${int(total)} notifications, one per strategy) to ${folder}`
+        : 'Nothing to export for this market, account and time range.',
+    );
+  } catch (err) {
+    setNotifMsg(`Export failed: ${err.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function copyNotificationsApi() {
+  const p = notifParams({ format: ui.notifFormat === 'json' ? 'json' : 'csv' });
+  const link = new URL(`api/notifications?${p}`, location.href).href;
+  try {
+    await navigator.clipboard.writeText(link);
+    setNotifMsg(`Copied: ${link}`);
+  } catch {
+    setNotifMsg(link);
+  }
+}
+
+/* ------------------------------------------------------------------ events */
+
+function bindControls() {
+  const paper = $('#optPaper');
+  const privacy = $('#optPrivacy');
+  const openOnly = $('#optOpenOnly');
+  paper.checked = includePaper();
+  privacy.checked = ui.privacy;
+  openOnly.checked = ui.openOnly;
+
+  paper.addEventListener('change', () => {
+    ui.paperMode = paper.checked ? 'on' : 'off';
+    persistUi();
+    render();
+  });
+  privacy.addEventListener('change', () => {
+    ui.privacy = privacy.checked;
+    persistUi();
+    render();
+  });
+  openOnly.addEventListener('change', () => {
+    ui.openOnly = openOnly.checked;
+    persistUi();
+    render();
+  });
+  let searchTimer;
+  $('#search').addEventListener('input', (e) => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      ui.search = e.target.value;
+      render();
+    }, 150);
+  });
+  $('#btnSignOut')?.addEventListener('click', signOut);
+  $('#btnTheme').addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('ttdash.theme', next);
+    memo.clear();
+    render();
+  });
+  document.querySelectorAll('#marketSwitch [data-market]').forEach((b) =>
+    b.addEventListener('click', () => {
+      if (ui.marketMode !== b.dataset.market) {
+        ui.notif = { ...ui.notif, account: '', deployment: '', type: '' };
+        ui.notifFilename = null;
+      }
+      ui.marketMode = b.dataset.market;
+      persistUi();
+      memo.clear();
+      render();
+    }),
+  );
+  document.querySelectorAll('.tab[data-view]').forEach((t) =>
+    t.addEventListener('click', () => {
+      ui.view = t.dataset.view;
+      persistUi();
+      render();
+    }),
+  );
+
+  document.addEventListener('click', (ev) => {
+    if (ev.target.closest('a[data-stop]')) return;
+    const sortTh = ev.target.closest('th[data-sort]');
+    if (sortTh) {
+      const k = sortTh.dataset.sort;
+      ui.sort = ui.sort.key === k ? { key: k, dir: -ui.sort.dir } : { key: k, dir: k === 'pnl' ? -1 : 1 };
+      persistUi();
+      render();
+      return;
+    }
+    const target = ev.target.closest('[data-action]');
+    if (!target) return;
+    handleAction(target, ev);
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const target = ev.target.closest?.('[data-action="toggle-account"], [data-action="toggle-dep"]');
+    if (!target || ev.target !== target) return;
+    ev.preventDefault();
+    handleAction(target, ev);
+  });
+
+  document.addEventListener('change', (ev) => {
+    const sel = ev.target.closest('select[data-notif]');
+    if (sel) {
+      const k = sel.dataset.notif;
+      ui.notif = { ...ui.notif, [k]: sel.value };
+      if (k === 'account') ui.notif.deployment = '';
+      if (k !== 'range') ui.notif.type = k === 'type' ? sel.value : '';
+      ui.notifFilename = null;
+      persistUi();
+      render();
+      return;
+    }
+    if (ev.target.id === 'notifFormat') {
+      ui.notifFormat = ev.target.value;
+      persistUi();
+    }
+    if (ev.target.id === 'importFile' && ev.target.files?.[0]) {
+      ev.target.files[0].text().then((text) => {
+        $('#importText').value = text;
+        $('#importMsg').textContent = `Loaded ${ev.target.files[0].name}. Check the strategy, then click Import.`;
+      });
+    }
+  });
+  document.addEventListener('input', (ev) => {
+    if (ev.target.id === 'notifFilename') ui.notifFilename = ev.target.value;
+  });
+
+  let resizeTimer;
+  addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(render, 150);
+  });
+  setInterval(updateClock, 1000);
+}
+
+function handleAction(target, ev) {
+  const action = target.dataset.action;
+  if (action === 'refresh-all') return requestRefresh({}, target);
+  if (action === 'refresh-account') {
+    ev.stopPropagation();
+    return requestRefresh({ accountId: target.dataset.account }, target);
+  }
+  if (action === 'refresh-dep') {
+    ev.stopPropagation();
+    return requestRefresh({ accountId: target.dataset.account, deploymentId: target.dataset.dep }, target);
+  }
+  if (action === 'toggle-account') {
+    if (ev.target.closest('button, a') && ev.target.closest('button, a') !== target) return;
+    const id = target.dataset.account;
+    ui.collapsed.has(id) ? ui.collapsed.delete(id) : ui.collapsed.add(id);
+    persistUi();
+    render();
+    return;
+  }
+  if (action === 'toggle-dep') {
+    const key = target.dataset.key;
+    ui.expanded.has(key) ? ui.expanded.delete(key) : ui.expanded.add(key);
+    persistUi();
+    render();
+    return;
+  }
+  if (action === 'notif-for') {
+    ev.stopPropagation();
+    ui.notif = { ...ui.notif, account: target.dataset.account, deployment: target.dataset.dep, type: '' };
+    ui.notifFilename = null;
+    ui.view = 'notifications';
+    persistUi();
+    render();
+    document.querySelector('.positions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  if (action === 'notif-fetch') {
+    target.disabled = true;
+    setTimeout(() => (target.disabled = false), 5000);
+    return maybeLoadNotifications(true);
+  }
+  if (action === 'notif-download') return downloadNotifications();
+  if (action === 'notif-save') return saveNotifications();
+  if (action === 'notif-export-all') return exportAllNotifications(target);
+  if (action === 'notif-copy-api') return copyNotificationsApi();
+  if (action === 'open-exports') return openExportsFolder(target);
+  if (action === 'strat-market') {
+    ui.stratMarket = target.dataset.value;
+    persistUi();
+    return render();
+  }
+  if (action === 'strat-sort') {
+    const k = target.dataset.key;
+    const numeric = STRAT_COLS.find((c) => c.key === k)?.num;
+    ui.stratSort = ui.stratSort.key === k ? { key: k, dir: -ui.stratSort.dir } : { key: k, dir: numeric ? -1 : 1 };
+    persistUi();
+    return render();
+  }
+  if (action === 'notif-import') return openImportDialog();
+  if (action === 'import-close') return $('#importDialog').close();
+  if (action === 'import-run') return runImport(target);
+}
+
+bindControls();
+poll();

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Tradetron P&amp;L Dashboard</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23257de0'/%3E%3Cpath d='M6 21l6-6 5 4 9-10' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script>
+    (function () {
+      var saved = localStorage.getItem('ttdash.theme');
+      var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="login-wrap">
+    <div class="login-card">
+      <h1>Tradetron P&amp;L</h1>
+      <p class="muted" id="lead">Enter your password.</p>
+      <form id="form" autocomplete="on" hidden>
+        <!-- whose page comes from the address (/u/<name>/); this hidden field only lets the browser
+             remember each person's password separately -->
+        <input type="text" id="username" name="username" autocomplete="username" hidden>
+        <label class="field">Password
+          <input type="password" id="password" name="password" autocomplete="current-password" required>
+        </label>
+        <label class="remember"><input type="checkbox" id="remember"> Stay signed in on this computer for 30 days</label>
+        <button class="btn primary" type="submit" id="submit">Sign in</button>
+        <p class="msg" id="msg" role="alert" aria-live="polite"></p>
+      </form>
+      <p class="hint muted" id="hint" hidden>No password yet, or forgot it? On the PC that runs the dashboard, open
+        <b>start-dashboard.bat</b> and choose <b>3 (Set a password)</b>.</p>
+    </div>
+  </main>
+  <script src="/login.js"></script>
+</body>
+</html>

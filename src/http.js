@@ -1,0 +1,340 @@
+/**
+ * The dashboard's web server: the page, the local API and, when accounts.json gives accounts a
+ * "username", one signed-in page per person at /u/<username>/ that sees only that person's accounts.
+ */
+import { spawn } from 'node:child_process';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { ROOT, normalizeUsername } from './config.js';
+import { parseBasicAuth, parseCookies, SESSION_DAYS } from './auth.js';
+import { freePath, renderFile, safeFileName } from './notifications.js';
+import { openApiSpec } from './openapi.js';
+
+const PUBLIC = path.join(ROOT, 'public');
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.png': 'image/png',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function sendJson(res, status, body, headers = {}) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...headers,
+  });
+  res.end(JSON.stringify(body));
+}
+
+/** Tradetron-style envelope for the public local API. */
+const ok = (res, data, status = 200, headers) => sendJson(res, status, { success: true, data }, headers);
+const fail = (res, status, error, extra = {}) => sendJson(res, status, { success: false, error, ...extra });
+
+const notFound = (res) => res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
+
+function redirect(res, to) {
+  res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }).end();
+}
+
+/** Content-Disposition with a readable UTF-8 name and an ASCII fallback. */
+function attachment(name) {
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, "'");
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+
+function formatOf(value) {
+  const f = String(value || 'json').toLowerCase();
+  if (!['json', 'csv', 'jsonl'].includes(f)) throw Object.assign(new Error('format must be json, csv or jsonl'), { status: 400 });
+  return f;
+}
+
+const TYPES_BY_FORMAT = { csv: 'text/csv; charset=utf-8', jsonl: 'application/x-ndjson; charset=utf-8', json: 'application/json; charset=utf-8' };
+
+function renderNotifications(result, format, { file = false } = {}) {
+  if (format === 'json' && !file) return { type: TYPES_BY_FORMAT.json, body: JSON.stringify({ success: true, data: result }, null, 2) };
+  return { type: TYPES_BY_FORMAT[format], body: renderFile(result.notifications, format) };
+}
+
+/**
+ * Shows the exports folder in Explorer (or Finder / the file manager). With a file or folder
+ * inside it (as Save and Export all return), that one is selected. Nothing outside it is opened.
+ */
+async function openExports(root, target, { launch = true } = {}) {
+  await mkdir(root, { recursive: true });
+  let pick = null;
+  if (target) {
+    const full = path.resolve(root, String(target));
+    if (!full.toLowerCase().startsWith(root.toLowerCase() + path.sep)) {
+      throw Object.assign(new Error('Only files inside the exports folder can be shown.'), { status: 400 });
+    }
+    try {
+      await stat(full);
+      pick = full;
+    } catch {
+      // gone (moved or deleted): just open the folder
+    }
+  }
+  const run = (cmd, args, opts = {}) => {
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore', ...opts });
+    child.on('error', (err) => console.error(`Could not open the exports folder: ${err.message}`));
+    child.unref();
+  };
+  if (!launch) {
+    // tests
+  } else if (process.platform === 'win32') {
+    // explorer wants /select,"C:\path" as one argument; Windows file names cannot contain quotes
+    run('explorer.exe', [pick ? `/select,"${pick}"` : `"${root}"`], { windowsVerbatimArguments: true });
+  } else if (process.platform === 'darwin') run('open', pick ? ['-R', pick] : [root]);
+  else run('xdg-open', [pick ? path.dirname(pick) : root]);
+  return { folder: root, selected: pick };
+}
+
+/** Filters sent by the page as { filters: {…} } become query parameters. */
+function filtersToParams(filters) {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters || {})) if (v != null && v !== '') params.set(k, String(v));
+  return params;
+}
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+const boundToLoopback = (h) => LOOPBACK.has(h) || h === '127.0.0.1';
+
+/**
+ * Only answer requests addressed to this machine by name (blocks DNS-rebinding pages), and
+ * only accept POSTs from this dashboard's own page or from scripts (no browser Origin).
+ */
+function allowed(req, host) {
+  const hostHeader = String(req.headers.host || '').toLowerCase();
+  const name = hostHeader.replace(/:\d+$/, '');
+  if (boundToLoopback(host) && !(LOOPBACK.has(name) || name.endsWith('.localhost'))) return 'Host not allowed';
+  if (req.method === 'POST') {
+    const origin = req.headers.origin;
+    if (origin) {
+      try {
+        if (new URL(origin).host.toLowerCase() !== hostHeader) return 'Cross-site request refused';
+      } catch {
+        return 'Cross-site request refused';
+      }
+    }
+    if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return 'Send JSON (Content-Type: application/json)';
+  }
+  return null;
+}
+
+async function readBody(req, max = 10_000) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > max) throw Object.assign(new Error(`Too much data in one request (over ${Math.round(max / 1_000_000) || max / 1000} ${max >= 1_000_000 ? 'MB' : 'KB'}).`), { status: 413 });
+    chunks.push(chunk);
+  }
+  const text = Buffer.concat(chunks).toString('utf8');
+  return text ? JSON.parse(text) : {};
+}
+
+async function serveStatic(res, rel) {
+  const file = path.resolve(PUBLIC, decodeURIComponent(rel).replace(/^\/+/, '') || 'index.html');
+  if (!file.startsWith(PUBLIC + path.sep)) {
+    res.writeHead(403).end();
+    return;
+  }
+  try {
+    const body = await readFile(file);
+    res.writeHead(200, {
+      'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+    });
+    res.end(body);
+  } catch {
+    res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
+  }
+}
+
+/** The sign-in cookie of one person; its Path keeps it to that person's pages. */
+const cookieName = (username) => `ttdash_${username.replace(/-/g, '_')}`;
+function sessionCookie(username, token, { remember = false } = {}) {
+  const parts = [`${cookieName(username)}=${token}`, `Path=/u/${username}/`, 'HttpOnly', 'SameSite=Strict'];
+  if (remember) parts.push(`Max-Age=${SESSION_DAYS * 86_400}`);
+  return parts.join('; ');
+}
+const clearCookie = (username) => `${cookieName(username)}=; Path=/u/${username}/; HttpOnly; SameSite=Strict; Max-Age=0`;
+
+/**
+ * dashboard: the Dashboard. auth: an Auth (sign-in is on when any account has a username).
+ * launchExplorer: false in tests, so "Open exports folder" opens nothing.
+ */
+export function createHandler({ dashboard, config, auth, host, port, launchExplorer = true }) {
+  const signIn = auth.enabled;
+
+  return async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    const refused = allowed(req, host);
+    if (refused) return fail(res, 403, refused);
+    try {
+      // ---- whose page: /u/<username>/… (with sign-in on), or the whole dashboard at / (sign-in off)
+      let pathname = url.pathname;
+      let pageUser = null;
+      const m = /^\/u\/([^/]*)(\/.*)?$/.exec(pathname);
+      if (m) {
+        if (!signIn) return redirect(res, '/');
+        let raw = m[1];
+        try {
+          raw = decodeURIComponent(raw);
+        } catch {
+          // keep as is: fails the check below
+        }
+        pageUser = normalizeUsername(raw);
+        if (!pageUser) return fail(res, 404, 'No such page.');
+        if (pageUser !== m[1] || m[2] == null) return redirect(res, `/u/${pageUser}${m[2] || '/'}${url.search}`);
+        pathname = m[2];
+      }
+      const base = pageUser ? `/u/${pageUser}` : '';
+
+      // ---- who is asking: the page's sign-in cookie, or a script's username and password (Basic)
+      let who = null;
+      if (signIn) {
+        await auth.reloadPasswords();
+        const basic = parseBasicAuth(req.headers.authorization);
+        if (basic) {
+          const u = normalizeUsername(basic.username);
+          if (!u || (pageUser && u !== pageUser) || !(await auth.checkPassword(u, basic.password))) {
+            return fail(res, 401, 'Wrong username or password.');
+          }
+          who = u;
+        } else if (pageUser) {
+          const token = parseCookies(req.headers.cookie)[cookieName(pageUser)];
+          if (auth.sessionUser(token) === pageUser) who = pageUser;
+        }
+      }
+
+      // ---- open to everyone: the launcher's status (no names), the API description, sign-in and sign-out
+      if (pathname === '/api/status' && req.method === 'GET') {
+        return sendJson(res, 200, dashboard.getStatus({ signIn }));
+      }
+      if (pathname === '/api/openapi.json' && req.method === 'GET') {
+        return sendJson(res, 200, openApiSpec({ origin: `http://${req.headers.host || `localhost:${port}`}${base}`, signIn }));
+      }
+      if (pathname === '/api/login' && req.method === 'POST') {
+        if (!signIn) return fail(res, 400, 'Sign-in is off: no account in accounts.json has a "username".');
+        const body = await readBody(req);
+        // the address says whose page it is; "username" in the body only for calls to /api/login
+        const u = pageUser || normalizeUsername(body.username);
+        const wrong = pageUser ? 'Wrong password.' : 'Wrong username or password.';
+        if (!u || !auth.users.has(u)) return fail(res, 401, wrong);
+        if (!auth.hasPassword(u)) {
+          return fail(res, 409, `No password is set for ${u} yet. On this PC, run start-dashboard.bat and choose 3 (Set a password).`);
+        }
+        if (!(await auth.checkPassword(u, String(body.password ?? '')))) return fail(res, 401, wrong);
+        const remember = Boolean(body.remember);
+        const token = await auth.createSession(u, { remember });
+        return ok(res, { username: u, page: `/u/${u}/` }, 200, { 'Set-Cookie': sessionCookie(u, token, { remember }) });
+      }
+      if (pathname === '/api/logout' && req.method === 'POST') {
+        if (pageUser) {
+          await auth.endSession(parseCookies(req.headers.cookie)[cookieName(pageUser)]);
+          return ok(res, { signed_out: true, page: `/u/${pageUser}/` }, 200, { 'Set-Cookie': clearCookie(pageUser) });
+        }
+        return ok(res, { signed_out: false });
+      }
+
+      // ---- with sign-in on there is no page at /: each person opens their own address, and
+      // nothing here names who uses the dashboard
+      const isPage = ['/', '/index.html', '/login.html', '/docs', '/docs/'].includes(pathname);
+      if (req.method === 'GET' && isPage && signIn && !pageUser) return notFound(res);
+
+      // ---- the page: the dashboard once signed in, else the password form
+      if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
+        return serveStatic(res, signIn && !who ? 'login.html' : 'index.html');
+      }
+      if (req.method === 'GET' && pathname === '/login.html') return serveStatic(res, signIn ? 'login.html' : 'index.html');
+      if (req.method === 'GET' && pathname === '/docs') return redirect(res, `${base}/docs/`);
+      if (req.method === 'GET' && pathname === '/docs/') return serveStatic(res, 'docs/index.html');
+
+      if (pathname.startsWith('/api/')) {
+        if (signIn && !who) {
+          return fail(res, 401, pageUser ? 'Signed out. Reload the page to sign in again.' : 'Sign in: send your dashboard username and password (HTTP Basic), or use your own page.');
+        }
+        // with sign-in on, everything below sees only this person's accounts and export folder
+        const scope = signIn ? dashboard.forUser(who) : dashboard;
+        const exportDir = signIn ? path.join(config.exportDir, who) : config.exportDir;
+        return await api(req, res, pathname, url, scope, exportDir);
+      }
+
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405).end();
+        return;
+      }
+      return serveStatic(res, pathname);
+    } catch (err) {
+      if (err instanceof SyntaxError) return fail(res, 400, `Bad JSON: ${err.message}`);
+      return fail(res, err.status && err.status < 500 ? err.status : 500, err.message);
+    }
+  };
+
+  async function api(req, res, pathname, url, dash, exportDir) {
+    if (pathname === '/api/accounts' && req.method === 'GET') {
+      return ok(res, { accounts: dash.listAccounts() });
+    }
+    if (pathname === '/api/notifications' && req.method === 'GET') {
+      const format = formatOf(url.searchParams.get('format'));
+      const result = await dash.queryNotifications(url.searchParams);
+      const download = /^(1|true|yes)$/i.test(url.searchParams.get('download') || '');
+      const { type, body } = renderNotifications(result, format, { file: download });
+      const headers = { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Total-Count': String(result.total) };
+      if (download) {
+        const name = safeFileName(url.searchParams.get('filename') || result.default_filename);
+        headers['Content-Disposition'] = attachment(`${name}.${format}`);
+      }
+      res.writeHead(200, headers);
+      return res.end(body);
+    }
+    if (pathname === '/api/notifications/save' && req.method === 'POST') {
+      const body = await readBody(req);
+      const params = filtersToParams(body.filters);
+      if (!params.has('limit')) params.set('limit', '200000');
+      const format = formatOf(body.format || 'csv');
+      const result = await dash.queryNotifications(params);
+      const name = safeFileName(body.filename || result.default_filename);
+      await mkdir(exportDir, { recursive: true });
+      const file = await freePath(exportDir, name, format);
+      await writeFile(file, renderNotifications(result, format, { file: true }).body, 'utf8');
+      return ok(res, { path: file, file: path.basename(file), rows: result.count, total: result.total }, 201);
+    }
+    if (pathname === '/api/exports/open' && req.method === 'POST') {
+      const body = await readBody(req);
+      return ok(res, await openExports(exportDir, body.path || null, { launch: launchExplorer }));
+    }
+    if (pathname === '/api/notifications/import' && req.method === 'POST') {
+      const body = await readBody(req, 50_000_000);
+      const result = await dash.importNotifications(body);
+      return ok(res, result, result.added ? 201 : 200);
+    }
+    if (pathname === '/api/notifications/export-all' && req.method === 'POST') {
+      const body = await readBody(req);
+      const result = await dash.exportAll(filtersToParams(body.filters), { format: formatOf(body.format || 'csv'), dir: exportDir });
+      return ok(res, result, result.files.length ? 201 : 200);
+    }
+    if (pathname === '/api/state' && req.method === 'GET') {
+      return sendJson(res, 200, dash.getState());
+    }
+    if (pathname === '/api/history' && req.method === 'GET') {
+      return sendJson(res, 200, dash.getHistory());
+    }
+    if (pathname === '/api/refresh' && req.method === 'POST') {
+      const body = await readBody(req);
+      const n = dash.requestRefresh(body.accountId || null, body.deploymentId || null);
+      return sendJson(res, 202, { queued: n });
+    }
+    if (pathname === '/api/raw' && req.method === 'GET') {
+      const raw = dash.getRaw(url.searchParams.get('account'), url.searchParams.get('deployment'));
+      return sendJson(res, raw == null ? 404 : 200, raw ?? { error: 'Nothing fetched yet for that account/deployment.' });
+    }
+    return fail(res, 404, `No such endpoint: ${req.method} ${pathname}. See the list at docs/.`);
+  }
+}

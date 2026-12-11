@@ -1,0 +1,17 @@
+{
+  "name": "tradetron-dashboard",
+  "version": "1.0.0",
+  "description": "Local, read-only dashboard that shows P&L and positions for several Tradetron accounts using Tradetron's Developer API.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "demo": "node server.js --demo",
+    "probe": "node --env-file-if-exists=.env scripts/probe.js",
+    "test": "node --test test/*.test.js",
+    "check": "node --env-file-if-exists=.env scripts/check-accounts.js"
+  }
+}

@@ -1,0 +1,215 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const USERNAME_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+/** "Alex" -> "alex"; null if it can't be a username. */
+export function normalizeUsername(value) {
+  const u = String(value ?? '').trim().toLowerCase();
+  return USERNAME_RE.test(u) ? u : null;
+}
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata';
+
+export const DEFAULTS = {
+  // Tradetron Developer API (read-only keys that start with "ttk_").
+  baseUrl: 'https://tradetron.tech/api/v1',
+  host: '127.0.0.1',
+  port: 4300,
+  // How often each account is refreshed while the market is open, and outside market hours.
+  refreshSeconds: 60,
+  offHoursRefreshSeconds: 900,
+  // Deployments with no open positions only get their positions re-read this often.
+  closedDeploymentRefreshMinutes: 15,
+  // Engine notifications are read this often (Tradetron keeps only the last 24 hours, so the
+  // dashboard stores them). Needs keys with "Engine notifications" (events:read) ticked.
+  notificationsRefreshSeconds: 120,
+  // Where notifications are stored and where "Save to exports folder" writes files.
+  dataDir: 'data',
+  exportDir: 'exports',
+  // Tradetron allows 12 calls a minute and 10,000 a day per key. Stay under both.
+  callsPerMinute: 11,
+  dailyCallBudget: 9000,
+  // The fast refresh applies while any of these sessions is open.
+  marketHours: [
+    { name: 'India (NSE)', timezone: 'Asia/Kolkata', days: WEEKDAYS, start: '09:00', end: '15:45' },
+    { name: 'US (NYSE)', timezone: 'America/New_York', days: WEEKDAYS, start: '09:30', end: '16:15' },
+  ],
+  // Where "today" starts and ends for the intraday P&L curve: this computer's time zone.
+  timezone: LOCAL_TZ,
+  // Day boundary for counting calls against the daily budget (assumed midnight IST, Tradetron's home).
+  usageTimezone: 'Asia/Kolkata',
+  // Fields asked for on GET /me/deployments. If the key lacks pnl:read the dashboard
+  // retries without the P&L fields and shows a warning.
+  deploymentFields: 'deployment_id,name,deployment_type,status,broker,open_positions,total_positions,capital,pnl,all_pnl,currency_code',
+  accounts: [],
+};
+
+const PNL_FIELDS = new Set(['capital', 'pnl', 'all_pnl', 'last_pnl', 'currency_code']);
+
+export function fieldsWithoutPnl(fields) {
+  return fields
+    .split(',')
+    .map((f) => f.trim())
+    .filter((f) => f && !PNL_FIELDS.has(f))
+    .join(',');
+}
+
+/** "India", "IN", "NSE", "INR" -> 'IN'; "US", "USA", "NYSE", "USD" -> 'US'. */
+export function normalizeMarket(value) {
+  const v = String(value || '').trim().toUpperCase();
+  if (['IN', 'INDIA', 'NSE', 'BSE', 'MCX', 'INR'].includes(v)) return 'IN';
+  if (['US', 'USA', 'NYSE', 'NASDAQ', 'USD'].includes(v)) return 'US';
+  return null;
+}
+
+function slugify(name, used) {
+  let base = String(name || 'account')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'account';
+  let id = base;
+  let n = 2;
+  while (used.has(id)) id = `${base}-${n++}`;
+  used.add(id);
+  return id;
+}
+
+/** accounts.json may give one session object or a list of them. */
+function normalizeMarketHours(value) {
+  const list = Array.isArray(value) ? value : value && typeof value === 'object' ? [value] : DEFAULTS.marketHours;
+  return list.map((s) => ({ timezone: 'Asia/Kolkata', days: WEEKDAYS, start: '09:00', end: '15:45', ...s }));
+}
+
+function mergeDefaults(raw) {
+  const merged = {
+    ...DEFAULTS,
+    ...raw,
+    marketHours: normalizeMarketHours(raw.marketHours),
+  };
+  // TT_DATA_DIR lets a second copy (e.g. a test run) keep its own store.
+  merged.dataDir = path.resolve(ROOT, process.env.TT_DATA_DIR || merged.dataDir);
+  merged.exportDir = path.resolve(ROOT, merged.exportDir);
+  return merged;
+}
+
+/**
+ * Loads accounts.json (or the file named by TT_CONFIG). Never throws: a problem is
+ * returned as `setupError` so the dashboard can explain it in the browser.
+ */
+export async function loadConfig({ demo = false } = {}) {
+  if (demo) {
+    return {
+      ...mergeDefaults({}),
+      demo: true,
+      refreshSeconds: 10,
+      offHoursRefreshSeconds: 10,
+      closedDeploymentRefreshMinutes: 1,
+      callsPerMinute: 600,
+      dailyCallBudget: 1_000_000,
+      accounts: [],
+    };
+  }
+
+  const file = process.env.TT_CONFIG
+    ? path.resolve(process.env.TT_CONFIG)
+    : path.join(ROOT, 'accounts.json');
+
+  let raw;
+  try {
+    raw = JSON.parse(await readFile(file, 'utf8'));
+  } catch (err) {
+    const setupError =
+      err.code === 'ENOENT'
+        ? `No accounts file found at ${file}. Copy accounts.example.json to accounts.json and add one Developer API key per Tradetron account.`
+        : `Could not read ${file}: ${err.message}`;
+    return { ...mergeDefaults({}), accounts: [], setupError };
+  }
+
+  const config = mergeDefaults(raw);
+  const used = new Set();
+  const problems = [];
+  const entries = (Array.isArray(raw.accounts) ? raw.accounts : []).filter((a) => a && a.enabled !== false);
+  // A fixed "id" keeps an account's saved notifications and history when its name changes.
+  // Reserve those first, so a name-based id never takes one of them.
+  const explicitId = new Map();
+  entries.forEach((a, i) => {
+    if (a.id == null || a.id === '') return;
+    const id = String(a.id).trim().toLowerCase();
+    const label = String(a.name || `Account ${i + 1}`);
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) {
+      problems.push(`"${label}": id "${a.id}" can only use letters, digits, - and _. Using one made from the name instead.`);
+    } else if (used.has(id)) {
+      problems.push(`"${label}": id "${id}" is used by another account too. Using one made from the name instead.`);
+    } else {
+      used.add(id);
+      explicitId.set(a, id);
+    }
+  });
+  config.accounts = entries
+    .map((a, i) => {
+      const name = String(a.name || `Account ${i + 1}`);
+      let apiKey = a.apiKey || '';
+      if (!apiKey && a.apiKeyEnv) apiKey = process.env[a.apiKeyEnv] || '';
+      apiKey = String(apiKey).trim().replace(/^["']|["']$/g, '');
+      // A common paste slip: keeping the template's "ttk_" in front of the copied key.
+      while (/^ttk_ttk_/i.test(apiKey)) apiKey = apiKey.slice(4);
+      if (/paste|your_key|xxxx/i.test(apiKey)) {
+        problems.push(`"${name}": still has the placeholder key. Paste the ttk_ key from Tradetron (Creator Hub → Developer API).`);
+        apiKey = '';
+      } else if (!apiKey) {
+        problems.push(
+          a.apiKeyEnv
+            ? `"${name}": environment variable ${a.apiKeyEnv} is empty.`
+            : `"${name}": no apiKey set.`,
+        );
+      } else if (!apiKey.startsWith('ttk_')) {
+        problems.push(`"${name}": the key does not start with "ttk_". Use a Developer API key, not the signal auth-token.`);
+      }
+      if (a.market && !normalizeMarket(a.market)) {
+        problems.push(`"${name}": market "${a.market}" is not recognised. Use "India" or "US".`);
+      }
+      // "accountOrder" sorts first among the keys, so it stays on top when a formatter sorts them;
+      // "order" is still read for files written before.
+      const orderKey = a.accountOrder != null && a.accountOrder !== '' ? 'accountOrder' : 'order';
+      let order = null;
+      if (a[orderKey] != null && a[orderKey] !== '') {
+        order = Number(a[orderKey]);
+        if (!Number.isFinite(order)) {
+          problems.push(`"${name}": ${orderKey} "${a[orderKey]}" is not a number, so the account is listed after the numbered ones.`);
+          order = null;
+        }
+      }
+      // "username": whose account it is ("alex"), or a list for an account several people share.
+      // When any account has one, each person signs in at /u/<username>/ and sees only their own.
+      const given = a.username == null || a.username === '' ? [] : Array.isArray(a.username) ? a.username : [a.username];
+      const usernames = [];
+      for (const u of given) {
+        const ok = normalizeUsername(u);
+        if (!ok) problems.push(`"${name}": username "${u}" can only use letters, digits, - and _ (up to 32), starting with a letter or digit.`);
+        else if (!usernames.includes(ok)) usernames.push(ok);
+      }
+      return { id: explicitId.get(a) || slugify(name, used), name, apiKey, market: normalizeMarket(a.market), order, usernames, fileIndex: i };
+    })
+    // shown in "order" (smallest first); accounts without one come after, as they are in the file
+    .sort((x, y) => (x.order ?? Infinity) - (y.order ?? Infinity) || x.fileIndex - y.fileIndex)
+    .map(({ fileIndex, ...a }) => a);
+
+  if (!config.accounts.length) {
+    config.setupError = `${file} has no accounts. Add at least one { "name": ..., "apiKey": "ttk_..." } entry.`;
+  }
+  // With usernames, an account without a (valid) one is shown to nobody rather than to everyone.
+  config.users = [...new Set(config.accounts.flatMap((a) => a.usernames))].sort();
+  if (config.users.length) {
+    for (const a of config.accounts) {
+      if (!a.usernames.length) problems.push(`"${a.name}": no "username", so nobody sees it. Add "username": "${config.users[0]}" (or whose it is).`);
+    }
+  }
+  config.configWarnings = problems;
+  config.configFile = file;
+  return config;
+}

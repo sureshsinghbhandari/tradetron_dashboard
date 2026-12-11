@@ -1,0 +1,8 @@
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #fff; color: #191919; }
+.docs-bar { display: flex; align-items: center; gap: 14px; padding: 10px 20px; border-bottom: 1px solid rgba(11, 11, 11, 0.1); font-size: 14px; }
+.docs-bar a { color: #257de0; text-decoration: none; }
+.docs-bar a:hover { text-decoration: underline; }
+.docs-bar .title { font-weight: 600; }
+.docs-bar .grow { flex: 1; }
+.docs-note { max-width: 1420px; margin: 12px auto 0; padding: 0 20px; box-sizing: border-box; font-size: 13px; color: #666; }
+.swagger-ui .information-container .info { margin: 20px 0; }

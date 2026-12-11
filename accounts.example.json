@@ -1,0 +1,17 @@
+{
+  "accounts": [
+    { "accountOrder": 1, "apiKey": "PASTE_THE_WHOLE_KEY_HERE", "id": "personal", "name": "Personal" },
+    { "accountOrder": 2, "apiKeyEnv": "TT_KEY_FAMILY", "id": "family", "name": "Family" },
+    { "name": "HUF", "apiKey": "PASTE_THE_WHOLE_KEY_HERE", "enabled": false }
+  ],
+
+  "refreshSeconds": 60,
+  "offHoursRefreshSeconds": 900,
+  "closedDeploymentRefreshMinutes": 15,
+  "dailyCallBudget": 9000,
+  "marketHours": [
+    { "name": "India (NSE)", "timezone": "Asia/Kolkata", "days": ["Mon", "Tue", "Wed", "Thu", "Fri"], "start": "09:00", "end": "15:45" },
+    { "name": "US (NYSE)", "timezone": "America/New_York", "days": ["Mon", "Tue", "Wed", "Thu", "Fri"], "start": "09:30", "end": "16:15" }
+  ],
+  "port": 4300
+}

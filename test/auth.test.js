@@ -1,0 +1,235 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { Auth, hashPassword, parseBasicAuth, verifyPassword } from '../src/auth.js';
+import { loadConfig } from '../src/config.js';
+import { Dashboard } from '../src/dashboard.js';
+import { DemoMarket } from '../src/demo.js';
+import { createHandler } from '../src/http.js';
+
+// test-only passwords
+const PW = { alex: 'alex-test-pw', sam: 'sam-test-pw' };
+
+/**
+ * A demo dashboard where alex has Personal, US and Old account, sam has Family and HUF, served on a
+ * free port. Returns helpers that call it like a browser would.
+ */
+async function start({ users = true } = {}) {
+  const market = new DemoMarket();
+  const config = await loadConfig({ demo: true });
+  config.accounts = market.accountList({ users });
+  config.users = [...new Set(config.accounts.flatMap((a) => a.usernames))].sort();
+  config.exportDir = await mkdtemp(path.join(os.tmpdir(), 'ttdash-exports-'));
+  const dashboard = new Dashboard(config, { clientFactory: (a) => market.clientFor(a), persist: false });
+  dashboard.history.seed([
+    { t: 1, live: { INR: 600, USD: 5 }, paper: {}, byAccount: { 'demo-1': { live: { INR: 100 }, paper: {} }, 'demo-2': { live: { INR: 500 }, paper: {} }, 'demo-4': { live: { USD: 5 }, paper: {} } } },
+  ]);
+  await Promise.all(dashboard.workers.map((w) => w.cycle().catch(() => {})));
+  const auth = new Auth({ users: config.users, persist: false });
+  for (const [u, p] of Object.entries(PW)) if (config.users.includes(u)) await auth.setPassword(u, p);
+  const server = http.createServer(createHandler({ dashboard, config, auth, host: '127.0.0.1', port: 0, launchExplorer: false }));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const call = async (p, { method = 'GET', body, cookie, basic, headers = {} } = {}) => {
+    const h = { ...headers };
+    if (body !== undefined) h['Content-Type'] = 'application/json';
+    if (cookie) h.Cookie = cookie;
+    if (basic) h.Authorization = `Basic ${Buffer.from(basic).toString('base64')}`;
+    const res = await fetch(base + p, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'manual' });
+    const text = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      // a page
+    }
+    return { status: res.status, json, text, headers: res.headers };
+  };
+  const signIn = async (u, password = PW[u], extra = {}) => {
+    const r = await call(`/u/${u}/api/login`, { method: 'POST', body: { password, ...extra } });
+    const set = r.headers.get('set-cookie') || '';
+    return { ...r, cookie: set.split(';')[0], setCookie: set };
+  };
+  const close = async () => {
+    await new Promise((r) => server.close(r));
+    await rm(config.exportDir, { recursive: true, force: true });
+  };
+  return { call, signIn, close, config, auth };
+}
+
+const names = (state) => state.accounts.map((a) => a.name).sort();
+
+test('passwords are stored as scrypt hashes and checked in constant time', async () => {
+  const h = await hashPassword('correct horse');
+  assert.match(h, /^scrypt\$16384\$8\$1\$/);
+  assert.ok(!h.includes('correct horse'));
+  assert.equal(await verifyPassword('correct horse', h), true);
+  assert.equal(await verifyPassword('wrong', h), false);
+  assert.equal(await verifyPassword('x', 'garbage'), false);
+  assert.deepEqual(parseBasicAuth(`Basic ${Buffer.from('sam:a:b').toString('base64')}`), { username: 'sam', password: 'a:b' });
+  assert.equal(parseBasicAuth('Bearer x'), null);
+});
+
+test('usernames in accounts.json: read, checked, and an account without one is shown to nobody', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'ttdash-users-'));
+  const file = path.join(dir, 'accounts.json');
+  await writeFile(file, JSON.stringify({ accounts: [
+    { name: 'Mine', apiKey: 'ttk_1', username: 'Alex' },
+    { name: 'Hers', apiKey: 'ttk_2', username: 'sam' },
+    { name: 'Shared', apiKey: 'ttk_3', username: ['alex', 'sam'] },
+    { name: 'Nobody', apiKey: 'ttk_4' },
+    { name: 'Bad', apiKey: 'ttk_5', username: 'no spaces please' },
+  ] }));
+  process.env.TT_CONFIG = file;
+  try {
+    const c = await loadConfig();
+    assert.deepEqual(c.users, ['alex', 'sam']);
+    assert.deepEqual(Object.fromEntries(c.accounts.map((a) => [a.name, a.usernames])), { Mine: ['alex'], Hers: ['sam'], Shared: ['alex', 'sam'], Nobody: [], Bad: [] });
+    const w = c.configWarnings.join('\n');
+    assert.match(w, /"Nobody": no "username", so nobody sees it/);
+    assert.match(w, /"Bad": username "no spaces please" can only use/);
+  } finally {
+    delete process.env.TT_CONFIG;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('each person sees only their own accounts, history and notifications', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  const alex = await s.signIn('alex');
+  const sam = await s.signIn('sam');
+  assert.equal(alex.status, 200);
+  assert.match(alex.setCookie, /Path=\/u\/alex\/; HttpOnly; SameSite=Strict/);
+  assert.doesNotMatch(alex.setCookie, /Max-Age/, 'not "stay signed in": ends with the browser');
+
+  const a = (await s.call('/u/alex/api/state', { cookie: alex.cookie })).json;
+  const b = (await s.call('/u/sam/api/state', { cookie: sam.cookie })).json;
+  assert.equal(a.user, 'alex');
+  assert.deepEqual(names(a), ['Demo · Old account (expired key)', 'Demo · Personal (Zerodha)', 'Demo · US (Tradier)']);
+  assert.deepEqual(names(b), ['Demo · Family (Dhan)', 'Demo · HUF (Angel One)']);
+
+  // the P&L curve is added up again from each person's own accounts
+  const ha = (await s.call('/u/alex/api/history', { cookie: alex.cookie })).json.points[0];
+  const hb = (await s.call('/u/sam/api/history', { cookie: sam.cookie })).json.points[0];
+  assert.deepEqual([ha.live, Object.keys(ha.byAccount).sort()], [{ INR: 100, USD: 5 }, ['demo-1', 'demo-4']]);
+  assert.deepEqual([hb.live, Object.keys(hb.byAccount)], [{ INR: 500 }, ['demo-2']]);
+
+  const acc = (await s.call('/u/sam/api/accounts', { cookie: sam.cookie })).json.data.accounts.map((x) => x.id);
+  assert.deepEqual(acc.sort(), ['demo-2', 'demo-3']);
+
+  // asking for the other person's account or deployment finds nothing
+  assert.equal((await s.call('/u/sam/api/notifications?account=demo-1', { cookie: sam.cookie })).status, 404);
+  assert.equal((await s.call('/u/sam/api/raw?account=demo-1', { cookie: sam.cookie })).status, 404);
+  const alexDep = a.accounts.find((x) => x.id === 'demo-1').deployments[0].id;
+  const q = (await s.call(`/u/sam/api/notifications?deployment=${alexDep}`, { cookie: sam.cookie })).json.data;
+  assert.equal(q.total, 0);
+  const imp = await s.call('/u/sam/api/notifications/import', { method: 'POST', cookie: sam.cookie, body: { deployment: String(alexDep), data: '[]' } });
+  assert.equal(imp.status, 404);
+  assert.equal((await s.call('/u/sam/api/refresh', { method: 'POST', cookie: sam.cookie, body: { accountId: 'demo-1' } })).json.queued, 0);
+});
+
+test('a cookie only opens its own page; no cookie, a wrong one or a signed-out one opens nothing', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  const alex = await s.signIn('alex');
+  // alex's cookie sent to sam's page (a browser wouldn't even send it there)
+  assert.equal((await s.call('/u/sam/api/state', { cookie: alex.cookie.replace('ttdash_alex', 'ttdash_sam') })).status, 401);
+  assert.equal((await s.call('/u/sam/api/state', { cookie: alex.cookie })).status, 401);
+  assert.equal((await s.call('/u/alex/api/state')).status, 401);
+  assert.equal((await s.call('/u/alex/api/state', { cookie: 'ttdash_alex=forged' })).status, 401);
+  // the whole dashboard is not open at / any more
+  assert.equal((await s.call('/api/state')).status, 401);
+  assert.equal((await s.call('/api/accounts')).status, 401);
+
+  // the page itself: the sign-in form until signed in
+  assert.match((await s.call('/u/alex/')).text, /id="password"/);
+  assert.match((await s.call('/u/alex/', { cookie: alex.cookie })).text, /src="app\.js"/);
+  // no page at / and nothing that names who uses the dashboard
+  for (const p of ['/', '/index.html', '/login.html', '/docs/']) {
+    const r = await s.call(p);
+    assert.deepEqual([p, r.status, r.text], [p, 404, 'Not found']);
+  }
+  assert.equal((await s.call('/u/alex')).headers.get('location'), '/u/alex/');
+  assert.equal((await s.call('/u/Alex/docs')).headers.get('location'), '/u/alex/docs');
+
+  const out = await s.call('/u/alex/api/logout', { method: 'POST', cookie: alex.cookie, body: {} });
+  assert.match(out.headers.get('set-cookie'), /Max-Age=0/);
+  assert.equal((await s.call('/u/alex/api/state', { cookie: alex.cookie })).status, 401, 'the old cookie is dead after sign-out');
+});
+
+test('wrong passwords are refused, then locked for a minute; "stay signed in" keeps the cookie 30 days', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  const wrong = await s.signIn('alex', 'nope');
+  assert.deepEqual([wrong.status, wrong.json.error], [401, 'Wrong password.'], 'the address says whose page it is: only the password can be wrong');
+  assert.equal((await s.signIn('nobody', 'whatever')).status, 401);
+  assert.equal((await s.call('/u/alex/api/login', { method: 'POST', body: { password: PW.alex }, headers: { Origin: 'http://evil.example' } })).status, 403);
+  for (let i = 0; i < 4; i++) await s.signIn('alex', 'nope'); // 5 wrong in a row: locked
+  const locked = await s.signIn('alex', 'nope');
+  assert.equal(locked.status, 429);
+  assert.equal((await s.signIn('alex')).status, 429, 'even the right password waits out the lock');
+  assert.equal((await s.signIn('sam', PW.sam, { remember: true })).setCookie.includes(`Max-Age=${30 * 86400}`), true);
+});
+
+test('scripts sign in with HTTP Basic and see only their own accounts', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  const r = await s.call('/api/accounts', { basic: `sam:${PW.sam}` });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.data.accounts.map((x) => x.id).sort(), ['demo-2', 'demo-3']);
+  assert.equal((await s.call('/api/accounts', { basic: `sam:${PW.alex}` })).status, 401);
+  assert.equal((await s.call('/u/alex/api/accounts', { basic: `sam:${PW.sam}` })).status, 401, "sam's password doesn't open alex's page");
+  // open to all, and without names or amounts
+  const st = (await s.call('/api/status')).json;
+  assert.deepEqual([st.signIn, st.accounts.length], [true, 5]);
+  assert.doesNotMatch(JSON.stringify(st), /alex|sam|Zerodha|pnl/i);
+  assert.doesNotMatch((await s.call('/api/accounts')).text, /alex|sam/, 'the refusal names nobody');
+  assert.equal((await s.call('/u/alex/api/openapi.json')).json.servers[0].url.endsWith('/u/alex'), true);
+});
+
+test("each person's exports go to their own folder", async (t) => {
+  const s = await start();
+  t.after(s.close);
+  const sam = await s.signIn('sam');
+  const r = await s.call('/u/sam/api/notifications/save', { method: 'POST', cookie: sam.cookie, body: { filters: {}, format: 'csv', filename: 'x' } });
+  assert.equal(r.status, 201);
+  assert.equal(path.dirname(r.json.data.path), path.join(s.config.exportDir, 'sam'));
+  const opened = await s.call('/u/sam/api/exports/open', { method: 'POST', cookie: sam.cookie, body: { path: '../alex/secret.csv' } });
+  assert.equal(opened.status, 400, "can't reach into the other person's folder");
+});
+
+test('without any username, nothing changes: no sign-in, everything at /', async (t) => {
+  const s = await start({ users: false });
+  t.after(s.close);
+  assert.equal((await s.call('/api/state')).json.accounts.length, 5);
+  assert.match((await s.call('/')).text, /src="app\.js"/);
+  assert.equal((await s.call('/u/alex/')).headers.get('location'), '/');
+  assert.equal((await s.call('/api/status')).json.signIn, false);
+});
+
+test('a password set while the dashboard runs works at once and signs that person out', async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'ttdash-auth-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const files = { passwordsFile: path.join(dir, 'passwords.json'), sessionsFile: path.join(dir, 'data', 'sessions.json') };
+  const server = new Auth({ users: ['alex'], ...files });
+  await server.load();
+  const script = new Auth({ users: ['alex'], ...files });
+  await script.setPassword('alex', 'first-pw');
+  assert.equal(await server.checkPassword('alex', 'first-pw'), true);
+  const token = await server.createSession('alex');
+  assert.equal(server.sessionUser(token), 'alex');
+  assert.doesNotMatch(await readFile(files.sessionsFile, 'utf8'), new RegExp(token), 'only a hash of the token is saved');
+
+  await new Promise((r) => setTimeout(r, 20)); // a new file time
+  await script.setPassword('alex', 'second-pw');
+  await server.reloadPasswords();
+  assert.equal(server.sessionUser(token), null);
+  assert.equal(await server.checkPassword('alex', 'first-pw'), false);
+  assert.equal(await server.checkPassword('alex', 'second-pw'), true);
+  assert.doesNotMatch(await readFile(files.passwordsFile, 'utf8'), /second-pw/);
+});

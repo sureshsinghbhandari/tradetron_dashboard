@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-ua-compatible" content="ie=edge">
+<title>Tradetron Dashboard Launcher</title>
+<hta:application
+  id="app"
+  applicationname="TradetronDashboardLauncher"
+  border="thin"
+  maximizebutton="no"
+  singleinstance="yes"
+  scroll="no"
+  contextmenu="no"
+  innerborder="no"
+  selection="yes" />
+<script>
+  (function () {
+    var w = 660, h = 780;
+    try {
+      h = Math.max(600, Math.min(890, screen.availHeight - 40));
+      window.resizeTo(w, h);
+      window.moveTo(Math.max(0, (screen.availWidth - w) / 2), Math.max(0, (screen.availHeight - h) / 2));
+    } catch (e) {}
+  })();
+</script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; font-size: 13px; color: #191919; background: #f4f5f7; overflow-y: auto; }
+  .wrap { padding: 18px 20px 16px; }
+  h1 { font-size: 19px; font-weight: 600; margin: 0; }
+  .sub { color: #666; margin: 2px 0 14px; }
+  .card { background: #fff; border: 1px solid #e3e4e8; border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+  .card h2 { font-size: 13px; font-weight: 600; margin: 0 0 8px; color: #444; }
+  .status { display: flex; align-items: center; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #b5b5b5; margin-right: 10px; flex: none; }
+  .dot.on { background: #0aac23; }
+  .dot.wait { background: #fbb315; }
+  .dot.err { background: #dc3c3d; }
+  .status-main { flex: 1; }
+  .status-title { font-size: 15px; font-weight: 600; }
+  .status-detail { color: #666; margin-top: 2px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; margin: -4px; }
+  .row > * { margin: 4px; }
+  button { font-family: inherit; font-size: 13px; padding: 7px 14px; border-radius: 7px; border: 1px solid #d0d2d8; background: #fff; color: #191919; cursor: pointer; }
+  button:hover { background: #f0f1f4; }
+  button.primary { background: #257de0; border-color: #257de0; color: #fff; font-weight: 600; }
+  button.primary:hover { background: #1b64be; }
+  button.danger { color: #b42326; }
+  button[disabled], button[disabled]:hover { opacity: 0.45; cursor: default; background: #fff; }
+  button.primary[disabled], button.primary[disabled]:hover { background: #257de0; }
+  label.check { display: inline-flex; align-items: center; color: #444; cursor: pointer; }
+  label.check input { margin: 0 6px 0 0; }
+  .kv { display: flex; align-items: baseline; margin: 6px 0; }
+  .kv .k { width: 110px; color: #666; flex: none; }
+  .kv .v { flex: 1; }
+  .ok { color: #006c10; }
+  .bad { color: #b42326; }
+  .muted { color: #666; }
+  select { font-family: inherit; font-size: 13px; padding: 5px 6px; border: 1px solid #d0d2d8; border-radius: 6px; max-width: 220px; }
+  pre { margin: 0; background: #1e1f22; color: #d7d7d7; border-radius: 8px; padding: 10px 12px; height: 130px; overflow: auto; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; white-space: pre-wrap; word-wrap: break-word; }
+  a { color: #257de0; cursor: pointer; text-decoration: underline; }
+  .note { font-size: 12px; color: #666; margin-top: 8px; }
+  .notice { margin-top: 10px; padding: 8px 10px; border-radius: 7px; background: #fdecec; color: #8f1c1f; }
+  h2 a { font-weight: 400; margin-left: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Tradetron P&amp;L Dashboard</h1>
+  <div class="sub">Launcher: start, stop and open the local dashboard</div>
+
+  <div class="card">
+    <div class="status">
+      <div id="dot" class="dot"></div>
+      <div class="status-main">
+        <div id="statusTitle" class="status-title">Checking…</div>
+        <div id="statusDetail" class="status-detail">&nbsp;</div>
+      </div>
+      <button id="btnOpen" onclick="openBrowser()" disabled>Open in browser</button>
+    </div>
+    <div id="notice" class="notice" style="display:none"></div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button id="btnStart" class="primary" onclick="startServer(false)">&#9654; Start dashboard</button>
+      <button id="btnRestart" onclick="buildAndRestart()" title="Check the code (the automated tests), then stop the running dashboard and start the latest version. If the check fails, nothing is stopped.">&#8635; Build and restart</button>
+      <button id="btnDemo" onclick="startServer(true)">&#9654; Start demo</button>
+      <button id="btnStop" class="danger" onclick="stopServer()" disabled>&#9632; Stop</button>
+    </div>
+    <div class="note">After updating the code, click <b>Build and restart</b>: it checks the code first, then replaces the running dashboard with the latest version. If the check fails, the running dashboard keeps going.</div>
+    <div class="row" style="margin-top:8px">
+      <label class="check"><input type="checkbox" id="optOpen" checked> Open browser when ready</label>
+      <label class="check"><input type="checkbox" id="optStopOnClose"> Stop the dashboard when this window closes</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Setup</h2>
+    <div class="kv"><div class="k">Node.js</div><div class="v" id="nodeInfo">checking…</div></div>
+    <div class="kv"><div class="k">Accounts</div><div class="v" id="accountsInfo">checking…</div></div>
+    <div class="row" style="margin-top:6px">
+      <button onclick="editAccounts()">Edit accounts.json</button>
+      <button id="btnCheck" onclick="checkKeys()">Check keys</button>
+      <button onclick="openFolder()">Open folder</button>
+      <button onclick="createShortcut()">Desktop shortcut</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Check what Tradetron returns</h2>
+    <div class="row">
+      <select id="probeAccount"></select>
+      <button id="btnProbe" onclick="runProbe()">Run probe</button>
+    </div>
+    <div class="note">Opens a console that makes 3-4 API calls for one account, prints field names only (no values), and saves the full answers to probe-output\.</div>
+  </div>
+
+  <div class="card" style="margin-bottom:0">
+    <h2><span id="logTitle">Server log</span> <span id="logName" class="muted" style="font-weight:400">(.cache\server.log)</span><a id="logBack" style="display:none" onclick="showLog(null)">Show server log</a></h2>
+    <pre id="log">No log yet.</pre>
+  </div>
+</div>
+
+<script>
+/* Plain ES5 JScript: HTAs run in Internet Explorer's engine. */
+var shell = new ActiveXObject('WScript.Shell');
+var fso = new ActiveXObject('Scripting.FileSystemObject');
+
+var appDir = (function () {
+  var p = String(document.location.href);
+  try { p = decodeURIComponent(p); } catch (e) { p = unescape(p); }
+  p = p.replace(/^file:\/+/i, '').replace(/\//g, '\\');
+  p = p.replace(/[?#].*$/, '');
+  if (/^[a-z]:/i.test(p) === false && p.indexOf('\\\\') !== 0) p = '\\\\' + p; // UNC path
+  return fso.GetParentFolderName(p);
+})();
+var serverJs = appDir + '\\server.js';
+var cacheDir = appDir + '\\.cache';
+var logFile = cacheDir + '\\server.log';
+var accountsFile = appDir + '\\accounts.json';
+var checkLog = cacheDir + '\\check.log';
+var stopLog = cacheDir + '\\stop.log';
+
+var nodeOk = false;
+var startingSince = 0;
+var startingDemo = false;
+var openWhenReady = false;
+var lastState = null;
+var restarting = false;  // Build and restart in progress
+var logView = null;      // null = the server log, else { file, title, name } shown in the log box
+var noticeKind = null;   // what the red notice is about: 'check', 'port' or 'stop'
+
+function $(id) { return document.getElementById(id); }
+function q(s) { return '"' + s + '"'; }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/* ------------------------------------------------------------ config */
+
+function readText(path) {
+  try {
+    if (!fso.FileExists(path)) return null;
+    var f = fso.OpenTextFile(path, 1, false, -2); // read, system default (handles UTF-8 BOM poorly but fine for ASCII JSON)
+    var t = f.AtEndOfStream ? '' : f.ReadAll();
+    f.Close();
+    return t;
+  } catch (e) {
+    return null;
+  }
+}
+
+function readUtf8(path) {
+  try {
+    if (!fso.FileExists(path)) return null;
+    var s = new ActiveXObject('ADODB.Stream');
+    s.Type = 2;
+    s.Charset = 'utf-8';
+    s.Open();
+    s.LoadFromFile(path);
+    var t = s.ReadText();
+    s.Close();
+    return t.replace(/^﻿/, '');
+  } catch (e) {
+    return readText(path);
+  }
+}
+
+function readAccounts() {
+  var text = readUtf8(accountsFile);
+  if (text == null) return { exists: false, accounts: [], port: 4300 };
+  try {
+    var cfg = JSON.parse(text);
+    var list = [], users = [];
+    var all = cfg.accounts || [];
+    for (var i = 0; i < all.length; i++) {
+      if (!all[i] || all[i].enabled === false) continue;
+      list.push(String(all[i].name || ('Account ' + (i + 1))));
+      // "username": one name or a list; each gets a page at /u/<name>/ (same rule as the dashboard)
+      var u = all[i].username;
+      var names = u == null || u === '' ? [] : (u instanceof Array ? u : [u]);
+      for (var k = 0; k < names.length; k++) {
+        var n = String(names[k]).replace(/^\s+|\s+$/g, '').toLowerCase();
+        if (/^[a-z0-9][a-z0-9_-]{0,31}$/.test(n) && ('|' + users.join('|') + '|').indexOf('|' + n + '|') < 0) users.push(n);
+      }
+    }
+    users.sort();
+    return { exists: true, accounts: list, users: users, port: Number(cfg.port) || 4300 };
+  } catch (e) {
+    return { exists: true, accounts: [], port: 4300, error: e.message };
+  }
+}
+
+function dashboardUrl() {
+  return 'http://127.0.0.1:' + readAccounts().port + '/';
+}
+
+/* ------------------------------------------------------------ processes */
+
+function wmi() {
+  return new ActiveXObject('WbemScripting.SWbemLocator').ConnectServer('.', 'root\\cimv2');
+}
+
+/** node.exe processes running this folder's server.js (started by this launcher). */
+function findServers() {
+  var out = [];
+  try {
+    var set = wmi().ExecQuery("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'node.exe'");
+    var target = serverJs.toLowerCase();
+    var e = new Enumerator(set);
+    for (; !e.atEnd(); e.moveNext()) {
+      var p = e.item();
+      var cl = String(p.CommandLine || '').toLowerCase();
+      if (cl.indexOf(target) >= 0) out.push({ pid: p.ProcessId, demo: cl.indexOf('--demo') >= 0, proc: p });
+    }
+  } catch (err) {}
+  return out;
+}
+
+function runHiddenAndWait(cmd) {
+  return shell.Run('cmd /s /c "' + cmd + '"', 0, true);
+}
+
+function checkNode() {
+  var tmp = shell.ExpandEnvironmentStrings('%TEMP%') + '\\ttdash-node-version.txt';
+  try { if (fso.FileExists(tmp)) fso.DeleteFile(tmp); } catch (e) {}
+  runHiddenAndWait('node --version > ' + q(tmp) + ' 2>&1');
+  var v = (readText(tmp) || '').replace(/\s+$/, '');
+  var m = /^v(\d+)\.(\d+)/.exec(v);
+  if (!m) {
+    nodeOk = false;
+    $('nodeInfo').innerHTML = '<span class="bad">Not found.</span> Install Node.js 22.9 or newer from <a onclick="shell.Run(\'https://nodejs.org\')">nodejs.org</a>, then reopen this launcher.';
+    return;
+  }
+  var major = Number(m[1]), minor = Number(m[2]);
+  nodeOk = major > 22 || (major === 22 && minor >= 9);
+  $('nodeInfo').innerHTML = nodeOk
+    ? '<span class="ok">&#10003; ' + esc(v) + '</span>'
+    : '<span class="bad">' + esc(v) + ' is too old.</span> Install Node.js 22.9 or newer from <a onclick="shell.Run(\'https://nodejs.org\')">nodejs.org</a>.';
+}
+
+/* ------------------------------------------------------------ actions */
+
+function startServer(demo, fromRestart) {
+  if (!nodeOk) {
+    alert('Node.js 22.9 or newer is needed. Install it from https://nodejs.org and reopen this launcher.');
+    return;
+  }
+  if (!fromRestart) {
+    showNotice(null);
+    showLog(null);
+  }
+  if (!fromRestart && findServers().length) {
+    alert('The dashboard is already running. Stop it first to switch between live and demo.');
+    return;
+  }
+  var acc = readAccounts();
+  if (!demo) {
+    if (!acc.exists) {
+      if (confirm('accounts.json was not found.\n\nCreate it from accounts.example.json and open it in Notepad so you can paste your Developer API keys?')) editAccounts();
+      return;
+    }
+    if (acc.error) {
+      alert('accounts.json has a JSON error:\n\n' + acc.error + '\n\nFix it with "Edit accounts.json" and try again.');
+      return;
+    }
+  }
+  try { if (!fso.FolderExists(cacheDir)) fso.CreateFolder(cacheDir); } catch (e) {}
+
+  var envFlag = fso.FileExists(appDir + '\\.env') ? '--env-file=.env ' : '';
+  var cmd = 'set "PORT=' + acc.port + '" && node ' + envFlag + q(serverJs) + (demo ? ' --demo' : '') +
+    ' > ' + q(logFile) + ' 2>&1';
+  shell.CurrentDirectory = appDir;
+  shell.Run('cmd /s /c "' + cmd + '"', 0, false);
+
+  startingSince = new Date().getTime();
+  startingDemo = demo;
+  openWhenReady = $('optOpen').checked;
+  setStatus('wait', demo ? 'Starting demo…' : 'Starting dashboard…', 'Waiting for the server to answer at ' + dashboardUrl());
+  setButtons(true);
+  setTimeout(refresh, 800);
+}
+
+function stopServer(silent) {
+  if (!silent) {
+    showNotice(null);
+    showLog(null);
+  }
+  var procs = findServers();
+  for (var i = 0; i < procs.length; i++) {
+    try { procs[i].proc.Terminate(); } catch (e) {}
+  }
+  startingSince = 0;
+  if (!silent) setTimeout(refresh, 600);
+  return procs.length;
+}
+
+/* Run a command in a hidden window without freezing this one; onDone gets the text it wrote to doneFile. */
+function runAsync(cmd, doneFile, timeoutMs, onDone) {
+  try { if (fso.FileExists(doneFile)) fso.DeleteFile(doneFile); } catch (e) {}
+  shell.CurrentDirectory = appDir;
+  shell.Run('cmd /s /c "' + cmd + '"', 0, false);
+  var started = new Date().getTime();
+  function poll() {
+    var t = (readText(doneFile) || '').replace(/\s+/g, '');
+    if (t) return onDone(t);
+    if (new Date().getTime() - started > timeoutMs) return onDone('timeout');
+    setTimeout(poll, 400);
+  }
+  setTimeout(poll, 400);
+}
+
+/*
+ * Build and restart: check the code (syntax of the page script + the automated tests), and only if that
+ * passes, stop whatever dashboard holds the port (this launcher's, start-dashboard.bat's or a terminal's)
+ * and start the latest code in the same mode (demo or live).
+ */
+function buildAndRestart() {
+  if (!nodeOk) {
+    alert('Node.js 22.9 or newer is needed. Install it from https://nodejs.org and reopen this launcher.');
+    return;
+  }
+  if (restarting) return;
+  var procs = findServers();
+  var wasRunning = !!lastState || procs.length > 0;
+  var demo = lastState ? !!lastState.demo : (procs.length > 0 && procs[0].demo);
+  var acc = readAccounts();
+  if (!demo && (!acc.exists || acc.error)) {
+    startServer(false); // explains what to fix in accounts.json
+    return;
+  }
+  showNotice(null);
+  showLog(null);
+  restarting = true;
+  setButtons(wasRunning);
+  try { if (!fso.FolderExists(cacheDir)) fso.CreateFolder(cacheDir); } catch (e) {}
+  setStatus('wait', 'Checking the code…', wasRunning
+    ? 'Running the automated tests first. The dashboard keeps running until they pass.'
+    : 'Running the automated tests, then starting the dashboard.');
+
+  var checkDone = cacheDir + '\\check.done';
+  var checkCmd = '(node --check ' + q('public\\app.js') + ' && node --test --test-reporter=dot ' + q('test/*.test.js') + ')' +
+    ' > ' + q(checkLog) + ' 2>&1 && (echo pass> ' + q(checkDone) + ') || (echo fail> ' + q(checkDone) + ')';
+  runAsync(checkCmd, checkDone, 180000, function (result) {
+    if (result !== 'pass') {
+      restarting = false;
+      showLog(checkLog, 'Code check', '(.cache\\check.log)');
+      showNotice(result === 'timeout'
+        ? 'The code check took more than 3 minutes, so nothing was restarted.'
+        : 'The code check failed, so nothing was restarted' + (wasRunning ? ': the running dashboard keeps going' : '') + '. The details are in the log below.', 'check');
+      refresh();
+      return;
+    }
+    setStatus('wait', wasRunning ? 'Check passed. Stopping the running dashboard…' : 'Check passed.', '');
+    stopServer(true); // this launcher's own copies, quickly
+    var stopDone = cacheDir + '\\stop.done';
+    var stopCmd = 'node ' + q('scripts\\running.js') + ' ' + acc.port + ' --stop > ' + q(stopLog) + ' 2>&1' +
+      ' & if errorlevel 11 (echo busy> ' + q(stopDone) + ') else if errorlevel 1 (echo fail> ' + q(stopDone) + ') else (echo ok> ' + q(stopDone) + ')';
+    runAsync(stopCmd, stopDone, 40000, function (r) {
+      restarting = false;
+      if (r !== 'ok') {
+        showLog(stopLog, 'Restart', '(.cache\\stop.log)');
+        showNotice(r === 'busy'
+          ? 'Port ' + acc.port + ' is used by another program, so the dashboard could not start. Close that program, or set "port" in accounts.json to a free one, such as ' + (acc.port + 10) + '.'
+          : 'The running dashboard could not be stopped. The details are in the log below.', r === 'busy' ? 'port' : 'stop');
+        refresh();
+        return;
+      }
+      startServer(demo, true);
+    });
+  });
+}
+
+function showNotice(text, kind) {
+  noticeKind = text ? kind || null : null;
+  var n = $('notice');
+  n.style.display = text ? '' : 'none';
+  n.innerHTML = text ? esc(text) : '';
+}
+
+/* Show another file in the log box (the code check's output), or the server log again with null. */
+function showLog(file, title, name) {
+  logView = file ? { file: file, title: title, name: name } : null;
+  $('logTitle').innerHTML = esc(logView ? title : 'Server log');
+  $('logName').innerHTML = esc(logView ? name : '(.cache\\server.log)');
+  $('logBack').style.display = logView ? '' : 'none';
+  $('log').setAttribute('data-text', '');
+  renderLog();
+}
+
+function openBrowser(sub) {
+  // sub: a person's page such as u/alex/ (usernames are only letters, digits, - and _)
+  shell.Run(dashboardUrl() + (sub && /^u\/[a-z0-9_-]+\/$/.test(sub) ? sub : ''));
+}
+
+function editAccounts() {
+  if (!fso.FileExists(accountsFile)) {
+    var example = appDir + '\\accounts.example.json';
+    if (!fso.FileExists(example)) {
+      alert('accounts.example.json is missing from ' + appDir);
+      return;
+    }
+    fso.CopyFile(example, accountsFile);
+  }
+  shell.Run('notepad.exe ' + q(accountsFile));
+  setTimeout(renderAccounts, 1500);
+}
+
+function openFolder() {
+  shell.Run('explorer.exe ' + q(appDir));
+}
+
+function createShortcut() {
+  try {
+    var desktop = shell.SpecialFolders('Desktop');
+    var link = shell.CreateShortcut(desktop + '\\Tradetron Dashboard.lnk');
+    link.TargetPath = shell.ExpandEnvironmentStrings('%SystemRoot%\\System32\\mshta.exe');
+    link.Arguments = q(appDir + '\\bat-launcher.hta');
+    link.WorkingDirectory = appDir;
+    link.Description = 'Start or stop the Tradetron P&L dashboard';
+    link.Save();
+    alert('Shortcut "Tradetron Dashboard" added to your desktop.');
+  } catch (e) {
+    alert('Could not create the shortcut: ' + e.message);
+  }
+}
+
+function checkKeys() {
+  if (!nodeOk) {
+    alert('Node.js 22.9 or newer is needed.');
+    return;
+  }
+  if (!fso.FileExists(accountsFile)) {
+    alert('Create accounts.json first (Edit accounts.json).');
+    return;
+  }
+  shell.CurrentDirectory = appDir;
+  var envFlag = fso.FileExists(appDir + '\\.env') ? '--env-file=.env ' : '';
+  var cmd = 'title Tradetron key check && node ' + envFlag + 'scripts\\check-accounts.js' +
+    ' & echo. & echo Press any key to close this window. & pause >nul';
+  shell.Run('cmd /s /c "' + cmd + '"', 1, false);
+}
+
+function runProbe() {
+  if (!nodeOk) {
+    alert('Node.js 22.9 or newer is needed.');
+    return;
+  }
+  var acc = readAccounts();
+  if (!acc.exists || !acc.accounts.length) {
+    alert('Add at least one account to accounts.json first.');
+    return;
+  }
+  var name = $('probeAccount').value || '';
+  shell.CurrentDirectory = appDir;
+  var envFlag = fso.FileExists(appDir + '\\.env') ? '--env-file=.env ' : '';
+  var cmd = 'title Tradetron probe && node ' + envFlag + 'scripts\\probe.js ' + q(name.replace(/"/g, '')) +
+    ' & echo. & echo Press any key to close this window. & pause >nul';
+  shell.Run('cmd /s /c "' + cmd + '"', 1, false);
+}
+
+/* ------------------------------------------------------------ status */
+
+function setStatus(kind, title, detail) {
+  $('dot').className = 'dot' + (kind ? ' ' + kind : '');
+  $('statusTitle').innerHTML = esc(title);
+  $('statusDetail').innerHTML = detail || '&nbsp;';
+}
+
+function setButtons(running) {
+  $('btnStart').disabled = running || restarting;
+  $('btnDemo').disabled = running || restarting;
+  $('btnStop').disabled = !running || restarting;
+  $('btnRestart').disabled = restarting || !nodeOk;
+}
+
+function httpState(url, done, path) {
+  // api/status says little (no names, no amounts) and needs no sign-in; an older dashboard only has api/state
+  path = path || 'api/status';
+  var x;
+  try { x = new ActiveXObject('MSXML2.XMLHTTP.6.0'); } catch (e) { x = new ActiveXObject('Microsoft.XMLHTTP'); }
+  var finished = false;
+  var timer = setTimeout(function () {
+    if (finished) return;
+    finished = true;
+    try { x.abort(); } catch (e) {}
+    done(null);
+  }, 2500);
+  x.onreadystatechange = function () {
+    if (x.readyState !== 4 || finished) return;
+    finished = true;
+    clearTimeout(timer);
+    var data = null;
+    if (x.status === 200) {
+      try { data = JSON.parse(x.responseText); } catch (e) { data = {}; }
+    }
+    if (!data && x.status && path === 'api/status') {
+      httpState(url, done, 'api/state');
+      return;
+    }
+    done(data);
+  };
+  try {
+    x.open('GET', url + path + '?ts=' + new Date().getTime(), true);
+    x.setRequestHeader('Cache-Control', 'no-cache');
+    x.send();
+  } catch (e) {
+    finished = true;
+    clearTimeout(timer);
+    done(null);
+  }
+}
+
+function summary(state) {
+  if (!state || !state.accounts) return '';
+  if (state.setupError) return '<span class="bad">Setup needed:</span> ' + esc(state.setupError);
+  var n = state.accounts.length, bad = 0;
+  for (var i = 0; i < n; i++) if (state.accounts[i].status !== 'ok' && state.accounts[i].status !== 'loading') bad++;
+  var s = n + ' account' + (n === 1 ? '' : 's');
+  if (bad) s += ' · <span class="bad">' + bad + ' need' + (bad === 1 ? 's' : '') + ' attention</span>';
+  if (state.signIn) {
+    // the names come from accounts.json on this PC: the dashboard itself never lists them
+    var users = readAccounts().users || [];
+    var pages = [];
+    for (var j = 0; j < users.length; j++) pages.push('<a onclick="openBrowser(\'u/' + esc(users[j]) + '/\')">' + esc(users[j]) + '</a>');
+    s += '<br>Sign-in is on. Open a page: ' + (pages.length ? pages.join(', ') : 'see accounts.json');
+  }
+  return s;
+}
+
+function refresh() {
+  var procs = findServers();
+  var url = dashboardUrl();
+  httpState(url, function (state) {
+    if (restarting) {
+      renderLog(); // Build and restart is showing its own progress
+      return;
+    }
+    lastState = state;
+    if (state && noticeKind === 'port') {
+      // a dashboard answers on the port now, so "used by another program" no longer applies
+      showNotice(null);
+      showLog(null);
+    }
+    var mine = procs.length > 0;
+    // with sign-in on there is no page at the plain address: each person opens their own
+    var link = state && state.signIn ? '' : '<a onclick="openBrowser()">' + esc(url) + '</a>';
+    if (state) {
+      startingSince = 0;
+      var demo = state.demo;
+      var sum = summary(state);
+      setStatus('on', demo ? 'Running with demo data' : 'Running', link + (link && sum ? ' · ' : '') + sum);
+      $('btnOpen').disabled = !!state.signIn;
+      $('btnOpen').title = state.signIn ? 'Sign-in is on: click a name in the status above' : '';
+      if (mine) setButtons(true);
+      else {
+        // something answers on this port that this launcher didn't start (e.g. npm start in a terminal)
+        setButtons(true);
+        $('btnStop').disabled = true;
+        $('statusDetail').innerHTML += '<br><span class="muted">Started outside this launcher (for example in a terminal): stop it in the window where it runs, or click Build and restart to replace it with the latest code.</span>';
+      }
+      if (openWhenReady) {
+        openWhenReady = false;
+        if (!state.signIn) openBrowser();
+      }
+    } else if (mine || startingSince) {
+      var waited = (new Date().getTime() - startingSince) / 1000;
+      if (startingSince && !mine && waited > 3) {
+        startingSince = 0;
+        setStatus('err', 'The server stopped right after starting', 'See the log below for the reason.');
+        setButtons(false);
+        $('btnOpen').disabled = true;
+      } else if (startingSince && waited < 25) {
+        setStatus('wait', startingDemo ? 'Starting demo…' : 'Starting dashboard…', 'Waiting for the server to answer at ' + esc(url));
+        setButtons(true);
+      } else {
+        setStatus('err', 'Running, but not answering', 'The server process is up but ' + esc(url) + ' does not answer. Check the log below.');
+        setButtons(true);
+        $('btnOpen').disabled = false;
+      }
+    } else {
+      setStatus('', 'Stopped', 'Click Start dashboard (your accounts) or Start demo (made-up data).');
+      setButtons(false);
+      $('btnOpen').disabled = true;
+    }
+    renderLog();
+  });
+}
+
+function renderLog() {
+  var text = readUtf8(logView ? logView.file : logFile);
+  if (text == null) return;
+  var lines = text.replace(/\s+$/, '').split(/\r?\n/);
+  var tail = lines.slice(-40).join('\n');
+  var pre = $('log');
+  var atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+  if (pre.getAttribute('data-text') !== tail) {
+    pre.setAttribute('data-text', tail);
+    pre.innerText = tail || '(empty)';
+    if (atBottom) pre.scrollTop = pre.scrollHeight;
+  }
+}
+
+function renderAccounts() {
+  var acc = readAccounts();
+  var sel = $('probeAccount');
+  while (sel.options.length) sel.remove(0);
+  if (!acc.exists) {
+    $('accountsInfo').innerHTML = '<span class="bad">accounts.json not found.</span> Click "Edit accounts.json" to create it, then paste one Developer API key per account.';
+  } else if (acc.error) {
+    $('accountsInfo').innerHTML = '<span class="bad">accounts.json has a JSON error:</span> ' + esc(acc.error);
+  } else if (!acc.accounts.length) {
+    $('accountsInfo').innerHTML = '<span class="bad">No accounts in accounts.json yet.</span>';
+  } else {
+    $('accountsInfo').innerHTML = '<span class="ok">&#10003;</span> ' + acc.accounts.length + ' configured: ' + esc(acc.accounts.join(', ')) +
+      (acc.port !== 4300 ? ' <span class="muted">(port ' + acc.port + ')</span>' : '');
+  }
+  for (var i = 0; i < acc.accounts.length; i++) {
+    var o = document.createElement('option');
+    o.text = acc.accounts[i];
+    o.value = acc.accounts[i];
+    sel.add(o);
+  }
+  $('btnProbe').disabled = !acc.accounts.length;
+  sel.disabled = !acc.accounts.length;
+}
+
+window.onload = function () {
+  checkNode();
+  renderAccounts();
+  refresh();
+  setInterval(refresh, 3000);
+  setInterval(renderAccounts, 10000);
+};
+
+window.onbeforeunload = function () {
+  if ($('optStopOnClose').checked) stopServer(true);
+};
+</script>
+</body>
+</html>

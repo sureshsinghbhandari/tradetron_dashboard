@@ -1,0 +1,19 @@
+# API keys, password hashes and private notes: never commit these
+accounts.json
+passwords.json
+notes.local.md
+.env
+
+# local caches and probe dumps (contain your P&L)
+.cache/
+probe-output/
+
+node_modules/
+
+# collected notifications and exports (your trading data)
+data/
+exports/
+
+# Python caches
+__pycache__/
+*.pyc
