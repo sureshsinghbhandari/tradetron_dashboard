@@ -32,10 +32,18 @@ const host = process.env.HOST || config.host;
 const portArg = process.argv.find((a) => a.startsWith('--port='));
 const port = Number((portArg && portArg.slice(7)) || process.env.PORT || config.port);
 
+// Answering on the network (HOST=0.0.0.0, as on a server) rather than only on this PC.
+const publicServer = !['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host);
+config.hosted = publicServer;
+
 const auth = new Auth({
   users: config.users || [],
-  // next to accounts.json; only scrypt hashes, never the passwords
-  passwordsFile: path.join(path.dirname(config.configFile || path.join(ROOT, 'accounts.json')), 'passwords.json'),
+  // next to accounts.json (on a server, on its data disk); only scrypt hashes, never the passwords
+  passwordsFile: config.configFromEnv
+    ? path.join(config.dataDir, 'passwords.json')
+    : path.join(path.dirname(config.configFile || path.join(ROOT, 'accounts.json')), 'passwords.json'),
+  // on a server: the text of passwords.json in the TT_PASSWORDS_JSON setting
+  passwordsJson: process.env.TT_PASSWORDS_JSON?.trim() ? process.env.TT_PASSWORDS_JSON : null,
   sessionsFile: path.join(config.dataDir || path.join(ROOT, 'data'), 'sessions.json'),
   persist: !demo,
 });
@@ -43,8 +51,22 @@ if (demo && demoUsers) {
   // try sign-in with demo data: the passwords are in README (Several people, one dashboard)
   for (const u of auth.users) await auth.setPassword(u, DEMO_PASSWORD);
 }
-await auth.load();
-const server = http.createServer(createHandler({ dashboard, config, auth, host, port }));
+try {
+  await auth.load();
+} catch (err) {
+  console.error(`The TT_PASSWORDS_JSON setting is not valid: ${err.message}. Paste the whole passwords.json there.`);
+  process.exit(2);
+}
+if (publicServer && !auth.enabled && !demo) {
+  console.error(`\nNot starting: with HOST=${host} the dashboard answers on the network, and no account has a "username",`);
+  console.error('so anyone who finds the address could read every account. Give each account a "username" and set the');
+  console.error('passwords first (README: "Running it on a server").');
+  process.exit(2);
+}
+if (publicServer) {
+  for (const u of auth.users) if (!auth.hasPassword(u)) console.warn(`${u} has no password yet, so that page can't be opened.`);
+}
+const server = http.createServer(createHandler({ dashboard, config, auth, host, port, publicServer }));
 
 // Claim the port before collecting anything, so a second copy never polls Tradetron or writes to data/.
 const where = `http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`;
@@ -80,7 +102,8 @@ if (auth.enabled) {
   console.log('Sign-in is on. Each person has their own page:');
   for (const u of auth.users) {
     const n = config.accounts.filter((a) => (a.usernames || []).includes(u)).length;
-    console.log(`  ${where}/u/${u}/  (${n} account${n === 1 ? '' : 's'}${auth.hasPassword(u) ? '' : ', no password yet: start-dashboard.bat, choose 3'})`);
+    const how = publicServer ? 'add it to TT_PASSWORDS_JSON' : 'start-dashboard.bat, choose 3';
+    console.log(`  ${where}/u/${u}/  (${n} account${n === 1 ? '' : 's'}${auth.hasPassword(u) ? '' : `, no password yet: ${how}`})`);
   }
   console.log(`Local API: send your username and password (HTTP Basic). Try it at ${where}/u/<username>/docs/`);
 } else {

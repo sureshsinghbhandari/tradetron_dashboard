@@ -1,0 +1,19 @@
+# Never send secrets or trading data to an image build
+accounts.json
+passwords.json
+notes.local.md
+.env
+data/
+exports/
+.cache/
+probe-output/
+
+# not needed on the server
+.git/
+.claude/
+test/
+examples/
+scripts/
+*.hta
+*.bat
+**/__pycache__/

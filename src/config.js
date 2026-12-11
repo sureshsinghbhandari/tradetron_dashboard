@@ -93,7 +93,10 @@ function mergeDefaults(raw) {
   };
   // TT_DATA_DIR lets a second copy (e.g. a test run) keep its own store.
   merged.dataDir = path.resolve(ROOT, process.env.TT_DATA_DIR || merged.dataDir);
-  merged.exportDir = path.resolve(ROOT, merged.exportDir);
+  // on a server, keep everything on its one disk (TT_DATA_DIR): exports and the cache go there too
+  merged.exportDir = path.resolve(ROOT, process.env.TT_EXPORT_DIR || (process.env.TT_DATA_DIR ? path.join(merged.dataDir, 'exports') : merged.exportDir));
+  merged.cacheDir = path.resolve(ROOT, process.env.TT_CACHE_DIR || (process.env.TT_DATA_DIR ? path.join(merged.dataDir, '.cache') : '.cache'));
+  if (process.env.TT_TIMEZONE) merged.timezone = process.env.TT_TIMEZONE;
   return merged;
 }
 
@@ -120,6 +123,16 @@ export async function loadConfig({ demo = false } = {}) {
     : path.join(ROOT, 'accounts.json');
 
   let raw;
+  // On a server there is no accounts.json: its whole text is in the TT_ACCOUNTS_JSON setting (a secret).
+  const fromEnv = process.env.TT_ACCOUNTS_JSON;
+  if (fromEnv != null && fromEnv.trim() !== '') {
+    try {
+      raw = parseJsonSetting(fromEnv);
+    } catch (err) {
+      return { ...mergeDefaults({}), accounts: [], setupError: `The TT_ACCOUNTS_JSON setting is not valid JSON: ${err.message}. Paste the whole accounts.json there.` };
+    }
+    return finish(raw, 'TT_ACCOUNTS_JSON');
+  }
   try {
     raw = JSON.parse(await readFile(file, 'utf8'));
   } catch (err) {
@@ -129,7 +142,16 @@ export async function loadConfig({ demo = false } = {}) {
         : `Could not read ${file}: ${err.message}`;
     return { ...mergeDefaults({}), accounts: [], setupError };
   }
+  return finish(raw, file);
+}
 
+/** A JSON setting: the JSON itself, or the same in base64 (some hosts mangle quotes or new lines). */
+export function parseJsonSetting(text) {
+  const t = String(text).trim();
+  return JSON.parse(t.startsWith('{') || t.startsWith('[') ? t : Buffer.from(t, 'base64').toString('utf8'));
+}
+
+function finish(raw, file) {
   const config = mergeDefaults(raw);
   const used = new Set();
   const problems = [];
@@ -211,5 +233,6 @@ export async function loadConfig({ demo = false } = {}) {
   }
   config.configWarnings = problems;
   config.configFile = file;
+  config.configFromEnv = file === 'TT_ACCOUNTS_JSON';
   return config;
 }

@@ -263,6 +263,66 @@ The API docs are at `/u/<username>/docs/` and use your page's sign-in.
 To try it with made-up data: `npm run demo -- --users`. The demo accounts belong to `alex` and `sam`,
 whose demo password is `demo-password`.
 
+## Running it on a server (reach it from anywhere)
+
+The same dashboard can run on an always-on server instead of this PC, so it works from your phone or
+any computer, and while the PC is off. The `Dockerfile` works on any host that runs containers; the
+steps below use [Railway](https://railway.com) (a paid plan, a few dollars a month: check its pricing).
+
+**Safety first.** On a server the page is on the internet, so:
+
+- Sign-in must be on: every account needs a `"username"`, and every person a password. Without
+  usernames the server refuses to start rather than show your accounts to anyone.
+- Use long passwords (12 characters or more). Wrong guesses lock that username for 1 minute, then
+  2, 4, 8 and up to 15 minutes.
+- The server answers only over HTTPS, and the sign-in cookie is only ever sent over HTTPS.
+- Your API keys live in the host's settings (encrypted there), never in the GitHub repo.
+  `accounts.json`, `passwords.json`, `data/` and `exports/` are in `.gitignore` and `.dockerignore`.
+
+**1. Make the two settings on your PC.** Set the passwords first (`start-dashboard.bat`, option 3).
+Then copy each file in a form the host can't mangle (base64). Run one line, paste it into the host
+(step 3), then run the next. Nothing is shown on screen; it goes straight to the clipboard:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\MyGithub\Tradetron Dashboard\accounts.json")) | Set-Clipboard
+```
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\MyGithub\Tradetron Dashboard\passwords.json")) | Set-Clipboard
+```
+
+**2. Create the service.** On railway.com: New Project → Deploy from GitHub repo → this repository.
+Railway finds the `Dockerfile` and builds it.
+
+**3. Add the settings** (the service's Variables):
+
+| Variable | Value |
+|---|---|
+| `TT_ACCOUNTS_JSON` | the first clipboard (accounts.json) |
+| `TT_PASSWORDS_JSON` | the second clipboard (passwords.json) |
+| `TZ` | your time zone, for example `America/New_York` or `Asia/Kolkata` |
+
+**4. Add a disk.** Add a Volume to the service, mounted at `/data`. Saved notifications, sign-ins
+and today's P&L curve are kept there, so they survive restarts and new versions.
+
+**5. Make an address.** In the service's networking settings, generate a domain for port `8080`.
+Each person's page is then `https://<that address>/u/<username>/`. The plain address says Not found.
+
+Optional: set the health check path to `/api/status`. Keep **one** copy (replica) running: two would
+each poll Tradetron with the same keys.
+
+**Later:**
+- A new version: push to GitHub; Railway builds and restarts it.
+- A new or changed password or account: change it on the PC, copy the file again (step 1), and
+  replace the variable. A new password signs that person out.
+- While both this PC and the server run, each key is polled twice (about 8,600 calls a day at a
+  1-minute refresh, near Tradetron's 10,000). Once the server works, stop the PC copy, or set a slower
+  `refreshSeconds` on it.
+- The server starts with no saved notifications: the ones collected on this PC stay in `data/` here.
+
+Other settings for any host: `HOST=0.0.0.0` and `PORT` (set by the Dockerfile and most hosts),
+`TT_DATA_DIR` (the disk; exports and the cache go under it too).
+
 ## Local API (for your own scripts)
 
 While the dashboard runs, other programs on this PC can read the collected data. It answers on
@@ -368,6 +428,7 @@ server.js            starts the dashboard: loads accounts.json, the workers and 
 src/http.js          the web server: page, local API, and the /u/<username>/ sign-in pages
 src/auth.js          usernames, password hashes (scrypt), sign-ins
 scripts/set-password.js  sets one person's password (start-dashboard.bat option 3)
+Dockerfile           the dashboard on an always-on server (see Running it on a server)
 src/tradetron.js     Developer API client (Bearer ttk_ key)
 src/dashboard.js     one polling worker per account, scheduling, error handling
 src/limiter.js       per-key rate limiter and daily budget

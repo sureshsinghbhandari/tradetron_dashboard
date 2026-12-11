@@ -351,7 +351,7 @@ class AccountWorker {
 export class Dashboard {
   constructor(config, { clientFactory, persist = true, historyIntervalMs = 60_000 }) {
     this.config = config;
-    const cacheDir = path.join(ROOT, '.cache');
+    const cacheDir = config.cacheDir || path.join(ROOT, '.cache');
     this.usage = new UsageStore(path.join(cacheDir, 'usage.json'), config.usageTimezone, { persist });
     this.history = new PnlHistory(cacheDir, config.timezone, { persist, minIntervalMs: historyIntervalMs });
     this.notifications = new NotificationStore(path.join(config.dataDir || path.join(ROOT, 'data'), 'notifications'), { persist });
@@ -697,6 +697,7 @@ export class Dashboard {
     }
     return {
       demo: Boolean(this.config.demo),
+      hosted: Boolean(this.config.hosted),
       user: this.username ?? null,
       setupError: this.config.setupError || null,
       configWarnings: warnings,

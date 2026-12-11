@@ -13,7 +13,7 @@ import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'no
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { normalizeUsername, USERNAME_RE } from './config.js';
+import { normalizeUsername, parseJsonSetting, USERNAME_RE } from './config.js';
 import { writeFileAtomic } from './notifications.js';
 
 export { normalizeUsername, USERNAME_RE };
@@ -24,7 +24,8 @@ export const MIN_PASSWORD = 6;
 export const SESSION_DAYS = 30; // "Stay signed in"
 export const SHORT_SESSION_HOURS = 12;
 const LOCK_AFTER = 5; // wrong passwords in a row
-const LOCK_MS = 60_000;
+const LOCK_MS = 60_000; // the first lock; each next one doubles, up to MAX_LOCK_MS
+const MAX_LOCK_MS = 15 * 60_000;
 
 export async function hashPassword(password) {
   const salt = randomBytes(16);
@@ -71,9 +72,11 @@ export class Auth {
    * users: the usernames found in accounts.json. passwordsFile / sessionsFile: where the hashes live.
    * persist: false keeps everything in memory (tests, demo).
    */
-  constructor({ users = [], passwordsFile, sessionsFile, persist = true, now = () => Date.now() }) {
+  constructor({ users = [], passwordsFile, passwordsJson = null, sessionsFile, persist = true, now = () => Date.now() }) {
     this.users = new Set(users);
     this.passwordsFile = passwordsFile;
+    // on a server: the text of passwords.json from a setting (TT_PASSWORDS_JSON); read once, never written
+    this.passwordsJson = passwordsJson;
     this.sessionsFile = sessionsFile;
     this.persist = persist;
     this.now = now;
@@ -88,8 +91,8 @@ export class Auth {
   }
 
   async load() {
-    if (!this.persist) return;
     await this.reloadPasswords();
+    if (!this.persist) return;
     try {
       this.sessions = JSON.parse(await readFile(this.sessionsFile, 'utf8')).sessions || {};
     } catch {
@@ -103,6 +106,13 @@ export class Auth {
    * A changed or removed password signs that person out everywhere.
    */
   async reloadPasswords() {
+    if (this.passwordsJson != null) {
+      if (this.passwordsStamp === null) {
+        this.passwords = parseJsonSetting(this.passwordsJson).users || {};
+        this.passwordsStamp = 'setting';
+      }
+      return;
+    }
     if (!this.persist) return;
     let stamp = null;
     try {
@@ -133,6 +143,7 @@ export class Auth {
 
   /** Sets a password (set-password.js, tests). Signs that person out everywhere. */
   async setPassword(username, password) {
+    if (this.passwordsJson != null) throw new Error('Passwords come from the TT_PASSWORDS_JSON setting here: change them there.');
     if (!this.users.has(username)) throw Object.assign(new Error(`No account in accounts.json has "username": "${username}".`), { status: 404 });
     if (String(password).length < MIN_PASSWORD) throw Object.assign(new Error(`Use at least ${MIN_PASSWORD} characters.`), { status: 400 });
     if (this.persist) {
@@ -168,11 +179,12 @@ export class Auth {
       this.failures.delete(username);
       return true;
     }
-    const f = this.failures.get(username) || { count: 0, until: 0 };
+    const f = this.failures.get(username) || { count: 0, until: 0, locks: 0 };
     f.count++;
     if (f.count >= LOCK_AFTER) {
       f.count = 0;
-      f.until = this.now() + LOCK_MS;
+      f.until = this.now() + Math.min(LOCK_MS * 2 ** f.locks, MAX_LOCK_MS);
+      f.locks++;
     }
     this.failures.set(username, f);
     return false;

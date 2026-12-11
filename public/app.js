@@ -1340,7 +1340,7 @@ function notificationsViewHtml(m) {
       <label><span>Time</span><select data-notif="range">${rangeOpts}</select></label>
       <label><span>Type</span><select data-notif="type">${typeOpts}</select></label>
       <span class="notif-actions"><button class="btn small" type="button" data-action="notif-fetch" title="Ask Tradetron for new notifications now">Fetch now</button>
-      <button class="btn small" type="button" data-action="notif-export-all" title="Save one file per strategy (${ui.notif.account ? 'all strategies of this account' : 'every account'}, this time range and type) into a new folder under exports">Export all</button>
+      ${state.hosted ? '' : `<button class="btn small" type="button" data-action="notif-export-all" title="Save one file per strategy (${ui.notif.account ? 'all strategies of this account' : 'every account'}, this time range and type) into a new folder under exports">Export all</button>`}
       <button class="btn small" type="button" data-action="notif-import" title="Add the Entry, Exit, Repair and Tranching lines from the log on tradetron.tech, which the Developer API does not send">Import website log</button></span>
       <span class="caption notif-count" aria-live="polite">${notifLoading ? 'Loading…' : count}</span>
     </div>
@@ -1350,8 +1350,13 @@ function notificationsViewHtml(m) {
       <label class="grow"><span>File name</span><input id="notifFilename" type="text" value="${esc(notifFileName())}" spellcheck="false" autocomplete="off"></label>
       <label><span>Format</span><select id="notifFormat">${opt('csv', 'CSV', ui.notifFormat !== 'json')}${opt('json', 'JSON', ui.notifFormat === 'json')}</select></label>
       <button class="btn" type="button" data-action="notif-download" title="Choose where to save the file">Download…</button>
-      <button class="btn" type="button" data-action="notif-save" title="Write the file to the exports folder of this dashboard">Save to exports folder</button>
-      <button class="btn" type="button" data-action="open-exports" title="${lastSaved ? 'Open the exports folder with the last saved file selected' : 'Open the exports folder in Explorer'}">Open exports folder</button>
+      ${
+        // on a server the exports folder is on the server's disk: only Download makes sense there
+        state.hosted
+          ? ''
+          : `<button class="btn" type="button" data-action="notif-save" title="Write the file to the exports folder of this dashboard">Save to exports folder</button>
+      <button class="btn" type="button" data-action="open-exports" title="${lastSaved ? 'Open the exports folder with the last saved file selected' : 'Open the exports folder in Explorer'}">Open exports folder</button>`
+      }
       <button class="btn ghost" type="button" data-action="notif-copy-api" title="Copy the local API address for these filters, for scripts">Copy API link</button>
       <a class="btn ghost" href="docs/" target="_blank" rel="noopener" title="Swagger page: read about and try every local API call">API docs</a>
     </div>

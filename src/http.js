@@ -108,15 +108,18 @@ const boundToLoopback = (h) => LOOPBACK.has(h) || h === '127.0.0.1';
  * Only answer requests addressed to this machine by name (blocks DNS-rebinding pages), and
  * only accept POSTs from this dashboard's own page or from scripts (no browser Origin).
  */
-function allowed(req, host) {
+function allowed(req, host, publicServer = false) {
   const hostHeader = String(req.headers.host || '').toLowerCase();
   const name = hostHeader.replace(/:\d+$/, '');
   if (boundToLoopback(host) && !(LOOPBACK.has(name) || name.endsWith('.localhost'))) return 'Host not allowed';
   if (req.method === 'POST') {
     const origin = req.headers.origin;
+    // behind a host's proxy the address the visitor used may arrive as X-Forwarded-Host
+    const forwardedHost = publicServer ? String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase() : '';
     if (origin) {
       try {
-        if (new URL(origin).host.toLowerCase() !== hostHeader) return 'Cross-site request refused';
+        const o = new URL(origin).host.toLowerCase();
+        if (o !== hostHeader && (!forwardedHost || o !== forwardedHost)) return 'Cross-site request refused';
       } catch {
         return 'Cross-site request refused';
       }
@@ -158,23 +161,37 @@ async function serveStatic(res, rel) {
 
 /** The sign-in cookie of one person; its Path keeps it to that person's pages. */
 const cookieName = (username) => `ttdash_${username.replace(/-/g, '_')}`;
-function sessionCookie(username, token, { remember = false } = {}) {
+function sessionCookie(username, token, { remember = false, secure = false } = {}) {
   const parts = [`${cookieName(username)}=${token}`, `Path=/u/${username}/`, 'HttpOnly', 'SameSite=Strict'];
   if (remember) parts.push(`Max-Age=${SESSION_DAYS * 86_400}`);
+  if (secure) parts.push('Secure'); // only ever sent over HTTPS
   return parts.join('; ');
 }
-const clearCookie = (username) => `${cookieName(username)}=; Path=/u/${username}/; HttpOnly; SameSite=Strict; Max-Age=0`;
+const clearCookie = (username, secure = false) => `${cookieName(username)}=; Path=/u/${username}/; HttpOnly; SameSite=Strict; Max-Age=0${secure ? '; Secure' : ''}`;
+
+/** The protocol the visitor used, as told by the host's proxy (only trusted on a server). */
+const forwardedProto = (req) => String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
 
 /**
  * dashboard: the Dashboard. auth: an Auth (sign-in is on when any account has a username).
  * launchExplorer: false in tests, so "Open exports folder" opens nothing.
  */
-export function createHandler({ dashboard, config, auth, host, port, launchExplorer = true }) {
+export function createHandler({ dashboard, config, auth, host, port, launchExplorer = true, publicServer = false }) {
   const signIn = auth.enabled;
 
   return async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    const refused = allowed(req, host);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader('X-Frame-Options', 'DENY');
+    // on a server: HTTPS only (the host's proxy says how the visitor came in)
+    const secure = publicServer && forwardedProto(req) === 'https';
+    if (publicServer && forwardedProto(req) === 'http') {
+      res.writeHead(301, { Location: `https://${req.headers['x-forwarded-host'] || req.headers.host}${req.url}` }).end();
+      return;
+    }
+    if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    const refused = allowed(req, host, publicServer);
     if (refused) return fail(res, 403, refused);
     try {
       // ---- whose page: /u/<username>/… (with sign-in on), or the whole dashboard at / (sign-in off)
@@ -228,17 +245,23 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         const wrong = pageUser ? 'Wrong password.' : 'Wrong username or password.';
         if (!u || !auth.users.has(u)) return fail(res, 401, wrong);
         if (!auth.hasPassword(u)) {
-          return fail(res, 409, `No password is set for ${u} yet. On this PC, run start-dashboard.bat and choose 3 (Set a password).`);
+          return fail(
+            res,
+            409,
+            config.hosted
+              ? `No password is set for ${u} on this server yet. Set it on your PC (start-dashboard.bat, option 3), then copy passwords.json into the server's TT_PASSWORDS_JSON setting.`
+              : `No password is set for ${u} yet. On this PC, run start-dashboard.bat and choose 3 (Set a password).`,
+          );
         }
         if (!(await auth.checkPassword(u, String(body.password ?? '')))) return fail(res, 401, wrong);
         const remember = Boolean(body.remember);
         const token = await auth.createSession(u, { remember });
-        return ok(res, { username: u, page: `/u/${u}/` }, 200, { 'Set-Cookie': sessionCookie(u, token, { remember }) });
+        return ok(res, { username: u, page: `/u/${u}/` }, 200, { 'Set-Cookie': sessionCookie(u, token, { remember, secure }) });
       }
       if (pathname === '/api/logout' && req.method === 'POST') {
         if (pageUser) {
           await auth.endSession(parseCookies(req.headers.cookie)[cookieName(pageUser)]);
-          return ok(res, { signed_out: true, page: `/u/${pageUser}/` }, 200, { 'Set-Cookie': clearCookie(pageUser) });
+          return ok(res, { signed_out: true, page: `/u/${pageUser}/` }, 200, { 'Set-Cookie': clearCookie(pageUser, secure) });
         }
         return ok(res, { signed_out: false });
       }
@@ -307,6 +330,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       return ok(res, { path: file, file: path.basename(file), rows: result.count, total: result.total }, 201);
     }
     if (pathname === '/api/exports/open' && req.method === 'POST') {
+      if (config.hosted) return fail(res, 400, 'The exports folder is on the server, so it cannot be opened here. Use Download instead.');
       const body = await readBody(req);
       return ok(res, await openExports(exportDir, body.path || null, { launch: launchExplorer }));
     }
