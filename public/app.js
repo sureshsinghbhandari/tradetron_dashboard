@@ -30,7 +30,10 @@ const ui = {
   notifFormat: saved.notifFormat === 'json' ? 'json' : 'csv',
   notifFilename: null, // the user's own file name; null means the script name
   sort: saved.sort || { key: 'pnl', dir: -1 },
-  collapsed: new Set(saved.collapsed || []),
+  // By account: tiles start collapsed; these are the ones opened (by a click or Expand all)
+  openAccounts: new Set(saved.openAccounts || []),
+  // while filtering, tiles with a match open by themselves; these are the ones closed by a click
+  searchClosed: new Set(),
   expanded: new Set(saved.expanded || []),
   search: '',
 };
@@ -49,7 +52,7 @@ function persistUi() {
       sort: ui.sort,
       stratSort: ui.stratSort,
       stratMarket: ui.stratMarket,
-      collapsed: [...ui.collapsed],
+      openAccounts: [...ui.openAccounts],
       expanded: [...ui.expanded],
     }),
   );
@@ -351,7 +354,7 @@ function render() {
     ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
     : ui.view === 'strategies'
       ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket])
-      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, [...ui.expanded], [...ui.collapsed]]);
+      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, [...ui.expanded], [...ui.openAccounts], [...ui.searchClosed]]);
   renderIf('view', viewSig, () => renderView(model));
   updateClock();
 }
@@ -767,6 +770,12 @@ function renderView(m) {
   // the strategies table covers both markets, so the "no deployments in this market" note doesn't apply
   el.innerHTML = (ui.view === 'strategies' ? '' : empty || '') + html;
   $('#optOpenOnlyWrap').hidden = ui.view === 'notifications' || ui.view === 'strategies';
+  const toggleAll = $('#btnToggleAll');
+  toggleAll.hidden = ui.view !== 'accounts' || !m.accounts.length;
+  const allOpen = m.accounts.length > 0 && m.accounts.every((a) => accountOpen(a.id));
+  toggleAll.dataset.mode = allOpen ? 'collapse' : 'expand';
+  toggleAll.innerHTML = `<span class="caret ${allOpen ? 'open' : ''}" aria-hidden="true">▸</span>${allOpen ? 'Collapse all' : 'Expand all'}`;
+  toggleAll.setAttribute('aria-expanded', String(allOpen));
   $('#search').placeholder =
     ui.view === 'notifications' ? 'Filter messages' : ui.view === 'strategies' ? 'Filter by account or strategy' : 'Filter by strategy or symbol';
   if (focused != null && $('#notifFilename')) {
@@ -971,13 +980,22 @@ function emptyMarketHtml(m) {
   </div>`;
 }
 
+/** Which tiles have a match for the filter text, so they open by themselves (set by accountsViewHtml). */
+let searchHits = new Set();
+
+function accountOpen(id) {
+  return searchHits.has(id) ? !ui.searchClosed.has(id) : ui.openAccounts.has(id);
+}
+
 function accountsViewHtml(m) {
   const q = ui.search.trim().toLowerCase();
+  const rowsOf = new Map(m.accounts.map((a) => [a.id, a.inc.map((d) => filterDeployment(d, q)).filter(Boolean)]));
+  searchHits = new Set(q ? m.accounts.filter((a) => rowsOf.get(a.id).length).map((a) => a.id) : []);
   const cards = m.accounts.map((a) => {
     const [st, label] = ACCOUNT_STATUS[a.status] || ['neutral', a.status];
     const cur = Object.keys(a.pnl)[0] || m.primary;
-    const collapsed = ui.collapsed.has(a.id);
-    const rows = a.inc.map((d) => filterDeployment(d, q)).filter(Boolean);
+    const collapsed = !accountOpen(a.id);
+    const rows = rowsOf.get(a.id);
     const hiddenPaper = includePaper() ? 0 : a.paperCount;
     const usage = a.usage ? `API calls today ${int(a.usage.today)} / ${int(a.usage.dailyBudget)}` : '';
 
@@ -1642,10 +1660,23 @@ function bindControls() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       ui.search = e.target.value;
+      ui.searchClosed.clear(); // a new filter opens every tile with a match again
       render();
     }, 150);
   });
   $('#btnSignOut')?.addEventListener('click', signOut);
+  $('#btnToggleAll').addEventListener('click', () => {
+    const ids = (lastModel?.accounts || []).map((a) => a.id);
+    const open = $('#btnToggleAll').dataset.mode === 'expand';
+    for (const id of ids) {
+      if (open) ui.openAccounts.add(id);
+      else ui.openAccounts.delete(id);
+      if (open) ui.searchClosed.delete(id);
+      else if (searchHits.has(id)) ui.searchClosed.add(id);
+    }
+    persistUi();
+    render();
+  });
   $('#btnTheme').addEventListener('click', () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
@@ -1744,7 +1775,8 @@ function handleAction(target, ev) {
   if (action === 'toggle-account') {
     if (ev.target.closest('button, a') && ev.target.closest('button, a') !== target) return;
     const id = target.dataset.account;
-    ui.collapsed.has(id) ? ui.collapsed.delete(id) : ui.collapsed.add(id);
+    const set = searchHits.has(id) ? ui.searchClosed : ui.openAccounts;
+    set.has(id) ? set.delete(id) : set.add(id);
     persistUi();
     render();
     return;
