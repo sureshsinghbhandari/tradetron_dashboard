@@ -356,7 +356,25 @@ function render() {
       ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket])
       : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, [...ui.expanded], [...ui.openAccounts], [...ui.searchClosed]]);
   renderIf('view', viewSig, () => renderView(model));
+  fitAccountMeta();
   updateClock();
+}
+
+/**
+ * By account: "Updated · API calls · Refresh" shows on the same row as the account name and status,
+ * between them and the numbers, only when it fits there; otherwise it is left out, so a tile stays
+ * one row. Measured after each render and on resize.
+ */
+function fitAccountMeta() {
+  for (const title of document.querySelectorAll('.account-title')) {
+    const name = title.querySelector('.account-name');
+    const meta = title.querySelector('.account-meta');
+    if (!name || !meta) continue;
+    meta.hidden = false;
+    const n = name.getBoundingClientRect();
+    const m = meta.getBoundingClientRect();
+    meta.hidden = !n.height || m.top >= n.bottom - 2;
+  }
 }
 
 function renderBanner() {
