@@ -75,31 +75,60 @@ class AccountWorker {
     this.forceAll = false;
     this.wake = null;
     this.lastForcedCycle = 0;
+    this.backoffUntil = 0;
+    this.inflight = null; // the cycle running now (on-demand mode)
+    this.wanted = false; // someone has asked for this account since start
+  }
+
+  noKey() {
+    if (this.account.apiKey) return false;
+    this.status = 'error';
+    this.error = 'No API key configured for this account (see accounts.json). It is not being polled.';
+    return true;
+  }
+
+  /** One cycle; returns how long to wait before the next one. */
+  async step() {
+    const started = Date.now();
+    let backoffMs = 0;
+    try {
+      await this.cycle();
+    } catch (err) {
+      backoffMs = this.handleError(err);
+    }
+    this.backoffUntil = backoffMs ? Date.now() + backoffMs : 0;
+    this.onUpdate(this);
+    const open = isMarketOpen(this.config.marketHours);
+    const every = (open ? this.config.refreshSeconds : this.config.offHoursRefreshSeconds) * 1000;
+    const pending = this.forceAll || this.forced.size > 0;
+    const wait = pending && !backoffMs ? 2000 : Math.max(backoffMs, started + every - Date.now(), 2000);
+    this.nextRefreshAt = new Date(Date.now() + wait).toISOString();
+    return wait;
   }
 
   async run() {
-    if (!this.account.apiKey) {
-      this.status = 'error';
-      this.error = 'No API key configured for this account (see accounts.json). It is not being polled.';
-      this.onUpdate(this);
-      return;
-    }
-    for (;;) {
-      const started = Date.now();
-      let backoffMs = 0;
-      try {
-        await this.cycle();
-      } catch (err) {
-        backoffMs = this.handleError(err);
-      }
-      this.onUpdate(this);
-      const open = isMarketOpen(this.config.marketHours);
-      const every = (open ? this.config.refreshSeconds : this.config.offHoursRefreshSeconds) * 1000;
-      const pending = this.forceAll || this.forced.size > 0;
-      const wait = pending && !backoffMs ? 2000 : Math.max(backoffMs, started + every - Date.now(), 2000);
-      this.nextRefreshAt = new Date(Date.now() + wait).toISOString();
-      await this.sleepOrWake(wait);
-    }
+    this.wanted = true;
+    if (this.noKey()) return this.onUpdate(this);
+    for (;;) await this.sleepOrWake(await this.step());
+  }
+
+  /**
+   * On a host that runs code only while it answers a request (Vercel), there is no loop: each
+   * request from a page starts a cycle when one is due (or a manual refresh was asked for, at most
+   * every 10 seconds). Returns the running cycle, if any.
+   */
+  refreshIfDue(now = Date.now()) {
+    this.wanted = true;
+    if (this.inflight) return this.inflight;
+    if (this.noKey()) return null;
+    const due = !this.nextRefreshAt || now >= Date.parse(this.nextRefreshAt);
+    const asked = (this.forceAll || this.forced.size > 0) && now >= this.backoffUntil && now - this.lastForcedCycle >= 10_000;
+    if (!due && !asked) return null;
+    if (asked) this.lastForcedCycle = now;
+    this.inflight = this.step().finally(() => {
+      this.inflight = null;
+    });
+    return this.inflight;
   }
 
   sleepOrWake(ms) {
@@ -349,8 +378,10 @@ class AccountWorker {
 }
 
 export class Dashboard {
-  constructor(config, { clientFactory, persist = true, historyIntervalMs = 60_000 }) {
+  constructor(config, { clientFactory, persist = true, historyIntervalMs = 60_000, keepAlive = null }) {
     this.config = config;
+    // on Vercel: keeps the host running a refresh after the answer has gone (its waitUntil)
+    this.keepAlive = keepAlive;
     const cacheDir = config.cacheDir || path.join(ROOT, '.cache');
     this.usage = new UsageStore(path.join(cacheDir, 'usage.json'), config.usageTimezone, { persist });
     this.history = new PnlHistory(cacheDir, config.timezone, { persist, minIntervalMs: historyIntervalMs });
@@ -671,19 +702,41 @@ export class Dashboard {
     }));
   }
 
-  async start() {
+  /** background: false on hosts that run code only during requests (see refreshDue). */
+  async start({ background = true } = {}) {
     await this.usage.load();
     await this.history.load();
     await this.registry.load();
+    if (!background) return;
     for (const w of this.workers) {
       w.run().catch((err) => console.error(`[${w.account.name}] worker stopped:`, err));
     }
   }
 
+  /**
+   * On-demand mode (config.onDemand, Vercel): refresh this view's accounts that are due. The first
+   * time, wait (up to waitMs) for the lists of deployments, so the page opens with data; positions
+   * keep loading after the answer, and the page's next polls pick them up.
+   */
+  async refreshDue({ waitMs = 9000 } = {}) {
+    const loading = () => this.workers.some((w) => !w.lastUpdated && w.status === 'loading');
+    const first = loading();
+    const runs = this.workers.map((w) => w.refreshIfDue()).filter(Boolean);
+    if (!runs.length) return;
+    const all = Promise.allSettled(runs);
+    this.keepAlive?.(all);
+    let done = false;
+    all.then(() => (done = true));
+    const end = Date.now() + waitMs;
+    while (first && !done && loading() && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+  }
+
   onUpdate() {
     // Wait until every account has answered (or failed) once, so the curve never shows a partial total.
-    if (this.workers.some((w) => !w.lastUpdated && w.status === 'loading')) return;
-    const ready = this.workers.filter((w) => w.lastUpdated);
+    // On demand, only the accounts someone is looking at count, and only while their data is recent.
+    if (this.workers.some((w) => w.wanted && !w.lastUpdated && w.status === 'loading')) return;
+    const recent = (w) => !this.config.onDemand || Date.now() - Date.parse(w.lastUpdated) < 5 * 60_000;
+    const ready = this.workers.filter((w) => w.lastUpdated && recent(w));
     if (ready.length) this.history.sample(ready.map((w) => ({ id: w.account.id, deployments: [...w.deployments.values()] })));
   }
 

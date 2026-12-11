@@ -7,9 +7,10 @@
  *
  * Passwords are never stored: passwords.json (next to accounts.json) keeps a scrypt hash per
  * username. Sign-ins are kept in data/sessions.json as hashes of random tokens, so a restart does
- * not sign anyone out and the file is useless to whoever reads it.
+ * not sign anyone out and the file is useless to whoever reads it. Where there is no disk to keep
+ * them on (Vercel), a sign-in is instead a signed cookie (sessionSecret), checked without storage.
  */
-import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -72,13 +73,15 @@ export class Auth {
    * users: the usernames found in accounts.json. passwordsFile / sessionsFile: where the hashes live.
    * persist: false keeps everything in memory (tests, demo).
    */
-  constructor({ users = [], passwordsFile, passwordsJson = null, sessionsFile, persist = true, now = () => Date.now() }) {
+  constructor({ users = [], passwordsFile, passwordsJson = null, sessionsFile, persist = true, sessionSecret = null, now = () => Date.now() }) {
     this.users = new Set(users);
     this.passwordsFile = passwordsFile;
     // on a server: the text of passwords.json from a setting (TT_PASSWORDS_JSON); read once, never written
     this.passwordsJson = passwordsJson;
     this.sessionsFile = sessionsFile;
     this.persist = persist;
+    // signed sign-ins (no sessions file): the token carries who and until when, with an HMAC
+    this.sessionSecret = sessionSecret;
     this.now = now;
     this.passwords = {}; // username -> scrypt string
     this.passwordsStamp = null; // file time when last read
@@ -195,8 +198,12 @@ export class Auth {
    * SESSION_DAYS, else for SHORT_SESSION_HOURS (the cookie also ends when the browser closes).
    */
   async createSession(username, { remember = false } = {}) {
-    const token = randomBytes(32).toString('base64url');
     const ms = remember ? SESSION_DAYS * 86_400_000 : SHORT_SESSION_HOURS * 3_600_000;
+    if (this.sessionSecret) {
+      const body = Buffer.from(JSON.stringify({ u: username, e: this.now() + ms })).toString('base64url');
+      return `${body}.${this.sign(username, body)}`;
+    }
+    const token = randomBytes(32).toString('base64url');
     this.sessions[sha256(token)] = { username, expires: this.now() + ms };
     await this.saveSessions();
     return token;
@@ -205,13 +212,39 @@ export class Auth {
   /** The username a sign-in token belongs to, or null. */
   sessionUser(token) {
     if (!token) return null;
+    if (this.sessionSecret) return this.signedUser(String(token));
     const s = this.sessions[sha256(token)];
     if (!s || s.expires < this.now() || !this.users.has(s.username) || !this.passwords[s.username]) return null;
     return s.username;
   }
 
+  /**
+   * The key includes the person's password hash, so a new password ends their sign-ins, and the
+   * secret, so nobody can make a token without the server's settings.
+   */
+  sign(username, body) {
+    const key = createHmac('sha256', this.sessionSecret).update(`${username}\n${this.passwords[username] || ''}`).digest();
+    return createHmac('sha256', key).update(body).digest('base64url');
+  }
+
+  signedUser(token) {
+    const [body, sig, extra] = token.split('.');
+    if (!body || !sig || extra !== undefined) return null;
+    let claim;
+    try {
+      claim = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    } catch {
+      return null;
+    }
+    const u = claim?.u;
+    if (typeof u !== 'string' || !this.users.has(u) || !this.passwords[u] || !(claim.e > this.now())) return null;
+    const want = Buffer.from(this.sign(u, body));
+    const got = Buffer.from(sig);
+    return want.length === got.length && timingSafeEqual(want, got) ? u : null;
+  }
+
   async endSession(token) {
-    if (!token) return;
+    if (!token || this.sessionSecret) return; // a signed cookie ends when the browser deletes it
     delete this.sessions[sha256(token)];
     await this.saveSessions();
   }

@@ -17,3 +17,6 @@ scripts/
 *.hta
 *.bat
 **/__pycache__/
+api/
+vercel.json
+vercel-static/

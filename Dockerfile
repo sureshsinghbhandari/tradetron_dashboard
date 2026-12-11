@@ -1,7 +1,7 @@
-# The dashboard on an always-on server (Railway, Fly.io, Render, a VPS, ...).
+# The dashboard on an always-on container host (for Vercel, see api/index.js and vercel.json).
 #
 # Only the code goes into the image: accounts.json, passwords.json, data/ and exports/ never do.
-# On the server, set these (README: "Running it on a server"):
+# On the server, set these (README: "Running it on the internet", Other hosts):
 #   TT_ACCOUNTS_JSON   the whole text of accounts.json (a secret: it holds the API keys)
 #   TT_PASSWORDS_JSON  the whole text of passwords.json (made with start-dashboard.bat, option 3)
 # and attach a disk at /data, where notifications, sign-ins and today's P&L curve are kept.
@@ -19,7 +19,7 @@ COPY package.json server.js ./
 COPY src ./src
 COPY public ./public
 
-# Runs as root: hosts such as Railway attach the /data disk owned by root.
+# Runs as root: many hosts attach the /data disk owned by root.
 RUN mkdir -p /data
 EXPOSE 8080
 CMD ["node", "server.js"]

@@ -191,6 +191,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       return;
     }
     if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    if (publicServer) res.setHeader('X-Robots-Tag', 'noindex, nofollow'); // keep it out of search engines
     const refused = allowed(req, host, publicServer);
     if (refused) return fail(res, 403, refused);
     try {
@@ -286,6 +287,8 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         // with sign-in on, everything below sees only this person's accounts and export folder
         const scope = signIn ? dashboard.forUser(who) : dashboard;
         const exportDir = signIn ? path.join(config.exportDir, who) : config.exportDir;
+        // on Vercel nothing runs between requests: a page asking is what refreshes its accounts
+        if (config.onDemand) await scope.refreshDue();
         return await api(req, res, pathname, url, scope, exportDir);
       }
 

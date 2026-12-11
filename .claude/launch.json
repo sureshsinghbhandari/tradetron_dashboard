@@ -30,6 +30,14 @@
         "--port=4301"
       ],
       "port": 4301
+    },
+    {
+      "name": "tradetron-vercel-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/vercel-demo.js"
+      ],
+      "port": 4304
     }
   ]
 }

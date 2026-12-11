@@ -263,25 +263,38 @@ The API docs are at `/u/<username>/docs/` and use your page's sign-in.
 To try it with made-up data: `npm run demo -- --users`. The demo accounts belong to `alex` and `sam`,
 whose demo password is `demo-password`.
 
-## Running it on a server (reach it from anywhere)
+## Running it on the internet (Vercel)
 
-The same dashboard can run on an always-on server instead of this PC, so it works from your phone or
-any computer, and while the PC is off. The `Dockerfile` works on any host that runs containers; the
-steps below use [Railway](https://railway.com) (a paid plan, a few dollars a month: check its pricing).
+The dashboard can also run on [Vercel](https://vercel.com), so each of you can open your page from a
+phone or any computer, even while this PC is off. The free Hobby plan (for personal use) is enough.
 
-**Safety first.** On a server the page is on the internet, so:
+**How it differs from the PC version.** Vercel runs code only while it answers a page, so:
 
-- Sign-in must be on: every account needs a `"username"`, and every person a password. Without
-  usernames the server refuses to start rather than show your accounts to anyone.
-- Use long passwords (12 characters or more). Wrong guesses lock that username for 1 minute, then
-  2, 4, 8 and up to 15 minutes.
-- The server answers only over HTTPS, and the sign-in cookie is only ever sent over HTTPS.
-- Your API keys live in the host's settings (encrypted there), never in the GitHub repo.
-  `accounts.json`, `passwords.json`, `data/` and `exports/` are in `.gitignore` and `.dockerignore`.
+- An open page is what refreshes its accounts (every `refreshSeconds`, as here). While nobody looks,
+  nothing is fetched and no API calls are used.
+- There is no lasting disk. Notifications come back from Tradetron, which keeps the last 24 hours;
+  older ones collected on this PC stay in `data/` here. The "Combined P&L today" curve covers the
+  time a page was open.
+- Export to a folder is hidden; Download works as usual.
 
-**1. Make the two settings on your PC.** Set the passwords first (`start-dashboard.bat`, option 3).
-Then copy each file in a form the host can't mangle (base64). Run one line, paste it into the host
-(step 3), then run the next. Nothing is shown on screen; it goes straight to the clipboard:
+**Safety.** The page is on the internet, so:
+
+- Every account needs a `"username"` and every person a password. Without usernames the page stays
+  closed rather than show your accounts to anyone. The plain address says Not found.
+- Use long passwords (12 characters or more). Wrong guesses lock that username, for longer each time.
+- Only HTTPS; the sign-in cookie is signed, marked Secure and never sent over plain HTTP.
+- Your API keys and password hashes live in Vercel's settings, never in the GitHub repo
+  (`accounts.json`, `passwords.json` and `data/` are in `.gitignore`).
+
+**1. On this PC, set the passwords** (`start-dashboard.bat`, option 3).
+
+**2. Create the project.** On vercel.com: Add New → Project → import this GitHub repository (the first
+time, let Vercel see your GitHub repositories). Leave Framework Preset as Other and the build settings
+empty: `vercel.json` sets them.
+
+**3. Add the settings, before you click Deploy.** Open Environment Variables and add three. For the
+first two, run one line below in PowerShell: it copies the file to the clipboard (as base64, which
+pastes safely) without showing it. Paste it as the value, then run the next line.
 
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\MyGithub\Tradetron Dashboard\accounts.json")) | Set-Clipboard
@@ -291,37 +304,31 @@ Then copy each file in a form the host can't mangle (base64). Run one line, past
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\MyGithub\Tradetron Dashboard\passwords.json")) | Set-Clipboard
 ```
 
-**2. Create the service.** On railway.com: New Project → Deploy from GitHub repo → this repository.
-Railway finds the `Dockerfile` and builds it.
-
-**3. Add the settings** (the service's Variables):
-
-| Variable | Value |
+| Name | Value |
 |---|---|
-| `TT_ACCOUNTS_JSON` | the first clipboard (accounts.json) |
+| `TT_ACCOUNTS_JSON` | the first clipboard (accounts.json, with the API keys) |
 | `TT_PASSWORDS_JSON` | the second clipboard (passwords.json) |
-| `TZ` | your time zone, for example `America/New_York` or `Asia/Kolkata` |
+| `TT_TIMEZONE` | your time zone, for example `America/New_York` (Vercel does not allow `TZ`) |
 
-**4. Add a disk.** Add a Volume to the service, mounted at `/data`. Saved notifications, sign-ins
-and today's P&L curve are kept there, so they survive restarts and new versions.
+Mark the first two as Sensitive if Vercel offers it.
 
-**5. Make an address.** In the service's networking settings, generate a domain for port `8080`.
-Each person's page is then `https://<that address>/u/<username>/`. The plain address says Not found.
-
-Optional: set the health check path to `/api/status`. Keep **one** copy (replica) running: two would
-each poll Tradetron with the same keys.
+**4. Deploy.** Vercel gives the project an address such as `https://your-project.vercel.app`. Each
+person's page is that address plus `/u/<username>/`.
 
 **Later:**
-- A new version: push to GitHub; Railway builds and restarts it.
-- A new or changed password or account: change it on the PC, copy the file again (step 1), and
-  replace the variable. A new password signs that person out.
-- While both this PC and the server run, each key is polled twice (about 8,600 calls a day at a
-  1-minute refresh, near Tradetron's 10,000). Once the server works, stop the PC copy, or set a slower
-  `refreshSeconds` on it.
-- The server starts with no saved notifications: the ones collected on this PC stay in `data/` here.
+- A new version: push to GitHub; Vercel deploys it.
+- A changed password or account: change it on this PC, copy the file again (step 3), replace the
+  variable in the project's Settings → Environment Variables, then Redeploy (Deployments → … →
+  Redeploy). A new password signs that person out.
+- The PC copy keeps polling all day on its own. If Tradetron's daily limit gets close (the dashboard
+  warns), stop the PC copy.
 
-Other settings for any host: `HOST=0.0.0.0` and `PORT` (set by the Dockerfile and most hosts),
-`TT_DATA_DIR` (the disk; exports and the cache go under it too).
+To try the Vercel version on this PC with made-up data: `npm run demo:vercel`, then open
+`http://localhost:4304/u/alex/` (password `demo-password`).
+
+**Other hosts.** The `Dockerfile` runs the dashboard on any always-on host that runs containers,
+polling all day and keeping history on a disk. It takes the same `TT_ACCOUNTS_JSON` and
+`TT_PASSWORDS_JSON` settings, plus `TZ` and a disk mounted at `/data`.
 
 ## Local API (for your own scripts)
 
@@ -428,7 +435,9 @@ server.js            starts the dashboard: loads accounts.json, the workers and 
 src/http.js          the web server: page, local API, and the /u/<username>/ sign-in pages
 src/auth.js          usernames, password hashes (scrypt), sign-ins
 scripts/set-password.js  sets one person's password (start-dashboard.bat option 3)
-Dockerfile           the dashboard on an always-on server (see Running it on a server)
+api/index.js         the dashboard on Vercel (vercel.json sends every address to it)
+scripts/vercel-demo.js  tries the Vercel version here with demo data (npm run demo:vercel)
+Dockerfile           the dashboard on any always-on container host
 src/tradetron.js     Developer API client (Bearer ttk_ key)
 src/dashboard.js     one polling worker per account, scheduling, error handling
 src/limiter.js       per-key rate limiter and daily budget

@@ -60,7 +60,7 @@ try {
 if (publicServer && !auth.enabled && !demo) {
   console.error(`\nNot starting: with HOST=${host} the dashboard answers on the network, and no account has a "username",`);
   console.error('so anyone who finds the address could read every account. Give each account a "username" and set the');
-  console.error('passwords first (README: "Running it on a server").');
+  console.error('passwords first (README: "Running it on the internet").');
   process.exit(2);
 }
 if (publicServer) {

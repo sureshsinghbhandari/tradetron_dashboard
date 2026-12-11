@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "demo": "node server.js --demo",
+    "demo:vercel": "node scripts/vercel-demo.js",
     "probe": "node --env-file-if-exists=.env scripts/probe.js",
     "test": "node --test test/*.test.js",
     "check": "node --env-file-if-exists=.env scripts/check-accounts.js"
