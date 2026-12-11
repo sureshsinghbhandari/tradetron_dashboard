@@ -789,8 +789,8 @@ function renderView(m) {
   el.innerHTML = (ui.view === 'strategies' ? '' : empty || '') + html;
   $('#optOpenOnlyWrap').hidden = ui.view === 'notifications' || ui.view === 'strategies';
   const toggleAll = $('#btnToggleAll');
-  toggleAll.hidden = ui.view !== 'accounts' || !m.accounts.length;
-  const allOpen = m.accounts.length > 0 && m.accounts.every((a) => accountOpen(a.id));
+  toggleAll.hidden = ui.view !== 'accounts' || !shownAccounts.length;
+  const allOpen = shownAccounts.length > 0 && shownAccounts.every((id) => accountOpen(id));
   toggleAll.dataset.mode = allOpen ? 'collapse' : 'expand';
   toggleAll.innerHTML = `<span class="caret ${allOpen ? 'open' : ''}" aria-hidden="true">▸</span>${allOpen ? 'Collapse all' : 'Expand all'}`;
   toggleAll.setAttribute('aria-expanded', String(allOpen));
@@ -1000,6 +1000,8 @@ function emptyMarketHtml(m) {
 
 /** Which tiles have a match for the filter text, so they open by themselves (set by accountsViewHtml). */
 let searchHits = new Set();
+/** The account tiles shown now: with Open only, the ones with an open leg (set by accountsViewHtml). */
+let shownAccounts = [];
 
 function accountOpen(id) {
   return searchHits.has(id) ? !ui.searchClosed.has(id) : ui.openAccounts.has(id);
@@ -1009,7 +1011,10 @@ function accountsViewHtml(m) {
   const q = ui.search.trim().toLowerCase();
   const rowsOf = new Map(m.accounts.map((a) => [a.id, a.inc.map((d) => filterDeployment(d, q)).filter(Boolean)]));
   searchHits = new Set(q ? m.accounts.filter((a) => rowsOf.get(a.id).length).map((a) => a.id) : []);
-  const cards = m.accounts.map((a) => {
+  // Open only: an account with no deployment holding an open leg is left out altogether
+  const shown = ui.openOnly ? m.accounts.filter((a) => rowsOf.get(a.id).length) : m.accounts;
+  shownAccounts = shown.map((a) => a.id);
+  const cards = shown.map((a) => {
     const [st, label] = ACCOUNT_STATUS[a.status] || ['neutral', a.status];
     const cur = Object.keys(a.pnl)[0] || m.primary;
     const collapsed = !accountOpen(a.id);
@@ -1046,7 +1051,6 @@ function accountsViewHtml(m) {
           <div class="account-meta">
             <span>Updated ${clock(a.lastUpdated)}</span>
             ${usage ? `<span class="usage">${usage}</span>` : ''}
-            <button class="btn small" type="button" data-action="refresh-account" data-account="${esc(a.id)}">Refresh</button>
           </div>
         </div>
         <dl class="metrics">
@@ -1060,6 +1064,9 @@ function accountsViewHtml(m) {
       ${body}
     </article>`;
   });
+  if (!cards.length && m.accounts.length) {
+    return `<div class="card"><div class="empty" style="min-height:100px">${q ? 'No account has open positions that match the filter.' : 'No account has open positions right now. Turn off “Open only” to see every account.'}</div></div>`;
+  }
   return cards.join('') || `<div class="empty">No accounts configured.</div>`;
 }
 
@@ -1783,10 +1790,6 @@ function bindControls() {
 function handleAction(target, ev) {
   const action = target.dataset.action;
   if (action === 'refresh-all') return requestRefresh({}, target);
-  if (action === 'refresh-account') {
-    ev.stopPropagation();
-    return requestRefresh({ accountId: target.dataset.account }, target);
-  }
   if (action === 'refresh-dep') {
     ev.stopPropagation();
     return requestRefresh({ accountId: target.dataset.account, deploymentId: target.dataset.dep }, target);
