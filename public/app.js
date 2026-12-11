@@ -1023,7 +1023,14 @@ function accountsViewHtml(m) {
     return `<article class="card account">
       <div class="account-head" data-action="toggle-account" data-account="${esc(a.id)}" tabindex="0" role="button" aria-expanded="${!collapsed}">
         <span class="caret ${collapsed ? '' : 'open'}" aria-hidden="true">▸</span>
-        <div class="account-title"><h3>${esc(a.name)}</h3>${pill(st, label)}</div>
+        <div class="account-title">
+          <div class="account-name"><h3>${esc(a.name)}</h3>${pill(st, label)}</div>
+          <div class="account-meta">
+            <span>Updated ${clock(a.lastUpdated)}</span>
+            ${usage ? `<span class="usage">${usage}</span>` : ''}
+            <button class="btn small" type="button" data-action="refresh-account" data-account="${esc(a.id)}">Refresh</button>
+          </div>
+        </div>
         <dl class="metrics">
           <div><dt>Today P&amp;L</dt><dd class="amt ${tone(a.pnl[cur])}">${money(a.pnl[cur], cur, { sign: true })}</dd></div>
           ${a.allPnl[cur] != null ? `<div><dt>Overall P&amp;L</dt><dd class="amt ${tone(a.allPnl[cur])}">${money(a.allPnl[cur], cur, { sign: true })}</dd></div>` : ''}
@@ -1031,12 +1038,6 @@ function accountsViewHtml(m) {
           <div><dt>Running</dt><dd>${a.running} / ${a.inc.length}</dd></div>
           <div><dt>Open legs</dt><dd>${int(a.open)}</dd></div>
         </dl>
-        <div class="account-meta">
-          <span>Updated ${clock(a.lastUpdated)}</span>
-          <span>${usage}</span>
-          <button class="btn small" type="button" data-action="refresh-account" data-account="${esc(a.id)}">Refresh</button>
-          <a href="api/raw?account=${encodeURIComponent(a.id)}" target="_blank" rel="noopener" data-stop>Raw JSON</a>
-        </div>
       </div>
       ${body}
     </article>`;
