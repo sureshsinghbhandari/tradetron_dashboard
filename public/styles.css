@@ -178,6 +178,7 @@ a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items
 .notif-export label.grow { flex: 1 1 260px; }
 .notif-filters select, .notif-export select, .notif-export input { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; max-width: 320px; }
 .notif-export input { max-width: none; width: 100%; box-sizing: border-box; }
+.btn.notif-export-toggle { display: none; }
 .notif-actions { display: inline-flex; gap: 8px; padding-bottom: 3px; }
 .notif-count { margin-left: auto; align-self: center; }
 .notif-table td.msg { white-space: normal; min-width: 220px; }
@@ -364,6 +365,12 @@ table.grid tfoot td { font-weight: 600; border-top: 1px solid var(--baseline); b
   .strategies-table td.acct-flat { order: 10; font-size: 12px; font-weight: 400; color: var(--ink-2); }
   .strategies-table > tfoot > tr > td.s-total { flex-basis: 100%; }
   .strategies-table > tfoot > tr { justify-content: flex-start; }
+
+  /* Notifications: the download and export controls fold behind one button */
+  .btn.notif-export-toggle { display: inline-flex; margin-top: 10px; }
+  .notif-export:not(.open) { display: none; }
+  .notif-export { margin-top: 8px; padding-top: 0; border-top: 0; }
+  #notifMsg:empty { min-height: 0 !important; margin: 0 !important; }
 
   /* Notifications: time and type, then the message, then strategy · account */
   .n-time { order: 1; font-weight: 500; }

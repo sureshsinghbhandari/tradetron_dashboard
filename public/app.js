@@ -1265,6 +1265,8 @@ let notifError = null;
 let notifStamp = 0;
 let notifSig = '';
 let notifLoading = false;
+/** Phones only: the download and export controls stay folded until asked for (not remembered). */
+let notifExportOpen = false;
 
 /** Query string for the current Notifications filters (also used for downloads and the API link). */
 function notifParams(extra = {}) {
@@ -1390,7 +1392,8 @@ function notificationsViewHtml(m) {
     </div>
     <p class="caption" style="margin-top:8px">${status}</p>
     ${blockedNote}
-    <div class="notif-export">
+    <button class="btn small toggle-all notif-export-toggle" type="button" data-action="notif-export-toggle" aria-expanded="${notifExportOpen}" aria-controls="notifExport"><span class="caret ${notifExportOpen ? 'open' : ''}" aria-hidden="true">▸</span>Download or export</button>
+    <div class="notif-export ${notifExportOpen ? 'open' : ''}" id="notifExport">
       <label class="grow"><span>File name</span><input id="notifFilename" type="text" value="${esc(notifFileName())}" spellcheck="false" autocomplete="off"></label>
       <label><span>Format</span><select id="notifFormat">${opt('csv', 'CSV', ui.notifFormat !== 'json')}${opt('json', 'JSON', ui.notifFormat === 'json')}</select></label>
       <button class="btn" type="button" data-action="notif-download" title="Choose where to save the file">Download…</button>
@@ -1824,6 +1827,13 @@ function handleAction(target, ev) {
     target.disabled = true;
     setTimeout(() => (target.disabled = false), 5000);
     return maybeLoadNotifications(true);
+  }
+  if (action === 'notif-export-toggle') {
+    notifExportOpen = !notifExportOpen;
+    target.setAttribute('aria-expanded', String(notifExportOpen));
+    target.querySelector('.caret')?.classList.toggle('open', notifExportOpen);
+    $('#notifExport')?.classList.toggle('open', notifExportOpen);
+    return;
   }
   if (action === 'notif-download') return downloadNotifications();
   if (action === 'notif-save') return saveNotifications();
