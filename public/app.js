@@ -469,7 +469,7 @@ function renderSummary(m) {
     ['Return on capital', `<span class="${tone(roi)}">${pct(roi)}</span>`, "today's P&L ÷ capital"],
     ['Deployments running', `${m.running}<span class="muted" style="font-size:15px"> / ${m.inc.length}</span>`, 'active or live-entered'],
     ['Open positions', int(m.open), 'legs Tradetron reports open'],
-    ['Accounts', `${m.connected}<span class="muted" style="font-size:15px"> / ${m.accounts.length}</span>`, problemNote],
+    ['Accounts', `${m.connected}<span class="muted" style="font-size:15px"> / ${m.accounts.length}</span>`, problemNote, 'accounts-tile'],
   ];
   const ranked = m.inc.filter((d) => d.pnl != null && d.currency === cur).sort((a, b) => b.pnl - a.pnl);
   const extreme = (d, arrow) =>
@@ -477,11 +477,11 @@ function renderSummary(m) {
       ? `<div class="extreme"><span class="dim" aria-hidden="true">${arrow}</span><span class="ex-name" title="${esc(d.name)} · ${esc(d.accountName)}">${esc(d.name)}</span><span class="amt ${tone(d.pnl)}">${money(d.pnl, cur, { sign: true })}</span></div>`
       : '';
   const bestWorst = ranked.length
-    ? `<div class="card tile"><div class="label">Best and worst deployment</div>${extreme(ranked[0], '▲')}${ranked.length > 1 ? extreme(ranked[ranked.length - 1], '▼') : ''}</div>`
+    ? `<div class="card tile best-worst"><div class="label">Best and worst deployment</div>${extreme(ranked[0], '▲')}${ranked.length > 1 ? extreme(ranked[ranked.length - 1], '▼') : ''}</div>`
     : '';
   $('#tiles').innerHTML =
     tiles
-      .map(([label, value, note]) => `<div class="card tile"><div class="label">${label}</div><div class="value">${value}</div><div class="note">${note}</div></div>`)
+      .map(([label, value, note, cls]) => `<div class="card tile ${cls || ''}"><div class="label">${label}</div><div class="value">${value}</div><div class="note">${note}</div></div>`)
       .join('') + bestWorst;
 }
 
@@ -902,15 +902,15 @@ function strategiesViewHtml() {
     const cur = d.currency || MARKETS[r.market]?.currency;
     const roi = d.pnl != null && d.capital ? d.pnl / d.capital : null;
     return `<td class="sname">${esc(d.name || '—')}</td>
-      <td class="nowrap">${esc(d.id)}</td>
-      <td>${marketName(r.market)}</td>
-      <td>${kind}</td>
-      <td class="nowrap">${d.broker ? esc(d.broker) : '<span class="dim">—</span>'}</td>
-      <td class="nowrap">${status}</td>
-      <td class="num amt">${listed ? money(d.capital, cur) : '<span class="dim">—</span>'}</td>
-      <td class="num amt ${tone(d.pnl)}">${listed ? money(d.pnl, cur, { sign: true }) : '<span class="dim">—</span>'}</td>
-      <td class="num ${tone(roi)}">${listed ? pct(roi) : '<span class="dim">—</span>'}</td>
-      <td class="num amt ${tone(d.allPnl)}">${listed ? money(d.allPnl, cur, { sign: true }) : '<span class="dim">—</span>'}</td>`;
+      <td class="nowrap s-id" data-label="ID">${esc(d.id)}</td>
+      <td class="s-mkt">${marketName(r.market)}</td>
+      <td class="s-kind">${kind}</td>
+      <td class="nowrap s-broker">${d.broker ? esc(d.broker) : '<span class="dim">—</span>'}</td>
+      <td class="nowrap s-status">${status}</td>
+      <td class="num amt s-cap" data-label="Capital">${listed ? money(d.capital, cur) : '<span class="dim">—</span>'}</td>
+      <td class="num amt s-pnl ${tone(d.pnl)}">${listed ? money(d.pnl, cur, { sign: true }) : '<span class="dim">—</span>'}</td>
+      <td class="num s-roi ${tone(roi)}" data-label="Return">${listed ? pct(roi) : '<span class="dim">—</span>'}</td>
+      <td class="num amt s-all ${tone(d.allPnl)}" data-label="Overall">${listed ? money(d.allPnl, cur, { sign: true }) : '<span class="dim">—</span>'}</td>`;
   };
   const span = STRAT_COLS.length - 1;
 
@@ -953,11 +953,11 @@ function strategiesViewHtml() {
       const pnl = sum('pnl');
       const allPnl = sum('allPnl');
       return `<tr class="total">
-        <td colspan="7">Total ${marketName(mk)}: ${list.length} strateg${list.length === 1 ? 'y' : 'ies'}${paperLeftOut ? ', paper not counted' : ''}</td>
-        <td class="num amt">${money(capital, cur)}</td>
-        <td class="num amt ${tone(pnl)}">${money(pnl, cur, { sign: true })}</td>
-        <td class="num ${tone(pnl != null && capital ? pnl / capital : null)}">${pct(pnl != null && capital ? pnl / capital : null)}</td>
-        <td class="num amt ${tone(allPnl)}">${money(allPnl, cur, { sign: true })}</td>
+        <td colspan="7" class="s-total">Total ${marketName(mk)}: ${list.length} strateg${list.length === 1 ? 'y' : 'ies'}${paperLeftOut ? ', paper not counted' : ''}</td>
+        <td class="num amt" data-label="Capital">${money(capital, cur)}</td>
+        <td class="num amt ${tone(pnl)}" data-label="Today">${money(pnl, cur, { sign: true })}</td>
+        <td class="num ${tone(pnl != null && capital ? pnl / capital : null)}" data-label="Return">${pct(pnl != null && capital ? pnl / capital : null)}</td>
+        <td class="num amt ${tone(allPnl)}" data-label="Overall">${money(allPnl, cur, { sign: true })}</td>
       </tr>`;
     })
     .join('');
@@ -972,9 +972,9 @@ function strategiesViewHtml() {
   return `<div class="card" style="padding:14px 16px">
     <div class="strat-head">
       <div class="tabs market-switch" role="group" aria-label="Show strategies of">${seg('all', 'Both')}${seg('IN', 'India')}${seg('US', 'US')}</div>
-      <p class="caption" style="margin:0">${note}${mixed} Click a column title to sort. Grey rows: strategies seen before under the other region, which Tradetron doesn't list for that login now.</p>
+      <p class="caption" style="margin:0">${note}${mixed} <span class="sort-hint">Click a column title to sort.</span> Grey rows: strategies seen before under the other region, which Tradetron doesn't list for that login now.</p>
     </div>
-    <div class="table-wrap"><table class="grid strategies-table">
+    <div class="table-wrap"><table class="grid strategies-table cards">
       <thead><tr>${STRAT_COLS.map(th).join('')}</tr></thead>
       <tbody>${body || `<tr><td colspan="${STRAT_COLS.length}" class="dim" style="text-align:center;padding:18px">No strategy matches${text ? ` "${esc(ui.search)}"` : ''}${ui.stratMarket !== 'all' ? ` in ${marketName(ui.stratMarket)}` : ''}.</td></tr>`}</tbody>
       ${foot ? `<tfoot>${foot}</tfoot>` : ''}
@@ -1081,19 +1081,19 @@ function deploymentsTableHtml(a, rows) {
       const broker = d.broker ? `<div class="dim" style="font-size:12px">${esc(d.broker)}</div>` : '';
       const legsCell = d.totalPositions != null ? `${int(d.openPositions)}<span class="dim"> / ${int(d.totalPositions)}</span>` : int(d.openPositions);
       return `<tr class="dep-row ${open ? 'expanded' : ''}" data-action="toggle-dep" data-key="${esc(d.key)}" tabindex="0" aria-expanded="${open}">
-          <td style="width:28px"><span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span></td>
-          <td>${esc(d.name)}${typeBadge}${broker}</td>
-          <td>${d.status ? pill(statusTone(d.status), d.status) : '<span class="dim">—</span>'}</td>
-          <td class="num">${legsCell}</td>
-          <td class="num amt">${money(d.capital, d.currency)}</td>
-          <td class="num amt ${tone(d.pnl)}">${money(d.pnl, d.currency, { sign: true })}</td>
-          <td class="num ${tone(roi)}">${pct(roi)}</td>
-          ${showAll ? `<td class="num amt ${tone(d.allPnl)}">${money(d.allPnl, d.currency, { sign: true })}</td>` : ''}
+          <td class="d-caret" style="width:28px"><span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span></td>
+          <td class="d-name">${esc(d.name)}${typeBadge}${broker}</td>
+          <td class="d-status">${d.status ? pill(statusTone(d.status), d.status) : '<span class="dim">—</span>'}</td>
+          <td class="num d-legs" data-label="Open legs">${legsCell}</td>
+          <td class="num amt d-cap" data-label="Capital">${money(d.capital, d.currency)}</td>
+          <td class="num amt d-pnl ${tone(d.pnl)}">${money(d.pnl, d.currency, { sign: true })}</td>
+          <td class="num d-roi ${tone(roi)}" data-label="Return">${pct(roi)}</td>
+          ${showAll ? `<td class="num amt d-all ${tone(d.allPnl)}" data-label="Overall">${money(d.allPnl, d.currency, { sign: true })}</td>` : ''}
         </tr>
         ${open ? `<tr class="legs-row"><td colspan="${cols}">${legsPanelHtml(a, d, legs)}</td></tr>` : ''}`;
     })
     .join('');
-  return `<div class="table-wrap"><table class="grid deployments">
+  return `<div class="table-wrap"><table class="grid deployments cards">
     <thead><tr><th></th><th>Strategy</th><th>Status</th><th class="num" title="open / total positions">Open legs</th><th class="num">Capital</th><th class="num">Today P&amp;L</th><th class="num">Today return</th>${showAll ? '<th class="num" title="all_pnl as reported by Tradetron">Overall P&amp;L</th>' : ''}</tr></thead>
     <tbody>${body}</tbody>
   </table></div>`;
@@ -1128,13 +1128,14 @@ function legCells(l, cur, cols) {
   const side = l.side ? `<span class="side-${l.side.toLowerCase()}">${l.side}</span>` : '<span class="dim">—</span>';
   const mark = l.status === 'closed' ? l.exitPrice ?? l.ltp : l.ltp ?? l.exitPrice;
   const pretty = prettySymbol(l.symbol);
-  return `<td${pretty !== l.symbol ? ` title="${esc(l.symbol)}"` : ''}>${esc(pretty)}${l.exchange ? `<span class="exch">${esc(l.exchange)}</span>` : ''}</td>
-    ${cols.side ? `<td>${side}</td>` : ''}
-    <td class="num">${int(l.qty)}${l.lots != null ? `<span class="dim"> (${int(l.lots)} lot${l.lots === 1 ? '' : 's'})</span>` : ''}</td>
-    ${cols.entry ? `<td class="num">${price(l.entryPrice)}</td>` : ''}
-    ${cols.ltp || cols.exit ? `<td class="num">${price(mark)}</td>` : ''}
-    <td class="num amt ${tone(l.pnl)}">${money(l.pnl, cur, { sign: true, decimals: 2 })}</td>
-    <td>${l.status === 'open' ? pill('good', 'Open') : l.status === 'closed' ? pill('neutral', 'Closed') : '<span class="dim">—</span>'}</td>`;
+  const markLabel = l.status === 'closed' && l.exitPrice != null ? 'Exit' : 'LTP';
+  return `<td class="l-sym"${pretty !== l.symbol ? ` title="${esc(l.symbol)}"` : ''}>${esc(pretty)}${l.exchange ? `<span class="exch">${esc(l.exchange)}</span>` : ''}</td>
+    ${cols.side ? `<td class="l-side">${side}</td>` : ''}
+    <td class="num l-qty" data-label="Qty">${int(l.qty)}${l.lots != null ? `<span class="dim"> (${int(l.lots)} lot${l.lots === 1 ? '' : 's'})</span>` : ''}</td>
+    ${cols.entry ? `<td class="num l-entry" data-label="Entry">${price(l.entryPrice)}</td>` : ''}
+    ${cols.ltp || cols.exit ? `<td class="num l-mark" data-label="${markLabel}">${price(mark)}</td>` : ''}
+    <td class="num amt l-pnl ${tone(l.pnl)}">${money(l.pnl, cur, { sign: true, decimals: 2 })}</td>
+    <td class="l-status">${l.status === 'open' ? pill('good', 'Open') : l.status === 'closed' ? pill('neutral', 'Closed') : '<span class="dim">—</span>'}</td>`;
 }
 
 const plainTh = (k, label, cls = '') => `<th class="${cls}">${label}</th>`;
@@ -1162,7 +1163,7 @@ function legsPanelHtml(a, d, legs) {
     const cols = legColumns(legs);
     const legSum = legs.every((l) => l.pnl != null) ? legs.reduce((s, l) => s + l.pnl, 0) : null;
     const rows = legs.map((l) => `<tr class="${l.status === 'closed' ? 'closed-leg' : ''}">${legCells(l, d.currency, cols)}</tr>`).join('');
-    parts.push(`<div class="table-wrap"><table class="grid">
+    parts.push(`<div class="table-wrap"><table class="grid legs-table cards">
       <thead><tr>${legHeadCells(cols, plainTh)}</tr></thead>
       <tbody>${rows}</tbody>
       ${legSum != null ? `<tfoot><tr><td colspan="${colsBeforePnl(cols)}">Sum of legs shown</td><td class="num amt ${tone(legSum)}">${money(legSum, d.currency, { sign: true, decimals: 2 })}</td><td></td></tr></tfoot>` : ''}
@@ -1234,13 +1235,13 @@ function positionsViewHtml(m) {
   const cols = legColumns(rows.map((r) => r.l));
   const body = rows
     .map(({ d, l }) => `<tr class="${l.status === 'closed' ? 'closed-leg' : ''}">
-        <td>${esc(d.accountName)}</td>
-        <td>${esc(d.name)}${d.isPaper ? '<span class="badge paper">Paper</span>' : ''}</td>
+        <td class="p-acct">${esc(d.accountName)}</td>
+        <td class="p-strat">${esc(d.name)}${d.isPaper ? '<span class="badge paper">Paper</span>' : ''}</td>
         ${legCells(l, d.currency, cols)}
       </tr>`)
     .join('');
 
-  return `<div class="card" style="padding:6px 8px">${note ? `<div style="padding:8px 10px 0">${note}</div>` : ''}<div class="table-wrap"><table class="grid">
+  return `<div class="card" style="padding:6px 8px">${note ? `<div style="padding:8px 10px 0">${note}</div>` : ''}<div class="table-wrap"><table class="grid positions-table cards">
     <thead><tr>${th('account', 'Account')}${th('strategy', 'Strategy')}${legHeadCells(cols, th)}</tr></thead>
     <tbody>${body}</tbody>
     <tfoot><tr><td colspan="${2 + colsBeforePnl(cols)}">${rows.length} position${rows.length === 1 ? '' : 's'}${legSum != null ? ' · sum of legs shown' : ''}</td><td class="num amt ${tone(legSum)}">${legSum != null ? money(legSum, [...currencies][0], { sign: true, decimals: 2 }) : ''}</td><td></td></tr></tfoot>
@@ -1358,10 +1359,10 @@ function notificationsViewHtml(m) {
     const rows = notifData.notifications
       .map(
         (r) => `<tr>
-        <td class="nowrap" title="${esc(r.at)} UTC">${stamp(r.at)}</td>
-        ${ui.notif.account ? '' : `<td>${esc(r.account_name)}</td>`}
-        ${ui.notif.deployment ? '' : `<td>${r.deployment_name ? esc(r.deployment_name) : `<span class="dim">#${esc(r.deployment_id)}</span>`}</td>`}
-        <td class="nowrap" title="${esc([r.module, r.category, r.sub_category].filter(Boolean).join(' · '))}">${isErrorKind(r) ? pill('critical', r.sub_category || r.category || 'Error') : esc(r.sub_category || r.category || '—')}</td>
+        <td class="nowrap n-time" title="${esc(r.at)} UTC">${stamp(r.at)}</td>
+        ${ui.notif.account ? '' : `<td class="n-acct">${esc(r.account_name)}</td>`}
+        ${ui.notif.deployment ? '' : `<td class="n-strat">${r.deployment_name ? esc(r.deployment_name) : `<span class="dim">#${esc(r.deployment_id)}</span>`}</td>`}
+        <td class="nowrap n-type" title="${esc([r.module, r.category, r.sub_category].filter(Boolean).join(' · '))}">${isErrorKind(r) ? pill('critical', r.sub_category || r.category || 'Error') : esc(r.sub_category || r.category || '—')}</td>
         <td class="msg">${messageHtml(r.message)}</td>
       </tr>`,
       )
@@ -1369,7 +1370,7 @@ function notificationsViewHtml(m) {
     const more = notifData.truncated
       ? `<p class="caption" style="margin:8px 4px 0">Showing the newest ${int(notifData.count)} of ${int(notifData.total)}. Download or Save gets all ${int(notifData.total)}.</p>`
       : '';
-    table = `<div class="table-wrap" style="margin-top:12px"><table class="grid notif-table">
+    table = `<div class="table-wrap" style="margin-top:12px"><table class="grid notif-table cards">
       <thead><tr><th>Time</th>${ui.notif.account ? '' : '<th>Account</th>'}${ui.notif.deployment ? '' : '<th>Strategy</th>'}<th>Type</th><th>Message</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>${more}`;
