@@ -112,6 +112,9 @@ test('on a server: HTTPS only, Secure cookie, any host name, no exports folder, 
   assert.equal((await call('/u/alex/api/exports/open', { method: 'POST', body: {}, cookie })).status, 400);
   assert.equal((await call('/')).status, 404);
   assert.equal((await call('/api/status')).status, 200, 'the health check needs no sign-in');
+  for (const p of ['/u/alex/docs/', '/u/alex/docs', '/u/alex/docs/swagger-ui-bundle.js', '/u/alex/api/openapi.json']) {
+    assert.equal((await call(p, { cookie })).status, 404, `no Swagger on a server: ${p}`);
+  }
 
   // 5 wrong: locked 1 minute; the next 5 (after the wait) lock 2 minutes, and so on up to 15
   let now = Date.now();

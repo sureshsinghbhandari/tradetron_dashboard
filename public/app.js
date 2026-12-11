@@ -1141,7 +1141,6 @@ const plainTh = (k, label, cls = '') => `<th class="${cls}">${label}</th>`;
 
 function legsPanelHtml(a, d, legs) {
   const p = d.positions;
-  const raw = `<a href="api/raw?account=${encodeURIComponent(a.id)}&amp;deployment=${encodeURIComponent(d.id)}" target="_blank" rel="noopener">Raw JSON</a>`;
   const refresh = `<button class="btn small" type="button" data-action="refresh-dep" data-account="${esc(a.id)}" data-dep="${esc(d.id)}">Refresh positions</button>`;
   if (!p) return `<div class="legs"><div class="empty-row">Loading positions… (requests are spaced to stay inside Tradetron's 12 calls a minute)</div><div class="legs-foot">${refresh}</div></div>`;
 
@@ -1154,7 +1153,7 @@ function legsPanelHtml(a, d, legs) {
   if (p.hidden) parts.push(`<div class="notice info" style="margin:8px 6px"><span class="icon">i</span><div>Tradetron hides some or all positions for this deployment (for example, a strategy whose creator keeps its positions private). Only what Tradetron shares is listed.</div></div>`);
   if (!legs.length) {
     const why = !p.recognised && !(p.legs || []).length
-      ? (p.hidden ? 'No positions shared.' : `No positions were found in Tradetron's answer. If this deployment has positions, open ${raw} and check the field names.`)
+      ? (p.hidden ? 'No positions shared.' : "No positions were found in Tradetron's answer.")
       : (p.legs || []).length
         ? 'No positions match the current filter.'
         : 'No positions reported for this deployment.';
@@ -1171,7 +1170,7 @@ function legsPanelHtml(a, d, legs) {
   }
   const asOf = p.asOf && !Number.isNaN(Date.parse(p.asOf)) ? clock(p.asOf) : clock(p.fetchedAt);
   const notes = `<button class="btn small" type="button" data-action="notif-for" data-account="${esc(a.id)}" data-dep="${esc(d.id)}">Notifications</button>`;
-  parts.push(`<div class="legs-foot"><span>Positions as of ${asOf}</span>${refresh}${notes}${raw}</div>`);
+  parts.push(`<div class="legs-foot"><span>Positions as of ${asOf}</span>${refresh}${notes}</div>`);
   return `<div class="legs">${parts.join('')}</div>`;
 }
 
@@ -1402,7 +1401,7 @@ function notificationsViewHtml(m) {
       <button class="btn" type="button" data-action="open-exports" title="${lastSaved ? 'Open the exports folder with the last saved file selected' : 'Open the exports folder in Explorer'}">Open exports folder</button>`
       }
       <button class="btn ghost" type="button" data-action="notif-copy-api" title="Copy the local API address for these filters, for scripts">Copy API link</button>
-      <a class="btn ghost" href="docs/" target="_blank" rel="noopener" title="Swagger page: read about and try every local API call">API docs</a>
+      ${state.hosted ? '' : `<a class="btn ghost" href="docs/" target="_blank" rel="noopener" title="Swagger page: read about and try every local API call">API docs</a>`}
     </div>
     <p class="caption" id="notifMsg" aria-live="polite" style="min-height:16px;margin-top:6px">${esc(notifMsg)}</p>
     ${table}

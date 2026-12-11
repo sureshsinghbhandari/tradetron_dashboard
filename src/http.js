@@ -231,6 +231,11 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         }
       }
 
+      // ---- the Swagger page and its API description are for the PC only, never on a server (Vercel)
+      if (config.hosted && (pathname === '/docs' || pathname.startsWith('/docs/') || pathname === '/api/openapi.json')) {
+        return notFound(res);
+      }
+
       // ---- open to everyone: the launcher's status (no names), the API description, sign-in and sign-out
       if (pathname === '/api/status' && req.method === 'GET') {
         return sendJson(res, 200, dashboard.getStatus({ signIn }));
@@ -362,6 +367,6 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       const raw = dash.getRaw(url.searchParams.get('account'), url.searchParams.get('deployment'));
       return sendJson(res, raw == null ? 404 : 200, raw ?? { error: 'Nothing fetched yet for that account/deployment.' });
     }
-    return fail(res, 404, `No such endpoint: ${req.method} ${pathname}. See the list at docs/.`);
+    return fail(res, 404, `No such endpoint: ${req.method} ${pathname}.${config.hosted ? '' : ' See the list at docs/.'}`);
   }
 }

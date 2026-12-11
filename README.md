@@ -276,6 +276,7 @@ phone or any computer, even while this PC is off. The free Hobby plan (for perso
   older ones collected on this PC stay in `data/` here. The "Combined P&L today" curve covers the
   time a page was open.
 - Export to a folder is hidden; Download works as usual.
+- The API docs (Swagger) page is only on this PC: on Vercel `/u/<username>/docs/` says Not found.
 
 **Safety.** The page is on the internet, so:
 
@@ -418,7 +419,7 @@ python examples/notifications_client.py --deployment 1000000101 --since today --
   ```
 
   It makes 3-4 calls, prints the field names and types only (no values), and saves the full answers to
-  `probe-output/`. The **Raw JSON** link in each deployment's details shows the same data in the browser.
+  `probe-output/`. The local API's `api/raw` call (see API docs) shows the same data in the browser.
   Field-name matching lives in `src/normalize.js`.
 
 - **P&L numbers**: the deployment P&L is the `pnl` value Tradetron reports. The "Sum of legs" row adds up the

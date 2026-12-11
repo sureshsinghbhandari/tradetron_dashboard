@@ -121,6 +121,8 @@ test('on Vercel: one function, signed cookies, and only the accounts someone loo
   assert.deepEqual(state.accounts.map((a) => [a.name, a.status]), [['Test A', 'ok']], 'the first look waits for the data');
   assert.ok(state.accounts[0].deployments.length > 0);
   assert.equal(state.hosted, true);
+  assert.equal((await call('/u/alex/docs/', { cookie })).status, 404, 'no Swagger on Vercel');
+  assert.equal((await call('/u/alex/api/openapi.json', { cookie })).status, 404);
   assert.ok(calls.length > 0 && calls.every((c) => c.key === 'ttk_fake_0'), "sam's key is not used while nobody looks at sam's page");
 
   // the first refresh goes on fetching positions after the page has its list: let it finish
