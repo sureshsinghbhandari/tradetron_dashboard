@@ -456,6 +456,36 @@ export class DeploymentRegistry {
     } catch {
       this.map = {};
     }
+    this.markReplaced();
+  }
+
+  /**
+   * Tradetron lists one region at a time, so a strategy missing from a list that has others in its
+   * currency was deleted. It is marked (not dropped: saved notifications still look up its name),
+   * so it does not come back as "other region" once the login is set to the other region.
+   */
+  noteList(accountId, list) {
+    const ids = new Set(list.map((d) => String(d.id)));
+    const currencies = new Set(list.map((d) => d.currency).filter(Boolean));
+    let changed = false;
+    for (const [id, v] of Object.entries(this.map)) {
+      if (v.account_id !== accountId || v.gone || ids.has(id) || !currencies.has(v.currency)) continue;
+      v.gone = true;
+      changed = true;
+    }
+    if (changed) this.save();
+  }
+
+  /** The same for files saved before deletions were marked: a later day's list had others of its currency, not it. */
+  markReplaced() {
+    const key = (v) => `${v.account_id} ${v.currency}`;
+    const latest = new Map();
+    for (const v of Object.values(this.map)) {
+      if (v.currency && v.last_seen > (latest.get(key(v)) || '')) latest.set(key(v), v.last_seen);
+    }
+    for (const v of Object.values(this.map)) {
+      if (v.currency && v.last_seen < latest.get(key(v))) v.gone = true;
+    }
   }
 
   remember(accountId, d) {
@@ -469,7 +499,7 @@ export class DeploymentRegistry {
       account_id: accountId,
       last_seen: new Date().toISOString().slice(0, 10),
     };
-    if (prev && Object.keys(next).every((k) => prev[k] === next[k])) return;
+    if (prev && !prev.gone && Object.keys(next).every((k) => prev[k] === next[k])) return;
     this.map[d.id] = next;
     this.save();
   }

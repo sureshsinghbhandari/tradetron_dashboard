@@ -382,7 +382,8 @@ The JSON answer also has `total`, `truncated`, `default_filename` (Account_Strat
 `last_at`, per-type counts in `facets`, and per-account collection status in `collection`. `GET /api/accounts`
 also lists, per account, `seen_before`: deployments the dashboard saw earlier under the other region, which
 Tradetron's list doesn't return while the account is set to this one. A deployment of the same market as the
-current list that is no longer listed was deleted, and is left out.
+current list that is no longer listed was deleted, and is left out from then on. One deleted while the account
+is set to the other region stays listed until the account is set to its region again and refreshes.
 
 ```powershell
 curl "http://localhost:4300/api/notifications?deployment=1000000102&hours=1"

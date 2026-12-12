@@ -214,6 +214,7 @@ class AccountWorker {
       this.deployments.set(d.id, d);
       this.registry?.remember(this.account.id, d);
     }
+    this.registry?.noteList(this.account.id, [...seen].map((id) => this.deployments.get(id)));
     for (const id of [...this.deployments.keys()]) {
       if (!seen.has(id)) {
         this.deployments.delete(id);
@@ -666,13 +667,14 @@ export class Dashboard {
   /**
    * Deployments seen before that Tradetron's list no longer returns because the login is set to the
    * other region now. One of the same market as the current list is not in another region: it was
-   * deleted, so it is left out. (With nothing listed now, there is no telling, so all are kept.)
+   * deleted, so it is left out, also later when the login is set to the other region (see noteList).
+   * (With nothing listed now, there is no telling, so all not known to be deleted are kept.)
    */
   otherRegion(w) {
     const listedMarkets = new Set([...w.deployments.values()].map((d) => marketOfCurrency(d.currency, w.account.market || null)).filter(Boolean));
     return this.registry
       .forAccount(w.account.id)
-      .filter((d) => !w.deployments.has(d.id))
+      .filter((d) => !d.gone && !w.deployments.has(d.id))
       .map((d) => ({ ...d, market: marketOfCurrency(d.currency, w.account.market || null) }))
       .filter((d) => !listedMarkets.size || !d.market || !listedMarkets.has(d.market));
   }
