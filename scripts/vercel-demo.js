@@ -19,7 +19,9 @@ const fake = http.createServer(async (req, res) => {
   const i = Number(/^Bearer ttk_demo_(\d+)$/.exec(String(req.headers.authorization || ''))?.[1]);
   try {
     if (!accounts[i]) throw Object.assign(new Error('HTTP 401: Invalid or expired API key.'), { status: 401 });
-    const body = await market.clientFor(accounts[i]).get(req.url);
+    const client = market.clientFor(accounts[i]);
+    // this stand-in is the US site too: what one doesn't have, the other may
+    const body = await client.get(req.url).catch((err) => (err.status === 404 ? client.get(req.url, { us: true }) : Promise.reject(err)));
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
   } catch (err) {
     res.writeHead(err.status || 500, { 'Content-Type': 'application/json' }).end(JSON.stringify({ success: false, message: err.message }));

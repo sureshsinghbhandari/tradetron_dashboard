@@ -28,7 +28,8 @@ Do this in **each** Tradetron account you want on the dashboard:
 1. Log in to Tradetron and open **Creator Hub → Developer API**.
 2. Create a key. Tick **"Your deployments, their status and open positions"** (`deployments:read`),
    **"Today's live P&L of your deployments"** (`pnl:read`) and **"Engine notifications on your deployments"**
-   (`events:read`). Nothing else is needed.
+   (`events:read`). If the login runs both India and US strategies, also tick the one for reading creator
+   deployments (`creator:read`), see [India and US in one login](#india-and-us-in-one-login). Nothing else is needed.
 3. Choose an expiry (30 days, 90 days or none). Optionally restrict it to your IP.
 4. Copy the key (it starts with `ttk_`). Tradetron shows it only once.
 
@@ -36,11 +37,22 @@ Without `pnl:read` the dashboard still shows deployments and positions, but P&L 
 Without `events:read` the Notifications view says that key can't read notifications. A key's permissions can't
 be changed later: make a new key instead.
 
-A key only sees the deployments of the Tradetron login it was made in, and the API has no region option.
-If your Indian and US strategies run under different logins, make a key in each and add both. You can tag an
-account with `"market": "India"` or `"market": "US"`; deployments are sorted into India or US by their currency
+A key only sees the deployments of the Tradetron login it was made in. If your Indian and US strategies run
+under different logins, make a key in each and add both. You can tag an account with `"market": "India"` or `"market": "US"`; deployments are sorted into India or US by their currency
 (₹ or $) anyway, so the tag only matters for accounts with no deployments yet.
 Don't use the old signal `auth-token` here: that key is for sending signals into strategies and won't work.
+
+### India and US in one login
+
+Tradetron's own pages show one region at a time, the one the login is set to. With a key that has
+`creator:read` the dashboard shows both at once, so there is no need to switch:
+
+- **Status, capital and P&L** of every strategy the login created, in both regions, whatever it is set to.
+- **Positions** (the legs) of both regions **while the login is set to India**. While it is set to US, Tradetron
+  doesn't give out the positions of India strategies, and the dashboard says so. So leave the login set to India.
+
+US positions are read from `tradetron.us`, Tradetron's US site, with the same key. Strategies made by someone
+else, and keys without `creator:read`, only show for the region the login is set to.
 
 ## 2. Add your accounts
 
@@ -152,8 +164,8 @@ npm run demo
 
 Each key allows 12 calls a minute and 10,000 a day. The dashboard spaces calls about 5.5s apart per
 key, counts calls per day (kept in `.cache/usage.json` across restarts), pauses when Tradetron answers
-429, and backs off for 5 minutes on 401/403. One refresh costs one call for the deployment list plus one
-per deployment whose positions are due. With 10 deployments that have open positions, a full refresh takes
+429, and backs off for 5 minutes on 401/403. One refresh costs two calls for the lists of deployments (one
+without `creator:read`) plus one per deployment whose positions are due. With 10 deployments that have open positions, a full refresh takes
 about a minute.
 
 Give the dashboard its own keys. Another tool using the same key shares the same limits.
@@ -385,7 +397,8 @@ position keep working.
 The JSON answer also has `total`, `truncated`, `default_filename` (Account_Strategy_from_to), `first_at` and
 `last_at`, per-type counts in `facets`, and per-account collection status in `collection`. `GET /api/accounts`
 also lists, per account, `seen_before`: deployments the dashboard saw earlier under the other region, which
-Tradetron's list doesn't return while the account is set to this one. A deployment of the same market as the
+Tradetron doesn't list while the account is set to this one (see
+[India and US in one login](#india-and-us-in-one-login) for which ones it always lists). A deployment of the same market as the
 current list that is no longer listed was deleted, and is left out from then on. One deleted while the account
 is set to the other region stays listed until the account is set to its region again and refreshes.
 

@@ -75,6 +75,12 @@ const ACCOUNTS = [
       ] },
       { name: 'Midcap Select Weekly', type: 'Live Offline', status: 'Error-Execution', capital: 90000, legs: [] },
     ],
+    // strategies of the region this login is not set to: only in the creator list
+    otherRegion: [
+      { name: 'SPX Weekly Call Buyer', type: 'Live Auto', status: 'Live-Entered', capital: 8000, currency: 'USD', broker: 'Tradier', legs: [
+        ['OPTIDX_SPX_18DEC2026_CE_6100', 'CBOE', 'BUY', 100, 21.5, 'open'],
+      ] },
+    ],
   },
   {
     name: 'Demo · US (Tradier)',
@@ -98,6 +104,12 @@ const ACCOUNTS = [
         ['OPTIDX_SPX_10DEC2026_CE_6075', 'CBOE', 'BUY', 100, 6.5, 'open'],
       ] },
     ],
+    otherRegion: [
+      { name: 'Nifty Monthly Strangle', type: 'Live Auto', status: 'Live-Entered', capital: 150000, currency: 'INR', broker: 'Zerodha', legs: [
+        ['NIFTY 29DEC26 25200 CE', 'NFO', 'SELL', 65, 88.0, 'open'],
+        ['NIFTY 29DEC26 23800 PE', 'NFO', 'SELL', 65, 92.5, 'open'],
+      ] },
+    ],
   },
   { name: 'Demo · Old account (expired key)', expired: true, deployments: [] },
 ];
@@ -110,18 +122,19 @@ export class DemoMarket {
     this.rand = rng(seed);
     this.lastTick = Date.now();
     let nextId = 4100231;
-    this.accounts = ACCOUNTS.map((a) => ({
-      ...a,
-      deployments: a.deployments.map((d) => ({
-        ...d,
-        id: nextId++,
-        pastPnl: Math.round((this.rand() - 0.35) * 60000),
-        legs: d.legs.map(([symbol, exchange, side, qty, entry, status, exit]) => ({
-          symbol, exchange, side, qty, entry, status, exit: exit ?? null,
-          ltp: status === 'open' ? round(entry * (0.85 + this.rand() * 0.3)) : exit,
-        })),
+    const deploy = (a, d, otherRegion = false) => ({
+      currency: a.currency || 'INR',
+      ...d,
+      otherRegion,
+      id: nextId++,
+      pastPnl: Math.round((this.rand() - 0.35) * 60000),
+      legs: d.legs.map(([symbol, exchange, side, qty, entry, status, exit]) => ({
+        symbol, exchange, side, qty, entry, status, exit: exit ?? null,
+        ltp: status === 'open' ? round(entry * (0.85 + this.rand() * 0.3)) : exit,
       })),
-    }));
+    });
+    this.accounts = ACCOUNTS.map((a) => ({ ...a, deployments: a.deployments.map((d) => deploy(a, d)) }));
+    ACCOUNTS.forEach((a, i) => this.accounts[i].deployments.push(...(a.otherRegion || []).map((d) => deploy(a, d, true))));
     // Engine notifications over the last 24 hours, newest last; tick() adds more.
     for (const a of this.accounts) {
       a.notifications = [];
@@ -185,8 +198,8 @@ export class DemoMarket {
   totals() {
     const out = { live: {}, paper: {} };
     for (const a of this.accounts) {
-      const cur = a.currency || 'INR';
       for (const d of a.deployments) {
+        const cur = d.currency;
         const bucket = /paper/i.test(d.type) ? 'paper' : 'live';
         out[bucket][cur] = (out[bucket][cur] || 0) + DemoMarket.deploymentPnl(d);
       }
@@ -236,7 +249,7 @@ export class DemoMarket {
   clientFor(account) {
     const a = this.accounts[account.demoIndex];
     return {
-      get: async (pathAndQuery) => {
+      get: async (pathAndQuery, { us = false } = {}) => {
         await new Promise((r) => setTimeout(r, 80 + this.rand() * 200));
         if (a.expired) {
           throw new TradetronError(
@@ -247,17 +260,19 @@ export class DemoMarket {
         this.tick();
         const url = new URL(pathAndQuery, 'http://demo');
         const m = /^\/me\/deployments\/([^/]+)\/positions$/.exec(url.pathname);
-        if (m) return this.positionsAnswer(a, Number(m[1]));
-        if (url.pathname === '/me/deployments') return this.deploymentsAnswer(a, Number(url.searchParams.get('page') || 1));
+        if (m) return this.positionsAnswer(a, Number(m[1]), us);
+        const page = Number(url.searchParams.get('page') || 1);
+        if (url.pathname === '/me/deployments') return this.deploymentsAnswer(a, a.deployments.filter((d) => !d.otherRegion), page);
+        if (url.pathname === '/creator/deployments') return this.deploymentsAnswer(a, a.deployments, page);
         if (url.pathname === '/me/notifications') return this.notificationsAnswer(a, url.searchParams);
         throw new TradetronError('HTTP 404: Not found.', { status: 404 });
       },
     };
   }
 
-  deploymentsAnswer(a, page) {
-    const lastPage = Math.max(1, Math.ceil(a.deployments.length / a.perPage));
-    const slice = a.deployments.slice((page - 1) * a.perPage, page * a.perPage);
+  deploymentsAnswer(a, list, page) {
+    const lastPage = Math.max(1, Math.ceil(list.length / a.perPage));
+    const slice = list.slice((page - 1) * a.perPage, page * a.perPage);
     return {
       success: true,
       data: {
@@ -268,13 +283,14 @@ export class DemoMarket {
           name: d.name,
           deployment_type: d.type,
           status: d.status,
-          broker: a.broker || null,
+          broker: d.broker || a.broker || null,
+          own: true,
           open_positions: d.legs.filter((l) => l.status === 'open').length,
           total_positions: d.legs.length,
           capital: d.capital,
           pnl: DemoMarket.deploymentPnl(d),
           all_pnl: round(DemoMarket.deploymentPnl(d) + (d.pastPnl || 0)),
-          currency_code: a.currency || 'INR',
+          currency_code: d.currency,
         })),
       },
     };
@@ -314,8 +330,9 @@ export class DemoMarket {
     };
   }
 
-  positionsAnswer(a, id) {
-    const d = a.deployments.find((x) => x.id === id);
+  /** Like Tradetron: those of the region the login is set to; the US site (us) has the US ones. */
+  positionsAnswer(a, id, us) {
+    const d = a.deployments.find((x) => x.id === id && (us ? x.currency === 'USD' : !x.otherRegion));
     if (!d) throw new TradetronError('HTTP 404: Deployment not found.', { status: 404 });
     if (a.shape === 'camel') {
       return {

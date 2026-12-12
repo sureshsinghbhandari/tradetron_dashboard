@@ -69,6 +69,9 @@ class AccountWorker {
     this.lastUpdated = null;
     this.nextRefreshAt = null;
     this.deployments = new Map(); // id -> normalized deployment
+    this.loginCurrencies = null; // currencies in the login's own list: the region it is set to now
+    this.bothRegions = false; // the last list covered both regions (see fetchCreated)
+    this.noCreatorList = false; // this key can't read the creator list
     this.positions = new Map(); // id -> { fetchedAt, error, legs, recognised }
     this.raw = { deployments: [], positions: new Map() };
     this.forced = new Set();
@@ -170,37 +173,66 @@ class AccountWorker {
     }, delay);
   }
 
-  async call(pathAndQuery) {
+  async call(pathAndQuery, options) {
     await this.limiter.acquire();
-    return this.client.get(pathAndQuery);
+    return this.client.get(pathAndQuery, options);
   }
 
-  async fetchDeployments() {
+  /** Every page of a list of deployments. */
+  async fetchPages(path, fields) {
     const rows = [];
-    const rawPages = [];
-    let page = 1;
-    for (;;) {
-      let body;
-      try {
-        body = await this.call(`/me/deployments?page=${page}&fields=${encodeURIComponent(this.fields)}`);
-      } catch (err) {
-        // A key without pnl:read may be refused when it asks for P&L fields: retry without them.
-        const withoutPnl = fieldsWithoutPnl(this.fields);
-        if (err.status === 403 && page === 1 && withoutPnl !== this.fields) {
-          this.fields = withoutPnl;
-          this.warning = 'This key has no pnl:read scope, so P&L and capital are hidden. Create a key with deployments:read and pnl:read.';
-          continue;
-        }
-        throw err;
-      }
-      rawPages.push(body);
+    for (let page = 1; ; page++) {
+      const body = await this.call(`${path}?page=${page}&fields=${encodeURIComponent(fields)}`);
+      this.raw.deployments.push(body);
       const { deployments, lastPage } = normalizeDeploymentsPage(body);
       rows.push(...deployments);
-      if (page >= lastPage || page >= 50) break;
-      page += 1;
+      if (page >= lastPage || page >= 50) return rows;
     }
-    this.raw.deployments = rawPages;
-    return rows;
+  }
+
+  /**
+   * The login's strategies of both regions. Its own list only has the region it is set to on
+   * Tradetron; the creator list adds the other one, for the strategies it created.
+   */
+  async fetchDeployments() {
+    this.raw.deployments = [];
+    let mine;
+    try {
+      mine = await this.fetchPages('/me/deployments', this.fields);
+    } catch (err) {
+      // A key without pnl:read may be refused when it asks for P&L fields: retry without them.
+      const withoutPnl = fieldsWithoutPnl(this.fields);
+      if (err.status !== 403 || withoutPnl === this.fields) throw err;
+      this.fields = withoutPnl;
+      this.warning = 'This key has no pnl:read scope, so P&L and capital are hidden. Create a key with deployments:read and pnl:read.';
+      mine = await this.fetchPages('/me/deployments', this.fields);
+    }
+    this.loginCurrencies = new Set(mine.map((d) => d.currency));
+    const created = await this.fetchCreated();
+    this.bothRegions = created != null;
+    if (!created) return mine;
+    const here = new Set(mine.map((d) => d.id));
+    const own = new Set(created.map((d) => d.id));
+    return [...mine.map((d) => ({ ...d, own: own.has(d.id) })), ...created.filter((d) => !here.has(d.id)).map((d) => ({ ...d, otherRegion: true }))];
+  }
+
+  /** The strategies this login created and deployed, in both regions; null if the key can't read that list. */
+  async fetchCreated() {
+    // without P&L fields there is no currency either, so no telling which region a strategy is of
+    if (this.noCreatorList || !this.fields.split(',').includes('currency_code')) return null;
+    try {
+      return (await this.fetchPages('/creator/deployments', `${this.fields},own`)).filter((d) => d.own === true);
+    } catch (err) {
+      // A key's scopes are fixed when it is made, so there is no point asking again until restart.
+      if (![403, 404, 422].includes(err.status)) throw err;
+      this.noCreatorList = true;
+      return null;
+    }
+  }
+
+  /** Can't be read now: Tradetron gives the positions of India strategies only to a login set to India. */
+  positionsLocked(d) {
+    return Boolean(d.otherRegion) && marketOfCurrency(d.currency, this.account.market || null) !== 'US';
   }
 
   positionsDue(d, now, forceAll, forced) {
@@ -226,7 +258,7 @@ class AccountWorker {
       this.deployments.set(d.id, d);
       this.registry?.remember(this.account.id, d);
     }
-    this.registry?.noteList(this.account.id, [...seen].map((id) => this.deployments.get(id)));
+    this.registry?.noteList(this.account.id, [...seen].map((id) => this.deployments.get(id)), { currencies: this.loginCurrencies, bothRegions: this.bothRegions });
     for (const id of [...this.deployments.keys()]) {
       if (!seen.has(id)) {
         this.deployments.delete(id);
@@ -250,8 +282,12 @@ class AccountWorker {
         this.positions.set(d.id, { fetchedAt: new Date().toISOString(), fetchedAtMs: Date.now(), error: null, legs: d.inlineLegs, recognised: true });
         continue;
       }
+      if (this.positionsLocked(d)) {
+        this.positions.set(d.id, { fetchedAt: null, fetchedAtMs: Date.now(), error: null, legs: [], recognised: true, locked: true });
+        continue;
+      }
       try {
-        const body = await this.call(`/me/deployments/${encodeURIComponent(d.id)}/positions`);
+        const body = await this.call(`/me/deployments/${encodeURIComponent(d.id)}/positions`, { us: Boolean(d.otherRegion) });
         this.raw.positions.set(d.id, body);
         const { legs, recognised, hidden, asOf } = normalizePositions(body);
         this.positions.set(d.id, { fetchedAt: new Date().toISOString(), fetchedAtMs: Date.now(), error: null, legs, recognised, hidden, asOf });
@@ -382,7 +418,7 @@ class AccountWorker {
         return {
           ...d,
           positions: p
-            ? { fetchedAt: p.fetchedAt, error: p.error, legs: p.legs, recognised: p.recognised, hidden: Boolean(p.hidden), asOf: p.asOf || null }
+            ? { fetchedAt: p.fetchedAt, error: p.error, legs: p.legs, recognised: p.recognised, hidden: Boolean(p.hidden), locked: Boolean(p.locked), asOf: p.asOf || null }
             : null,
         };
       }),
@@ -682,13 +718,15 @@ export class Dashboard {
   }
 
   /**
-   * Deployments seen before that Tradetron's list no longer returns because the login is set to the
-   * other region now. One of the same market as the current list is not in another region: it was
-   * deleted, so it is left out, also later when the login is set to the other region (see noteList).
+   * Deployments seen before that Tradetron's lists no longer return because the login is set to the
+   * other region now (and the creator list doesn't have them: no creator:read, or made by someone
+   * else). One of the same market as the login's list is not in another region: it was deleted, so it
+   * is left out, also later when the login is set to the other region (see noteList).
    * (With nothing listed now, there is no telling, so all not known to be deleted are kept.)
    */
   otherRegion(w) {
-    const listedMarkets = new Set([...w.deployments.values()].map((d) => marketOfCurrency(d.currency, w.account.market || null)).filter(Boolean));
+    const currencies = w.loginCurrencies ?? [...w.deployments.values()].map((d) => d.currency);
+    const listedMarkets = new Set([...currencies].map((c) => marketOfCurrency(c, w.account.market || null)).filter(Boolean));
     return this.registry
       .forAccount(w.account.id)
       .filter((d) => !d.gone && !w.deployments.has(d.id))
@@ -716,7 +754,7 @@ export class Dashboard {
         market: marketOfCurrency(d.currency, w.account.market || null),
         is_paper: Boolean(d.isPaper),
       })),
-      // Seen before, not in Tradetron's current list because the account is set to the other region now.
+      // Seen before, not in Tradetron's current lists because the account is set to the other region now.
       seen_before: this.otherRegion(w).map((d) => ({ id: d.id, name: d.name, currency: d.currency, market: d.market, last_seen: d.last_seen })),
     }));
   }

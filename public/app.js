@@ -804,8 +804,8 @@ function renderView(m) {
 
 /* ---------- Strategies: which account runs which strategy ---------- */
 
-// Deployments seen earlier that Tradetron's list no longer returns (the login is set to the other
-// region now), per account id. From /api/accounts, read when the tab is open, at most once a minute.
+// Deployments seen earlier that Tradetron's lists don't return (the login is set to the other region
+// now, and its key can't list both), per account id. From /api/accounts, read when the tab is open, at most once a minute.
 let seenBefore = {};
 let seenBeforeStamp = 0;
 let seenBeforeAsked = 0;
@@ -854,13 +854,9 @@ function strategiesViewHtml() {
   const empties = [];
   for (const a of state.accounts) {
     const ids = new Set(a.deployments.map((d) => String(d.id)));
-    // A remembered strategy of a market this account's current list already has was deleted, not
-    // moved to the other region: leave it out.
-    const listedMarkets = new Set(a.deployments.map((d) => depMarket(d, a)).filter(Boolean));
-    const otherRegion = (d) => !listedMarkets.size || !d.market || !listedMarkets.has(d.market);
     const rows = [
       ...a.deployments.map((d) => ({ a, d, market: depMarket(d, a), listed: true })),
-      ...(seenBefore[a.id] || []).filter((d) => !ids.has(String(d.id)) && otherRegion(d)).map((d) => ({ a, d, market: d.market, listed: false })),
+      ...(seenBefore[a.id] || []).filter((d) => !ids.has(String(d.id))).map((d) => ({ a, d, market: d.market, listed: false })),
     ];
     all.push(...rows);
     if (!rows.length) empties.push(a);
@@ -972,7 +968,7 @@ function strategiesViewHtml() {
   return `<div class="card" style="padding:14px 16px">
     <div class="strat-head">
       <div class="tabs market-switch" role="group" aria-label="Show strategies of">${seg('all', 'Both')}${seg('IN', 'India')}${seg('US', 'US')}</div>
-      <p class="caption" style="margin:0">${note}${mixed} <span class="sort-hint">Click a column title to sort.</span> Grey rows: strategies seen before under the other region, which Tradetron doesn't list for that login now.</p>
+      <p class="caption" style="margin:0">${note}${mixed} <span class="sort-hint">Click a column title to sort.</span>${rows.some((r) => !r.listed) ? " Grey rows: strategies seen before under the other region, which Tradetron doesn't list for that login now." : ''}</p>
     </div>
     <div class="table-wrap"><table class="grid strategies-table cards">
       <thead><tr>${STRAT_COLS.map(th).join('')}</tr></thead>
@@ -989,7 +985,7 @@ function emptyMarketHtml(m) {
   const other = m.market === 'IN' ? 'US' : 'India';
   return `<div class="card" style="padding:18px 22px;margin-bottom:14px">
     <h2 style="margin:0 0 6px">No ${label} deployments yet</h2>
-    <p class="muted" style="margin:0 0 8px">None of the keys in <code>accounts.json</code> returned a ${label} deployment. A Tradetron Developer API key only sees the deployments of the login it was created in, and the API has no region option, so ${other} keys don't show ${label} strategies.</p>
+    <p class="muted" style="margin:0 0 8px">None of the keys in <code>accounts.json</code> returned a ${label} deployment. A Tradetron Developer API key only sees the deployments of the login it was created in. It sees both ${other} and ${label} strategies only if it may read your creator deployments (<code>creator:read</code>); otherwise only those of the region the login is set to.</p>
     <ol class="muted" style="margin:0;padding-left:20px">
       <li>Log in to Tradetron where your ${label} strategies run and create a key in <strong>Creator Hub → Developer API</strong> (tick deployments, P&amp;L and engine notifications).</li>
       <li>Add it to <code>accounts.json</code>: <code>{ "name": "My ${label} account", "apiKey": "ttk_...", "market": "${label}" }</code></li>
@@ -1138,6 +1134,9 @@ function legCells(l, cur, cols) {
     <td class="l-status">${l.status === 'open' ? pill('good', 'Open') : l.status === 'closed' ? pill('neutral', 'Closed') : '<span class="dim">—</span>'}</td>`;
 }
 
+const LOCKED_NOTE =
+  'Tradetron shares the positions of India strategies only while the login is set to India. Status, capital and P&amp;L are up to date. Leave the login set to India and positions of both regions show here.';
+
 const plainTh = (k, label, cls = '') => `<th class="${cls}">${label}</th>`;
 
 function legsPanelHtml(a, d, legs) {
@@ -1148,18 +1147,19 @@ function legsPanelHtml(a, d, legs) {
   const parts = [];
   if (p.error) parts.push(`<div class="notice critical" style="margin:8px 6px"><span class="icon">✕</span><div>${esc(p.error)}</div></div>`);
   const shared = (p.legs || []).length;
-  if (d.totalPositions != null && shared < d.totalPositions && !p.hidden) {
+  if (p.locked) parts.push(`<div class="notice info" style="margin:8px 6px"><span class="icon">i</span><div>${LOCKED_NOTE}</div></div>`);
+  if (d.totalPositions != null && shared < d.totalPositions && !p.hidden && !p.locked) {
     parts.push(`<div class="notice info" style="margin:8px 6px"><span class="icon">i</span><div>Tradetron reports ${int(d.totalPositions)} positions for this deployment but its positions answer lists ${int(shared)}, so the sum of legs can differ from the deployment's P&amp;L. The deployment P&amp;L above is Tradetron's own figure.</div></div>`);
   }
   if (p.hidden) parts.push(`<div class="notice info" style="margin:8px 6px"><span class="icon">i</span><div>Tradetron hides some or all positions for this deployment (for example, a strategy whose creator keeps its positions private). Only what Tradetron shares is listed.</div></div>`);
-  if (!legs.length) {
+  if (!legs.length && !p.locked) {
     const why = !p.recognised && !(p.legs || []).length
       ? (p.hidden ? 'No positions shared.' : "No positions were found in Tradetron's answer.")
       : (p.legs || []).length
         ? 'No positions match the current filter.'
         : 'No positions reported for this deployment.';
     parts.push(`<div class="empty-row">${why}</div>`);
-  } else {
+  } else if (legs.length) {
     const cols = legColumns(legs);
     const legSum = legs.every((l) => l.pnl != null) ? legs.reduce((s, l) => s + l.pnl, 0) : null;
     const rows = legs.map((l) => `<tr class="${l.status === 'closed' ? 'closed-leg' : ''}">${legCells(l, d.currency, cols)}</tr>`).join('');
@@ -1171,7 +1171,7 @@ function legsPanelHtml(a, d, legs) {
   }
   const asOf = p.asOf && !Number.isNaN(Date.parse(p.asOf)) ? clock(p.asOf) : clock(p.fetchedAt);
   const notes = `<button class="btn small" type="button" data-action="notif-for" data-account="${esc(a.id)}" data-dep="${esc(d.id)}">Notifications</button>`;
-  parts.push(`<div class="legs-foot"><span>Positions as of ${asOf}</span>${refresh}${notes}</div>`);
+  parts.push(`<div class="legs-foot">${p.locked ? '' : `<span>Positions as of ${asOf}</span>${refresh}`}${notes}</div>`);
   return `<div class="legs">${parts.join('')}</div>`;
 }
 
@@ -1192,11 +1192,13 @@ function positionsViewHtml(m) {
   const rows = [];
   let waiting = 0;
   let hidden = 0;
+  let locked = 0;
   for (const d of m.inc) {
     if (!d.positions) {
       waiting += 1;
       continue;
     }
+    if (d.positions.locked && d.openPositions) locked += 1;
     if (d.positions.hidden) hidden += 1;
     const f = filterDeployment(d, q);
     if (!f) continue;
@@ -1225,6 +1227,7 @@ function positionsViewHtml(m) {
   const notes = [
     waiting ? `Positions for ${waiting} deployment${waiting === 1 ? ' are' : 's are'} still loading.` : '',
     hidden ? `Tradetron hides positions for ${hidden} deployment${hidden === 1 ? '' : 's'}.` : '',
+    locked ? `Open positions of ${locked} India deployment${locked === 1 ? ' are' : 's are'} not listed: ${locked === 1 ? 'its login is' : 'their logins are'} set to US on Tradetron.` : '',
   ].filter(Boolean).join(' ');
   const note = notes ? `<p class="caption" style="margin:0 0 8px">${notes}</p>` : '';
 

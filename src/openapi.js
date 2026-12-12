@@ -346,7 +346,7 @@ export function openApiSpec({ origin, signIn = false } = {}) {
                 },
               },
             },
-            seen_before: { type: 'array', items: { type: 'object' }, description: "Deployments seen earlier that Tradetron's list no longer returns (other region)" },
+            seen_before: { type: 'array', items: { type: 'object' }, description: "Deployments seen earlier under the other region that Tradetron doesn't list now (made by someone else, or a key without creator:read)" },
           },
         },
         ExportAllResult: {

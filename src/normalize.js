@@ -77,6 +77,7 @@ export function normalizeDeployment(row) {
     pnl: num(pick(row, ['pnl', 'live_pnl', 'total_pnl', 'm2m', 'mtm'])),
     allPnl: num(pick(row, ['all_pnl', 'overall_pnl'])),
     currency: text(pick(row, ['currency_code', 'currency'])) || 'INR',
+    own: pick(row, ['own']) ?? null, // creator list only: false when a subscriber deployed it
     inlineLegs,
   };
 }

@@ -3,6 +3,11 @@
  *
  *   GET {baseUrl}/me/deployments?page=&fields=      scope deployments:read
  *   GET {baseUrl}/me/deployments/{id}/positions     scope deployments:read
+ *   GET {baseUrl}/creator/deployments?page=&fields= scope creator:read
+ *
+ * The /me lists only have the region (India or US) the login is set to on Tradetron. The creator list
+ * has both, for strategies the login created. Tradetron's US site answers /me for US whatever the
+ * login is set to; there is no such address for India.
  *
  * Answers look like { "success": true, "data": ... } or { "success": false, "error": "..." }.
  * A Developer API key can only read: it can never trade, deploy or stop a strategy.
@@ -31,11 +36,14 @@ function parseRetryAfter(res, message) {
 }
 
 export function createTradetronClient({ baseUrl, apiKey, timeoutMs = 20_000 }) {
+  const root = baseUrl.replace(/\/+$/, '');
+  const usRoot = root.replace(/^https:\/\/tradetron\.tech(?=\/|$)/, 'https://tradetron.us');
   return {
-    async get(pathAndQuery) {
+    /** us: ask Tradetron's US site (same API, same key). */
+    async get(pathAndQuery, { us = false } = {}) {
       let res;
       try {
-        res = await fetch(baseUrl.replace(/\/+$/, '') + pathAndQuery, {
+        res = await fetch((us ? usRoot : root) + pathAndQuery, {
           headers: {
             Authorization: `Bearer ${apiKey}`,
             Accept: 'application/json',

@@ -461,15 +461,18 @@ export class DeploymentRegistry {
 
   /**
    * Tradetron lists one region at a time, so a strategy missing from a list that has others in its
-   * currency was deleted. It is marked (not dropped: saved notifications still look up its name),
-   * so it does not come back as "other region" once the login is set to the other region.
+   * currency was deleted; so was one of the login's own when the list covers both regions. It is
+   * marked (not dropped: saved notifications still look up its name), so it does not come back as
+   * "other region" once the login is set to the other region.
+   * currencies: those of the region the login is set to (default: all in the list).
    */
-  noteList(accountId, list) {
+  noteList(accountId, list, { currencies = null, bothRegions = false } = {}) {
     const ids = new Set(list.map((d) => String(d.id)));
-    const currencies = new Set(list.map((d) => d.currency).filter(Boolean));
+    currencies ??= new Set(list.map((d) => d.currency).filter(Boolean));
     let changed = false;
     for (const [id, v] of Object.entries(this.map)) {
-      if (v.account_id !== accountId || v.gone || ids.has(id) || !currencies.has(v.currency)) continue;
+      if (v.account_id !== accountId || v.gone || ids.has(id)) continue;
+      if (!currencies.has(v.currency) && !(bothRegions && v.own)) continue;
       v.gone = true;
       changed = true;
     }
@@ -498,6 +501,7 @@ export class DeploymentRegistry {
       broker: d.broker ?? prev?.broker ?? null,
       account_id: accountId,
       last_seen: new Date().toISOString().slice(0, 10),
+      ...(d.own || prev?.own ? { own: true } : {}), // created by this login: in the list of both regions
     };
     if (prev && !prev.gone && Object.keys(next).every((k) => prev[k] === next[k])) return;
     this.map[d.id] = next;
