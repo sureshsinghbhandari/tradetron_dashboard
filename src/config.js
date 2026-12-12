@@ -23,6 +23,9 @@ export const DEFAULTS = {
   // How often each account is refreshed while the market is open, and outside market hours.
   refreshSeconds: 60,
   offHoursRefreshSeconds: 900,
+  // false: accounts refresh only while someone has their page open (or a script asks the local API),
+  // so a closed dashboard uses no API calls. true: refresh all the time the dashboard runs.
+  refreshWhenClosed: false,
   // Deployments with no open positions only get their positions re-read this often.
   closedDeploymentRefreshMinutes: 15,
   // Engine notifications are read this often (Tradetron keeps only the last 24 hours, so the
@@ -97,6 +100,7 @@ function mergeDefaults(raw) {
   merged.exportDir = path.resolve(ROOT, process.env.TT_EXPORT_DIR || (process.env.TT_DATA_DIR ? path.join(merged.dataDir, 'exports') : merged.exportDir));
   merged.cacheDir = path.resolve(ROOT, process.env.TT_CACHE_DIR || (process.env.TT_DATA_DIR ? path.join(merged.dataDir, '.cache') : '.cache'));
   if (process.env.TT_TIMEZONE) merged.timezone = process.env.TT_TIMEZONE;
+  merged.onDemand = merged.refreshWhenClosed !== true;
   return merged;
 }
 

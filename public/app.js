@@ -666,10 +666,10 @@ function renderIntraday(el, m) {
       return { t: p.t, v: (live || 0) + (includePaper() ? paper || 0 : 0) };
     })
     .filter(Boolean);
-  $('#intradayCaption').textContent = `Sampled by this dashboard while it runs, ${includePaper() ? 'live + paper' : 'live deployments'}, ${cur}`;
+  $('#intradayCaption').textContent = `Sampled while the dashboard is open, ${includePaper() ? 'live + paper' : 'live deployments'}, ${cur}`;
 
   if (pts.length < 2) {
-    el.innerHTML = `<div class="empty">The curve fills in as the dashboard refreshes. Tradetron's API has no intraday history, so it starts when this dashboard starts.</div>`;
+    el.innerHTML = `<div class="empty">The curve fills in as the dashboard refreshes. Tradetron's API has no intraday history, so it covers the time the dashboard is open.</div>`;
     return;
   }
 
@@ -1348,7 +1348,7 @@ function notificationsViewHtml(m) {
   const blocked = inView.filter((a) => a.notifications?.error);
   const last = inView.map((a) => a.notifications?.lastFetchedAt).filter(Boolean).sort().at(-1);
   const every = Math.round((state.settings.notificationsRefreshSeconds || 120) / 60);
-  const status = `Collected from Tradetron every ${every} min while this dashboard runs${last ? ` · last fetch ${clock(last)}` : ''}. Tradetron keeps only 24 hours; older notifications come from what this dashboard saved.`;
+  const status = `Collected from Tradetron every ${every} min while the dashboard is open${last ? ` · last fetch ${clock(last)}` : ''}. Tradetron keeps only 24 hours; older notifications come from what this dashboard saved.`;
   const blockedNote = blocked.length
     ? `<div class="notice warning" style="margin:10px 0 0"><span class="icon">▲</span><div>${blocked.length === inView.length ? 'None of these accounts can' : `${blocked.length} account${blocked.length === 1 ? '' : 's'} can't`} read notifications yet: ${blocked.map((a) => `<strong>${esc(a.name)}</strong>`).join(', ')}. ${esc(blocked[0].notifications.error)}</div></div>`
     : '';

@@ -35,7 +35,7 @@ async function build() {
   const config = await loadConfig();
   if (config.setupError) return { problem: config.setupError };
   config.hosted = true;
-  config.onDemand = true;
+  config.onDemand = true; // whatever refreshWhenClosed says
 
   const passwordsJson = setting('TT_PASSWORDS_JSON');
   const auth = new Auth({
@@ -61,7 +61,7 @@ async function build() {
     clientFactory: (account) => createTradetronClient({ baseUrl: config.baseUrl, apiKey: account.apiKey }),
     keepAlive: waitUntil,
   });
-  await dashboard.start({ background: false });
+  await dashboard.start();
   const handler = createHandler({ dashboard, config, auth, host: '0.0.0.0', port: 443, launchExplorer: false, publicServer: true });
   return { handler };
 }

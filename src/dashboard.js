@@ -77,7 +77,22 @@ class AccountWorker {
     this.lastForcedCycle = 0;
     this.backoffUntil = 0;
     this.inflight = null; // the cycle running now (on-demand mode)
-    this.wanted = false; // someone has asked for this account since start
+    this.askedAt = 0; // when a page or script last asked for this account (on-demand mode)
+  }
+
+  refreshEveryMs() {
+    return (isMarketOpen(this.config.marketHours) ? this.config.refreshSeconds : this.config.offHoursRefreshSeconds) * 1000;
+  }
+
+  /** Is something last read at `ms` from before a break, when nobody had the page open? */
+  isOld(ms) {
+    return Date.now() - ms > Math.max(5 * 60_000, 2 * this.refreshEveryMs());
+  }
+
+  /** The list is being read for the first time, or again after a break: what we hold is not worth showing yet. */
+  catchingUp() {
+    if (!this.inflight) return false;
+    return this.lastUpdated ? this.status === 'ok' && this.isOld(Date.parse(this.lastUpdated)) : this.status === 'loading';
   }
 
   noKey() {
@@ -98,8 +113,7 @@ class AccountWorker {
     }
     this.backoffUntil = backoffMs ? Date.now() + backoffMs : 0;
     this.onUpdate(this);
-    const open = isMarketOpen(this.config.marketHours);
-    const every = (open ? this.config.refreshSeconds : this.config.offHoursRefreshSeconds) * 1000;
+    const every = this.refreshEveryMs();
     const pending = this.forceAll || this.forced.size > 0;
     const wait = pending && !backoffMs ? 2000 : Math.max(backoffMs, started + every - Date.now(), 2000);
     this.nextRefreshAt = new Date(Date.now() + wait).toISOString();
@@ -107,18 +121,16 @@ class AccountWorker {
   }
 
   async run() {
-    this.wanted = true;
     if (this.noKey()) return this.onUpdate(this);
     for (;;) await this.sleepOrWake(await this.step());
   }
 
   /**
-   * On a host that runs code only while it answers a request (Vercel), there is no loop: each
-   * request from a page starts a cycle when one is due (or a manual refresh was asked for, at most
-   * every 10 seconds). Returns the running cycle, if any.
+   * On-demand mode has no loop: each request from a page starts a cycle when one is due (or a manual
+   * refresh was asked for, at most every 10 seconds). Returns the running cycle, if any.
    */
   refreshIfDue(now = Date.now()) {
-    this.wanted = true;
+    this.askedAt = now;
     if (this.inflight) return this.inflight;
     if (this.noKey()) return null;
     const due = !this.nextRefreshAt || now >= Date.parse(this.nextRefreshAt);
@@ -474,9 +486,14 @@ export class Dashboard {
     const market = String(get('market')).toUpperCase();
     if (market && !['IN', 'US'].includes(market)) throw Object.assign(new Error('market must be IN or US'), { status: 400 });
 
-    if (/^(1|true|yes)$/i.test(get('refresh'))) {
-      const timeout = new Promise((resolve) => setTimeout(resolve, 45_000));
-      await Promise.race([Promise.allSettled(workers.map((w) => w.fetchNotifications())), timeout]);
+    // asked to, or nobody had the page open for a while: read what is new before answering
+    const late = (w) => this.config.onDemand && w.status === 'ok' && !w.notif.missingScope && w.isOld(w.notif.lastFetchedMs);
+    const behind = /^(1|true|yes)$/i.test(get('refresh')) ? workers : workers.filter(late);
+    if (behind.length) {
+      let timer;
+      const timeout = new Promise((resolve) => (timer = setTimeout(resolve, 45_000)));
+      await Promise.race([Promise.allSettled(behind.map((w) => w.fetchNotifications())), timeout]);
+      clearTimeout(timer);
     }
 
     const sinceMs = get('hours') ? Date.now() - Number(get('hours')) * 3_600_000 : parseTime(get('since'));
@@ -704,41 +721,38 @@ export class Dashboard {
     }));
   }
 
-  /** background: false on hosts that run code only during requests (see refreshDue). */
-  async start({ background = true } = {}) {
+  async start() {
     await this.usage.load();
     await this.history.load();
     await this.registry.load();
-    if (!background) return;
+    if (this.config.onDemand) return; // pages start the refreshes (see refreshDue)
     for (const w of this.workers) {
       w.run().catch((err) => console.error(`[${w.account.name}] worker stopped:`, err));
     }
   }
 
   /**
-   * On-demand mode (config.onDemand, Vercel): refresh this view's accounts that are due. The first
-   * time, wait (up to waitMs) for the lists of deployments, so the page opens with data; positions
-   * keep loading after the answer, and the page's next polls pick them up.
+   * On-demand mode (config.onDemand: the default, and always on Vercel): refresh this view's accounts
+   * that are due. An open page asks every few seconds, so its accounts refresh at the usual pace, and
+   * nothing is fetched while no page is open. The first time, and after a break, wait (up to waitMs)
+   * for the lists of deployments, so the page opens with current data; positions keep loading after
+   * the answer, and the page's next polls pick them up.
    */
   async refreshDue({ waitMs = 9000 } = {}) {
-    const loading = () => this.workers.some((w) => !w.lastUpdated && w.status === 'loading');
-    const first = loading();
     const runs = this.workers.map((w) => w.refreshIfDue()).filter(Boolean);
     if (!runs.length) return;
-    const all = Promise.allSettled(runs);
-    this.keepAlive?.(all);
-    let done = false;
-    all.then(() => (done = true));
+    this.keepAlive?.(Promise.allSettled(runs));
     const end = Date.now() + waitMs;
-    while (first && !done && loading() && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+    while (this.workers.some((w) => w.catchingUp()) && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
   }
 
   onUpdate() {
     // Wait until every account has answered (or failed) once, so the curve never shows a partial total.
-    // On demand, only the accounts someone is looking at count, and only while their data is recent.
-    if (this.workers.some((w) => w.wanted && !w.lastUpdated && w.status === 'loading')) return;
-    const recent = (w) => !this.config.onDemand || Date.now() - Date.parse(w.lastUpdated) < 5 * 60_000;
-    const ready = this.workers.filter((w) => w.lastUpdated && recent(w));
+    // On demand, only the accounts someone is looking at count, once all of them are up to date.
+    const onDemand = this.config.onDemand;
+    const counted = onDemand ? this.workers.filter((w) => Date.now() - w.askedAt < 5 * 60_000) : this.workers;
+    if (counted.some((w) => (onDemand ? w.catchingUp() : !w.lastUpdated && w.status === 'loading'))) return;
+    const ready = counted.filter((w) => w.lastUpdated);
     if (ready.length) this.history.sample(ready.map((w) => ({ id: w.account.id, deployments: [...w.deployments.values()] })));
   }
 

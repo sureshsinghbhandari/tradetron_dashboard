@@ -292,7 +292,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         // with sign-in on, everything below sees only this person's accounts and export folder
         const scope = signIn ? dashboard.forUser(who) : dashboard;
         const exportDir = signIn ? path.join(config.exportDir, who) : config.exportDir;
-        // on Vercel nothing runs between requests: a page asking is what refreshes its accounts
+        // nothing is fetched while no page is open: a page asking is what refreshes its accounts
         if (config.onDemand) await scope.refreshDue();
         return await api(req, res, pathname, url, scope, exportDir);
       }

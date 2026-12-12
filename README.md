@@ -12,7 +12,7 @@ official **Developer API**.
 - **Notifications** view: Tradetron's engine notifications (status changes, orders, errors) for every account, saved locally so they outlast Tradetron's 24-hour window, with download or save as CSV/JSON named after the strategy
 - **Local API** so your own scripts can read notifications by account or deployment (see [Local API](#local-api-for-your-own-scripts))
 - Live and paper deployments kept apart ("Include paper" switch), "Hide amounts" for screen sharing, light and dark themes
-- Refreshes every 60s in market hours and every 15 min outside them, staying inside Tradetron's API limits
+- Refreshes every 60s in market hours and every 15 min outside them, only while a page is open, staying inside Tradetron's API limits
 
 The keys this dashboard uses **cannot trade**: a Developer API key can only read. It cannot
 place, change or exit orders, or start or stop strategies.
@@ -106,6 +106,7 @@ To add another account later, add one more line inside `"accounts": [ ... ]`, wi
 
 The server keeps running in the background after you close the launcher, unless you tick
 "Stop the dashboard when this window closes". Reopen the launcher any time to see its status or stop it.
+While no page is open it fetches nothing from Tradetron (see `refreshWhenClosed` under Settings).
 
 If your PC blocks `.hta` files, or after updating the code, double-click **`start-dashboard.bat`**. It asks:
 
@@ -136,6 +137,7 @@ npm run demo
 |---|---|---|
 | `refreshSeconds` | `60` | How often each account refreshes during market hours |
 | `offHoursRefreshSeconds` | `900` | Refresh interval outside market hours |
+| `refreshWhenClosed` | `false` | `false`: an account refreshes only while its page is open in a browser (a tab in the background counts) or a script asks the local API. With sign-in on, only the accounts of the person whose page is open. `true`: refresh all the time the dashboard runs. On Vercel it is always `false` |
 | `marketHours` | Mon-Fri NSE 09:00-15:45 IST and NYSE 09:30-16:15 New York | A list of sessions; the fast refresh applies while any is open. Widen an `end` (e.g. `"23:30"`) for MCX |
 | `timezone` | this computer's | Where "today" starts for the combined P&L curve |
 | `closedDeploymentRefreshMinutes` | `15` | Deployments with no open positions only get their positions re-read this often |
@@ -183,9 +185,11 @@ Status changes also get **from_status** / **to_status**, and **churn** = true wh
 2 seconds (the engine flips Live-Entered → Live-Tranching → Live-Entered around each order), as the website's
 own churn flag does. Filter them out with `churn=false` in the local API.
 
-Tradetron only keeps the last 24 hours, so the dashboard reads them every 2 minutes and saves every one in
-`data/notifications/`, one file per account per day. Whatever it collected stays available after Tradetron
-drops it; anything from times the dashboard wasn't running and that is more than 24 hours old is lost.
+Tradetron only keeps the last 24 hours, so while a page is open the dashboard reads them every 2 minutes and
+saves every one in `data/notifications/`, one file per account per day. Opening the page also fetches what came
+while it was closed, up to 24 hours back. Whatever it collected stays available after Tradetron drops it; if the
+page stays closed for more than 24 hours, what came before those 24 hours is lost. To collect them all the time,
+set `"refreshWhenClosed": true`.
 Run one copy of the dashboard at a time, or two copies will both save the same notifications.
 
 To export, pick the filters, then:
@@ -270,8 +274,8 @@ phone or any computer, even while this PC is off. The free Hobby plan (for perso
 
 **How it differs from the PC version.** Vercel runs code only while it answers a page, so:
 
-- An open page is what refreshes its accounts (every `refreshSeconds`, as here). While nobody looks,
-  nothing is fetched and no API calls are used.
+- An open page is what refreshes its accounts, as here, but `refreshWhenClosed` has no effect: while
+  nobody looks, nothing is fetched and no API calls are used.
 - There is no lasting disk. Notifications come back from Tradetron, which keeps the last 24 hours;
   older ones collected on this PC stay in `data/` here. The "Combined P&L today" curve covers the
   time a page was open.
