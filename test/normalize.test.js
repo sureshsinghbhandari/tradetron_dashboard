@@ -132,6 +132,7 @@ test('positions: unknown shape is reported as not recognised', () => {
 
 test('demo deployment P&L equals the sum of its legs after parsing', async () => {
   const market = new DemoMarket(1);
+  market.lastTick = Infinity; // prices stand still: a move between the two reads would break the sum
   for (const account of market.accountList().slice(0, 3)) {
     const client = market.clientFor(account);
     const page = normalizeDeploymentsPage(await client.get('/me/deployments?page=1'));

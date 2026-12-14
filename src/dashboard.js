@@ -295,7 +295,7 @@ class AccountWorker {
     // The other market can keep this account at the fast pace. A strategy whose own market is closed
     // is then still read at the slow one, unless the list shows that something moved.
     const still = !p.error && !p.locked && this.legsFor.get(d.id) === legsKey(d) && !isMarketOpen(this.sessionsFor(d));
-    if (still && now - p.fetchedAtMs + this.refreshEveryMs() <= this.config.offHoursRefreshSeconds * 1000) return false;
+    if (still && now - p.fetchedAtMs + this.refreshEveryMs() < this.config.offHoursRefreshSeconds * 1000) return false;
     if (d.openPositions == null || d.openPositions > 0) return true;
     return now - p.fetchedAtMs > this.config.closedDeploymentRefreshMinutes * 60_000;
   }
