@@ -6,6 +6,9 @@ official **Developer API**.
 
 - Total P&L across all accounts, with capital, return on capital, open positions and the best and worst deployment
 - P&L by account (bar chart) and today's combined P&L curve
+- Sections that open and close with a click: Today's P&L starts open; Summary (capital, return, deployments,
+  open positions, accounts, best and worst), Today's P&L by account and Combined P&L today start closed. Each
+  browser remembers what you opened, per person
 - **By account** view: one tile per account, collapsed at first (click a tile, or Expand all); inside, every deployment with status, open legs, capital, P&L and return; click a deployment to see its positions (symbol, side, qty, entry, LTP or exit, P&L, open or closed)
 - **All positions** view: one sortable table of every leg across all accounts
 - **India / US switch**: see only your Indian (₹) or US ($) strategies, each with its own totals and charts

@@ -16,6 +16,9 @@ const saved = (() => {
   }
 })();
 
+// The sections above the tabs, and whether each is open until the user clicks it.
+const SECTION_DEFAULTS = { today: true, summary: false, accounts: false, intraday: false };
+
 const ui = {
   // 'auto' shows paper deployments only when there are no live ones; 'on' / 'off' once the user picks
   paperMode: ['on', 'off'].includes(saved.paperMode) ? saved.paperMode : 'auto',
@@ -36,6 +39,7 @@ const ui = {
   searchClosed: new Set(),
   expanded: new Set(saved.expanded || []),
   search: '',
+  sections: Object.fromEntries(Object.entries(SECTION_DEFAULTS).map(([k, open]) => [k, saved.sections?.[k] ?? open])),
 };
 
 function persistUi() {
@@ -54,6 +58,7 @@ function persistUi() {
       stratMarket: ui.stratMarket,
       openAccounts: [...ui.openAccounts],
       expanded: [...ui.expanded],
+      sections: ui.sections,
     }),
   );
 }
@@ -343,11 +348,15 @@ function render() {
     state.accounts.map((a) => [a.id, a.status, a.error, a.warning, a.lastUpdated, a.deployments]),
   ]);
 
+  renderSections(model);
   renderIf('summary', dataSig, () => renderSummary(model));
-  renderIf('accountsChart', dataSig + innerWidth, () => renderAccountsChart($('#chartAccounts'), model));
-  renderIf('intraday', JSON.stringify([includePaper(), model.primary, history?.points?.length, history?.points?.at(-1), innerWidth]), () =>
-    renderIntraday($('#chartIntraday'), model),
-  );
+  // a closed section has no width to draw a chart in, so its chart waits until it is opened
+  if (ui.sections.accounts) renderIf('accountsChart', dataSig + innerWidth, () => renderAccountsChart($('#chartAccounts'), model));
+  if (ui.sections.intraday) {
+    renderIf('intraday', JSON.stringify([includePaper(), model.primary, history?.points?.length, history?.points?.at(-1), innerWidth]), () =>
+      renderIntraday($('#chartIntraday'), model),
+    );
+  }
   maybeLoadNotifications();
   loadSeenBefore();
   const viewSig = ui.view === 'notifications'
@@ -440,6 +449,27 @@ function updateClock() {
   sub.textContent = bits.join(' · ');
 }
 
+/* ---------- sections that open and close */
+
+function renderSections(m) {
+  for (const section of document.querySelectorAll('[data-section]')) {
+    const open = ui.sections[section.dataset.section];
+    const button = section.querySelector('.section-head');
+    button.setAttribute('aria-expanded', String(open));
+    button.querySelector('.caret').classList.toggle('open', open);
+    document.getElementById(button.getAttribute('aria-controls')).hidden = !open;
+  }
+  const scope = `${includePaper() ? 'live + paper' : 'live deployments'}, ${m.primary}`;
+  $('#accountsCaption').textContent = `Reported by Tradetron, ${scope}`;
+  $('#intradayCaption').textContent = `Sampled while the dashboard is open, ${scope}`;
+  // an account that needs attention is named here too, so closing the section doesn't hide it
+  const caption = $('#summaryCaption');
+  caption.classList.toggle('neg', m.problems.length > 0);
+  caption.textContent = m.problems.length
+    ? `${m.problems.length} account${m.problems.length === 1 ? ' needs' : 's need'} attention`
+    : 'Capital, return, deployments, open positions, accounts, best and worst';
+}
+
 /* ---------- summary */
 
 function renderSummary(m) {
@@ -455,11 +485,12 @@ function renderSummary(m) {
   const hidden = m.paperHidden ? ` · ${m.paperHidden} paper hidden` : '';
 
   $('#hero').innerHTML = `
-    <div class="label">Today's P&amp;L</div>
     <div class="value amt ${tone(total)}">${total == null ? '—' : money(total, cur, { sign: true })}</div>
+    <div>
     ${others.length ? `<div class="others amt">${others.map(([c, v]) => `<span class="${tone(v)}">${money(v, c, { sign: true })}</span>`).join(' · ')}</div>` : ''}
     <div class="sub">${scope} across ${m.accounts.length} account${m.accounts.length === 1 ? '' : 's'}${hidden}</div>
-    ${m.allPnl[cur] != null ? `<div class="sub" style="margin-top:4px">Overall P&amp;L <span class="amt ${tone(m.allPnl[cur])}" style="font-weight:600">${money(m.allPnl[cur], cur, { sign: true })}</span></div>` : ''}`;
+    ${m.allPnl[cur] != null ? `<div class="sub" style="margin-top:4px">Overall P&amp;L <span class="amt ${tone(m.allPnl[cur])}" style="font-weight:600">${money(m.allPnl[cur], cur, { sign: true })}</span></div>` : ''}
+    </div>`;
 
   const problemNote = m.problems.length
     ? `<span class="neg">${m.problems.length} need${m.problems.length === 1 ? 's' : ''} attention</span>`
@@ -564,7 +595,6 @@ function renderAccountsChart(el, m) {
     capital: a.capital[cur] ?? null,
   }));
   const vals = rows.map((r) => r.pnl).filter((v) => v != null);
-  $('#accountsCaption').textContent = `Reported by Tradetron, ${includePaper() ? 'live + paper' : 'live deployments'}, ${cur}`;
   if (!vals.length) {
     el.innerHTML = `<div class="empty">No P&amp;L reported yet.</div>`;
     return;
@@ -666,7 +696,6 @@ function renderIntraday(el, m) {
       return { t: p.t, v: (live || 0) + (includePaper() ? paper || 0 : 0) };
     })
     .filter(Boolean);
-  $('#intradayCaption').textContent = `Sampled while the dashboard is open, ${includePaper() ? 'live + paper' : 'live deployments'}, ${cur}`;
 
   if (pts.length < 2) {
     el.innerHTML = `<div class="empty">The curve fills in as the dashboard refreshes. Tradetron's API has no intraday history, so it covers the time the dashboard is open.</div>`;
@@ -1799,6 +1828,12 @@ function handleAction(target, ev) {
   if (action === 'refresh-dep') {
     ev.stopPropagation();
     return requestRefresh({ accountId: target.dataset.account, deploymentId: target.dataset.dep }, target);
+  }
+  if (action === 'toggle-section') {
+    const key = target.closest('[data-section]').dataset.section;
+    ui.sections[key] = !ui.sections[key];
+    persistUi();
+    return render();
   }
   if (action === 'toggle-account') {
     if (ev.target.closest('button, a') && ev.target.closest('button, a') !== target) return;

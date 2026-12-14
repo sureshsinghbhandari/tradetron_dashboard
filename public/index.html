@@ -45,27 +45,39 @@
     <div id="banner"></div>
 
     <main id="main" hidden>
-      <section class="summary">
-        <div class="card hero" id="hero"></div>
-        <div class="tiles" id="tiles"></div>
-      </section>
+      <div class="sections">
+        <section class="card section" data-section="today">
+          <h2><button class="section-head" type="button" data-action="toggle-section" aria-expanded="true" aria-controls="hero">
+            <span class="caret open" aria-hidden="true">▸</span>
+            <span class="section-text"><span>Today's P&amp;L</span></span>
+          </button></h2>
+          <div class="hero" id="hero"></div>
+        </section>
 
-      <section class="charts">
-        <div class="card chart-card">
-          <div class="card-head">
-            <h2>Today's P&amp;L by account</h2>
-            <p class="caption" id="accountsCaption">Reported by Tradetron</p>
-          </div>
-          <div id="chartAccounts" class="chart"></div>
-        </div>
-        <div class="card chart-card">
-          <div class="card-head">
-            <h2>Combined P&amp;L today</h2>
-            <p class="caption" id="intradayCaption">Sampled while the dashboard is open</p>
-          </div>
-          <div id="chartIntraday" class="chart"></div>
-        </div>
-      </section>
+        <section class="card section" data-section="summary">
+          <h2><button class="section-head" type="button" data-action="toggle-section" aria-expanded="false" aria-controls="tiles">
+            <span class="caret" aria-hidden="true">▸</span>
+            <span class="section-text"><span>Summary</span> <span class="caption" id="summaryCaption"></span></span>
+          </button></h2>
+          <div class="tiles" id="tiles" hidden></div>
+        </section>
+
+        <section class="card section" data-section="accounts">
+          <h2><button class="section-head" type="button" data-action="toggle-section" aria-expanded="false" aria-controls="chartAccounts">
+            <span class="caret" aria-hidden="true">▸</span>
+            <span class="section-text"><span>Today's P&amp;L by account</span> <span class="caption" id="accountsCaption"></span></span>
+          </button></h2>
+          <div id="chartAccounts" class="chart" hidden></div>
+        </section>
+
+        <section class="card section" data-section="intraday">
+          <h2><button class="section-head" type="button" data-action="toggle-section" aria-expanded="false" aria-controls="chartIntraday">
+            <span class="caret" aria-hidden="true">▸</span>
+            <span class="section-text"><span>Combined P&amp;L today</span> <span class="caption" id="intradayCaption"></span></span>
+          </button></h2>
+          <div id="chartIntraday" class="chart" hidden></div>
+        </section>
+      </div>
 
       <section class="positions">
         <div class="toolbar">
