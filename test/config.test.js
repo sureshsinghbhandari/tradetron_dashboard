@@ -70,3 +70,26 @@ test('a bad or repeated "id" is reported and replaced by one from the name; name
   assert.match(warnings, /"Six": id "acmecc5" is used by another account too/);
   assert.match(warnings, /"Seven": id "\.\.\/seven" can only use letters, digits, - and _/);
 });
+
+test('idlePauseMinutes: 30 unless set, 0 to never pause, and a mistake is reported', async () => {
+  const load = async (value) => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'ttdash-config-'));
+    const before = process.env.TT_CONFIG;
+    process.env.TT_CONFIG = path.join(dir, 'accounts.json');
+    await writeFile(process.env.TT_CONFIG, JSON.stringify({ accounts: [{ name: 'A', apiKey: key(1) }], idlePauseMinutes: value }), 'utf8');
+    try {
+      const cfg = await loadConfig();
+      return [cfg.idlePauseMinutes, cfg.configWarnings.length];
+    } finally {
+      if (before == null) delete process.env.TT_CONFIG;
+      else process.env.TT_CONFIG = before;
+      await rm(dir, { recursive: true, force: true });
+    }
+  };
+  assert.deepEqual(await load(undefined), [30, 0]);
+  assert.deepEqual(await load(90), [90, 0]);
+  assert.deepEqual(await load('45'), [45, 0]);
+  assert.deepEqual(await load(0), [0, 0]);
+  assert.deepEqual(await load('half an hour'), [30, 1]);
+  assert.deepEqual(await load(-5), [30, 1]);
+});

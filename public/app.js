@@ -266,7 +266,52 @@ async function signOut() {
   }
 }
 
+let pollTimer;
+function pollIn(ms) {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(poll, ms);
+}
+
+// The page asking is what refreshes the accounts, so a page nobody uses stops asking after
+// idlePauseMinutes (accounts.json), and goes on as soon as it is used again.
+let lastUsed = Date.now();
+let paused = false;
+const idleMinutes = () => state?.settings?.idlePauseMinutes || 0;
+
+function pageUsed() {
+  lastUsed = Date.now();
+  if (!paused) return;
+  paused = false;
+  render();
+  poll();
+}
+
+let pointerAt = '';
+function watchUse() {
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(type, pageUsed, { capture: true, passive: true });
+  addEventListener(
+    'pointermove',
+    (ev) => {
+      // a redraw under a pointer that stays put can count as a move in some browsers
+      const at = `${ev.screenX},${ev.screenY}`;
+      if (at !== pointerAt) pageUsed();
+      pointerAt = at;
+    },
+    { capture: true, passive: true },
+  );
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) pageUsed(); // back to this tab, or the phone unlocked
+  });
+}
+
 async function poll() {
+  clearTimeout(pollTimer);
+  if (idleMinutes() && Date.now() - lastUsed >= idleMinutes() * 60_000) {
+    paused = true;
+    render();
+    updateClock();
+    return;
+  }
   try {
     const [s, h] = await Promise.all([getJSON('api/state'), getJSON('api/history')]);
     state = s;
@@ -276,7 +321,7 @@ async function poll() {
     serverDown = true;
   }
   render();
-  setTimeout(poll, POLL_MS);
+  pollIn(POLL_MS);
 }
 
 async function requestRefresh(body, button) {
@@ -291,7 +336,7 @@ async function requestRefresh(body, button) {
   }
   try {
     await fetch('api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    setTimeout(poll, 1500);
+    pollIn(1500);
   } catch {
     serverDown = true;
     render();
@@ -392,6 +437,10 @@ function renderBanner() {
   if (serverDown) {
     parts.push(`<div class="banner critical"><span class="icon">✕</span><div>Can't reach the dashboard server. Is <code>npm start</code> still running in a terminal?${state ? ' Showing the last data received.' : ''}</div></div>`);
   }
+  if (paused) {
+    const min = idleMinutes();
+    parts.push(`<div class="banner info"><span class="icon">❚❚</span><div><strong>Auto refresh is paused.</strong> Nobody used this page for ${min} minute${min === 1 ? '' : 's'}, so it stopped asking Tradetron, to stay within its call limit. Move the mouse, press a key or tap to continue.</div></div>`);
+  }
   if (state?.demo) {
     parts.push(`<div class="banner info"><span class="icon">i</span><div><strong>Demo data.</strong> These accounts, strategies and prices are made up. Add your Developer API keys to <code>accounts.json</code> and run <code>npm start</code> to see your real accounts.</div></div>`);
   }
@@ -437,7 +486,8 @@ function updateClock() {
   const next = accounts.map((a) => a.nextRefreshAt).filter(Boolean).map((t) => Date.parse(t)).sort((a, b) => a - b)[0];
   const bits = [`${accounts.length} account${accounts.length === 1 ? '' : 's'}`];
   bits.push(updated ? `updated ${clock(updated)}` : 'loading…');
-  if (next) {
+  if (paused) bits.push('paused');
+  else if (next) {
     const secs = Math.max(0, Math.round((next - Date.now()) / 1000));
     bits.push(secs > 0 ? `next refresh in ${secs >= 120 ? Math.round(secs / 60) + ' min' : secs + 's'}` : 'refreshing…');
   }
@@ -839,7 +889,7 @@ let seenBefore = {};
 let seenBeforeStamp = 0;
 let seenBeforeAsked = 0;
 function loadSeenBefore() {
-  if (ui.view !== 'strategies' || Date.now() - seenBeforeAsked < 60_000) return;
+  if (ui.view !== 'strategies' || paused || Date.now() - seenBeforeAsked < 60_000) return;
   seenBeforeAsked = Date.now();
   getJSON('api/accounts')
     .then((body) => {
@@ -1820,6 +1870,7 @@ function bindControls() {
     resizeTimer = setTimeout(render, 150);
   });
   setInterval(updateClock, 1000);
+  watchUse();
 }
 
 function handleAction(target, ev) {

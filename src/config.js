@@ -26,6 +26,8 @@ export const DEFAULTS = {
   // false: accounts refresh only while someone has their page open (or a script asks the local API),
   // so a closed dashboard uses no API calls. true: refresh all the time the dashboard runs.
   refreshWhenClosed: false,
+  // An open page nobody uses for this long stops refreshing until it is used again. 0: never.
+  idlePauseMinutes: 30,
   // Deployments with no open positions only get their positions re-read this often.
   closedDeploymentRefreshMinutes: 15,
   // Engine notifications are read this often (Tradetron keeps only the last 24 hours, so the
@@ -235,6 +237,9 @@ function finish(raw, file) {
       if (!a.usernames.length) problems.push(`"${a.name}": no "username", so nobody sees it. Add "username": "${config.users[0]}" (or whose it is).`);
     }
   }
+  const idle = Number(raw.idlePauseMinutes ?? DEFAULTS.idlePauseMinutes);
+  if (!(idle >= 0)) problems.push(`idlePauseMinutes "${raw.idlePauseMinutes}" is not a number of minutes. Using ${DEFAULTS.idlePauseMinutes}.`);
+  config.idlePauseMinutes = idle >= 0 ? idle : DEFAULTS.idlePauseMinutes;
   config.configWarnings = problems;
   config.configFile = file;
   config.configFromEnv = file === 'TT_ACCOUNTS_JSON';

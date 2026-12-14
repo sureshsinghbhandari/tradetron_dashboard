@@ -813,6 +813,8 @@ export class Dashboard {
         refreshSeconds: this.config.refreshSeconds,
         offHoursRefreshSeconds: this.config.offHoursRefreshSeconds,
         notificationsRefreshSeconds: this.config.notificationsRefreshSeconds,
+        // with refreshWhenClosed the refreshes don't depend on the page, so pausing it saves nothing
+        idlePauseMinutes: this.config.onDemand ? this.config.idlePauseMinutes : 0,
         marketOpen: isMarketOpen(this.config.marketHours),
         sessions: marketSessions(this.config.marketHours),
         marketHours: this.config.marketHours,

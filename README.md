@@ -208,7 +208,8 @@ npm run demo
 |---|---|---|
 | `refreshSeconds` | `60` | How often each account refreshes during market hours |
 | `offHoursRefreshSeconds` | `900` | Refresh interval outside market hours |
-| `refreshWhenClosed` | `false` | `false`: an account refreshes only while its page is open in a browser (a tab in the background counts) or a script asks the local API. With sign-in on, only the accounts of the person whose page is open. `true`: refresh all the time the dashboard runs. On Vercel it is always `false` |
+| `refreshWhenClosed` | `false` | `false`: an account refreshes only while its page is open in a browser (see `idlePauseMinutes`) or a script asks the local API. With sign-in on, only the accounts of the person whose page is open. `true`: refresh all the time the dashboard runs. On Vercel it is always `false` |
+| `idlePauseMinutes` | `30` | An open page that nobody uses for this many minutes (no click, key, scroll, tap or mouse movement) stops refreshing and says so, to save API calls. Using it again refreshes it at once. `0`: never pause. No effect with `"refreshWhenClosed": true` |
 | `marketHours` | Mon-Fri NSE 09:00-15:45 IST and NYSE 09:30-16:15 New York | A list of sessions; the fast refresh applies while any is open. Widen an `end` (e.g. `"23:30"`) for MCX |
 | `timezone` | this computer's | Where "today" starts for the combined P&L curve |
 | `closedDeploymentRefreshMinutes` | `15` | Deployments with no open positions only get their positions re-read this often |
