@@ -96,12 +96,68 @@ Copy-Item accounts.example.json accounts.json
 Check the keys work before starting: click **Check keys** in the launcher, or run `npm run check`.
 It says per account whether the key works and has P&L access, and prints no keys and no P&L.
 
-To add another account later, add one more line inside `"accounts": [ ... ]`, with a comma after the previous one:
+### New account added: next steps
+
+Saving `accounts.json` is not enough. The dashboard on this PC reads it only when it starts, and the
+website never sees it: the website uses a copy kept in Vercel's `TT_ACCOUNTS_JSON` setting. Pushing to
+GitHub doesn't update it either, because `accounts.json` is never committed.
+
+**1. Add the account.** Make a key in the new Tradetron login (section 1), then add one more entry inside
+`"accounts": [ ... ]`, with a comma after the previous one:
 
 ```json
-{ "name": "Personal", "apiKey": "ttk_..." },
-{ "name": "Family", "apiKey": "ttk_..." }
+{ "accountOrder": 27, "apiKey": "ttk_...", "id": "old-account", "name": "Old account", "username": "alex" },
+{ "accountOrder": 28, "apiKey": "ttk_...", "id": "new-account", "name": "New account", "username": "alex" }
 ```
+
+- `accountOrder`: the next free number.
+- `id`: not used by any other account. Don't change it later.
+- `username`: whose page shows it. If other accounts have one and this one doesn't, nobody sees it.
+
+**2. Check the key.** Click **Check keys** in the launcher, or run this. It takes about 15 seconds per account.
+
+```powershell
+npm run check --prefix "C:\MyGithub\Tradetron Dashboard"
+```
+
+The new account should say "key works", "P&L access OK" and "notifications OK".
+
+**3. Update this PC.** Click **Build and restart** in the launcher, or run `start-dashboard.bat` and choose **1**.
+
+**4. Update the website** (only if you use [Vercel](#running-it-on-the-internet-vercel)):
+
+1. Copy the whole file to the clipboard, in a form that pastes safely:
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\MyGithub\Tradetron Dashboard\accounts.json")) | Set-Clipboard
+   ```
+
+2. Sign in to vercel.com with the login that owns this project (it is written in `notes.local.md`).
+3. Open the project, then **Settings → Environment Variables**.
+4. Edit `TT_ACCOUNTS_JSON`: replace the whole value with what you copied, and **Save**. The old value
+   may be hidden; that is normal.
+5. Open **Deployments**, then **⋯ → Redeploy** on the latest one. Without this, the website keeps the old list.
+
+**5. Look at the page.** Open `/u/<username>/` on the website and find the new account.
+
+**Which settings to update**
+
+| What changed | This PC | Vercel setting to replace, then Redeploy |
+|---|---|---|
+| Account added, removed or renamed, or a new key | Build and restart | `TT_ACCOUNTS_JSON` |
+| Account for a **new** username | Set their password (`start-dashboard.bat`, option 3), then Build and restart | `TT_ACCOUNTS_JSON` and `TT_PASSWORDS_JSON` |
+| Password changed | Nothing more, it works right away | `TT_PASSWORDS_JSON` |
+| Code changed | Build and restart | None: push to GitHub and Vercel deploys it |
+
+To copy `passwords.json`, run the same line as in step 4 with that file name.
+
+**If the new account doesn't show**
+
+- On the website only: `TT_ACCOUNTS_JSON` wasn't replaced, or the project wasn't redeployed afterwards.
+- On this PC only: the dashboard wasn't restarted.
+- On both: check the `username`, and that the entry doesn't say `"enabled": false`.
+- "The TT_ACCOUNTS_JSON setting is not valid JSON": only part of it was pasted. Copy and paste it again.
+- Never paste keys into GitHub, a chat or an email. They can't trade, but they show that account's P&L.
 
 ## 3. Run it
 
@@ -334,9 +390,8 @@ person's page is that address plus `/u/<username>/`.
 
 **Later:**
 - A new version: push to GitHub; Vercel deploys it.
-- A changed password or account: change it on this PC, copy the file again (step 3), replace the
-  variable in the project's Settings → Environment Variables, then Redeploy (Deployments → … →
-  Redeploy). A new password signs that person out.
+- A new or changed account, or a changed password: follow
+  [New account added: next steps](#new-account-added-next-steps). A new password signs that person out.
 - The PC copy keeps polling all day on its own. If Tradetron's daily limit gets close (the dashboard
   warns), stop the PC copy.
 
