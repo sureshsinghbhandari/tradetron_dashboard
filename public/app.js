@@ -17,7 +17,10 @@ const saved = (() => {
 })();
 
 // The sections above the tabs, and whether each is open until the user clicks it.
-const SECTION_DEFAULTS = { today: true, summary: false, accounts: false, intraday: false };
+const SECTION_DEFAULTS = { today: true, summary: false, accounts: true, intraday: false };
+// Only what differs from the defaults is saved. Before, all were ("sections"), and "accounts" started
+// closed: a saved "closed" for it may be just that old default, so it is left out.
+const savedSections = saved.sectionChoices ?? { ...saved.sections, accounts: undefined };
 
 const ui = {
   // 'auto' shows paper deployments only when there are no live ones; 'on' / 'off' once the user picks
@@ -39,7 +42,7 @@ const ui = {
   searchClosed: new Set(),
   expanded: new Set(saved.expanded || []),
   search: '',
-  sections: Object.fromEntries(Object.entries(SECTION_DEFAULTS).map(([k, open]) => [k, saved.sections?.[k] ?? open])),
+  sections: Object.fromEntries(Object.entries(SECTION_DEFAULTS).map(([k, open]) => [k, savedSections[k] ?? open])),
 };
 
 function persistUi() {
@@ -58,7 +61,7 @@ function persistUi() {
       stratMarket: ui.stratMarket,
       openAccounts: [...ui.openAccounts],
       expanded: [...ui.expanded],
-      sections: ui.sections,
+      sectionChoices: Object.fromEntries(Object.entries(ui.sections).filter(([k, open]) => open !== SECTION_DEFAULTS[k])),
     }),
   );
 }
