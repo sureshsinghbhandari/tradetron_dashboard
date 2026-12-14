@@ -73,8 +73,8 @@ let autoMarket = 'US';
 let lastModel = null;
 
 const MARKETS = {
-  IN: { label: 'India', currency: 'INR', session: /india|nse/i },
-  US: { label: 'US', currency: 'USD', session: /\bus\b|nyse|new york/i },
+  IN: { label: 'India', currency: 'INR' },
+  US: { label: 'US', currency: 'USD' },
 };
 
 /** Which market a deployment belongs to: by its currency, else the account's "market" tag. */
@@ -495,8 +495,8 @@ function updateClock() {
     bits.push(secs > 0 ? `next refresh in ${secs >= 120 ? Math.round(secs / 60) + ' min' : secs + 's'}` : 'refreshing…');
   }
   const mk = MARKETS[currentMarket()];
-  const session = (state.settings.sessions || []).find((s) => mk.session.test(s.name));
-  const open = session ? session.open : state.settings.marketOpen;
+  const sessions = (state.settings.sessions || []).filter((s) => s.market === currentMarket());
+  const open = sessions.length ? sessions.some((s) => s.open) : state.settings.marketOpen;
   bits.push(open ? `${mk.label} market open` : `${mk.label} market closed`);
   if (!state.settings.marketOpen) bits.push('slower refresh');
   sub.textContent = bits.join(' · ');
@@ -1432,7 +1432,8 @@ function notificationsViewHtml(m) {
   const inView = state.accounts.filter((a) => (owner ? a.id === owner : accounts.some((x) => x.id === a.id)));
   const blocked = inView.filter((a) => a.notifications?.error);
   const last = inView.map((a) => a.notifications?.lastFetchedAt).filter(Boolean).sort().at(-1);
-  const every = Math.round((state.settings.notificationsRefreshSeconds || 120) / 60);
+  const pace = state.settings.marketOpen ? state.settings.refreshSeconds : state.settings.offHoursRefreshSeconds;
+  const every = Math.round(Math.max(state.settings.notificationsRefreshSeconds || 120, pace) / 60);
   const status = `Collected from Tradetron every ${every} min while the dashboard is open${last ? ` · last fetch ${clock(last)}` : ''}. Tradetron keeps only 24 hours; older notifications come from what this dashboard saved.`;
   const blockedNote = blocked.length
     ? `<div class="notice warning" style="margin:10px 0 0"><span class="icon">▲</span><div>${blocked.length === inView.length ? 'None of these accounts can' : `${blocked.length} account${blocked.length === 1 ? '' : 's'} can't`} read notifications yet: ${blocked.map((a) => `<strong>${esc(a.name)}</strong>`).join(', ')}. ${esc(blocked[0].notifications.error)}</div></div>`

@@ -20,15 +20,52 @@ export function isMarketOpen(marketHours, now = new Date()) {
   });
 }
 
-/** Each configured session with its name and whether it is open now. */
+/** Each configured session with its name, its market and whether it is open now. */
 export function marketSessions(marketHours, now = new Date()) {
-  return [].concat(marketHours || []).map((s) => ({ name: s.name || s.timezone, open: isMarketOpen(s, now) }));
+  return [].concat(marketHours || []).map((s) => ({ name: s.name || s.timezone, market: sessionMarket(s), open: isMarketOpen(s, now) }));
 }
 
-function isSessionOpen(marketHours, now) {
+/** 'IN' or 'US' for a session, by its time zone, else its name; null if neither says. */
+function sessionMarket(s) {
+  if (/^Asia\/(Kolkata|Calcutta)$/i.test(s.timezone)) return 'IN';
+  if (/^(America|US)\//i.test(s.timezone)) return 'US';
+  if (/india|nse|mcx/i.test(s.name)) return 'IN';
+  return /\bus\b|nyse|new york/i.test(s.name) ? 'US' : null;
+}
+
+/** The sessions a market trades in; all of them when the market isn't known or has none of its own. */
+function sessionsOf(marketHours, market) {
+  const all = [].concat(marketHours || []);
+  const own = market ? all.filter((s) => sessionMarket(s) === market) : [];
+  return own.length ? own : all;
+}
+
+/** When the next of these sessions opens, in ms since 1970; Infinity if none ever does. */
+export function nextOpening(marketHours, now = new Date()) {
+  const times = [].concat(marketHours || []).flatMap((s) => {
+    try {
+      const { weekday, minutes } = localClock(s.timezone, now);
+      const thisMinute = Math.floor(now.getTime() / 60_000);
+      return [0, 1, 2, 3, 4, 5, 6, 7]
+        .filter((d) => s.days.includes(DAYS[(DAYS.indexOf(weekday) + d) % 7]) && (d > 0 || toMinutes(s.start) > minutes))
+        .map((d) => (thisMinute + d * 1440 + toMinutes(s.start) - minutes) * 60_000);
+    } catch {
+      return []; // e.g. a mistyped time zone
+    }
+  });
+  return Math.min(...times.filter(Number.isFinite), Infinity);
+}
+
+const toMinutes = (hhmm) => {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return h * 60 + (m || 0);
+};
+
+/** Weekday and minutes since midnight in a time zone. */
+function localClock(timeZone, now) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-US', {
-      timeZone: marketHours.timezone,
+      timeZone,
       weekday: 'short',
       hour: '2-digit',
       minute: '2-digit',
@@ -37,14 +74,15 @@ function isSessionOpen(marketHours, now) {
       .formatToParts(now)
       .map((p) => [p.type, p.value]),
   );
-  if (!marketHours.days.includes(parts.weekday)) return false;
-  const minutes = Number(parts.hour) * 60 + Number(parts.minute);
-  const toMin = (hhmm) => {
-    const [h, m] = String(hhmm).split(':').map(Number);
-    return h * 60 + (m || 0);
-  };
-  return minutes >= toMin(marketHours.start) && minutes <= toMin(marketHours.end);
+  return { weekday: parts.weekday, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
 }
+
+function isSessionOpen(s, now) {
+  const { weekday, minutes } = localClock(s.timezone, now);
+  return s.days.includes(weekday) && minutes >= toMinutes(s.start) && minutes <= toMinutes(s.end);
+}
+
+const legsKey = (d) => `${d.pnl}|${d.openPositions}`;
 
 class AccountWorker {
   constructor(account, config, { client, usage, onUpdate, store, registry }) {
@@ -73,6 +111,7 @@ class AccountWorker {
     this.bothRegions = false; // the last list covered both regions (see fetchCreated)
     this.noCreatorList = false; // this key can't read the creator list
     this.positions = new Map(); // id -> { fetchedAt, error, legs, recognised }
+    this.legsFor = new Map(); // id -> the P&L and open legs in the list when its positions were read
     this.raw = { deployments: [], positions: new Map() };
     this.forced = new Set();
     this.forceAll = false;
@@ -83,8 +122,20 @@ class AccountWorker {
     this.askedAt = 0; // when a page or script last asked for this account (on-demand mode)
   }
 
+  sessionsFor(d) {
+    // without pnl:read there is no currency to go by (see fetchCreated)
+    const currency = this.fields.split(',').includes('currency_code') ? d.currency : null;
+    return sessionsOf(this.config.marketHours, marketOfCurrency(currency, this.account.market || null));
+  }
+
+  /** The market sessions that matter to this account: those of the strategies it has. */
+  sessions() {
+    const own = new Set([...this.deployments.values()].flatMap((d) => this.sessionsFor(d)));
+    return own.size ? [...own] : this.config.marketHours;
+  }
+
   refreshEveryMs() {
-    return (isMarketOpen(this.config.marketHours) ? this.config.refreshSeconds : this.config.offHoursRefreshSeconds) * 1000;
+    return (isMarketOpen(this.sessions()) ? this.config.refreshSeconds : this.config.offHoursRefreshSeconds) * 1000;
   }
 
   /** Is something last read at `ms` from before a break, when nobody had the page open? */
@@ -118,7 +169,9 @@ class AccountWorker {
     this.onUpdate(this);
     const every = this.refreshEveryMs();
     const pending = this.forceAll || this.forced.size > 0;
-    const wait = pending && !backoffMs ? 2000 : Math.max(backoffMs, started + every - Date.now(), 2000);
+    // a long wait outside market hours ends when the market opens
+    const next = Math.min(started + every, nextOpening(this.sessions(), new Date(started)));
+    const wait = pending && !backoffMs ? 2000 : Math.max(backoffMs, next - Date.now(), 2000);
     this.nextRefreshAt = new Date(Date.now() + wait).toISOString();
     return wait;
   }
@@ -239,6 +292,10 @@ class AccountWorker {
     if (forceAll || forced.has(d.id)) return true;
     const p = this.positions.get(d.id);
     if (!p) return true;
+    // The other market can keep this account at the fast pace. A strategy whose own market is closed
+    // is then still read at the slow one, unless the list shows that something moved.
+    const still = !p.error && !p.locked && this.legsFor.get(d.id) === legsKey(d) && !isMarketOpen(this.sessionsFor(d));
+    if (still && now - p.fetchedAtMs + this.refreshEveryMs() <= this.config.offHoursRefreshSeconds * 1000) return false;
     if (d.openPositions == null || d.openPositions > 0) return true;
     return now - p.fetchedAtMs > this.config.closedDeploymentRefreshMinutes * 60_000;
   }
@@ -263,6 +320,7 @@ class AccountWorker {
       if (!seen.has(id)) {
         this.deployments.delete(id);
         this.positions.delete(id);
+        this.legsFor.delete(id);
         this.raw.positions.delete(id);
       }
     }
@@ -278,6 +336,7 @@ class AccountWorker {
       .sort((a, b) => Number(forced.has(b.id)) - Number(forced.has(a.id)) || (b.openPositions || 0) - (a.openPositions || 0));
 
     for (const d of due) {
+      this.legsFor.set(d.id, legsKey(d));
       if (d.inlineLegs) {
         this.positions.set(d.id, { fetchedAt: new Date().toISOString(), fetchedAtMs: Date.now(), error: null, legs: d.inlineLegs, recognised: true });
         continue;
@@ -293,7 +352,10 @@ class AccountWorker {
         this.positions.set(d.id, { fetchedAt: new Date().toISOString(), fetchedAtMs: Date.now(), error: null, legs, recognised, hidden, asOf });
       } catch (err) {
         // Account-wide problems stop the cycle; anything else stays on this deployment.
-        if (err.status === 401 || err.status === 429 || err instanceof BudgetExhaustedError) throw err;
+        if (err.status === 401 || err.status === 429 || err instanceof BudgetExhaustedError) {
+          this.legsFor.delete(d.id); // not read: still due next time
+          throw err;
+        }
         const prev = this.positions.get(d.id);
         this.positions.set(d.id, {
           ...(prev || { legs: [], recognised: false }),

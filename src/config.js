@@ -39,7 +39,7 @@ export const DEFAULTS = {
   // Tradetron allows 12 calls a minute and 10,000 a day per key. Stay under both.
   callsPerMinute: 11,
   dailyCallBudget: 9000,
-  // The fast refresh applies while any of these sessions is open.
+  // When each market is open: an account is refreshed fast while the market of any of its strategies is.
   marketHours: [
     { name: 'India (NSE)', timezone: 'Asia/Kolkata', days: WEEKDAYS, start: '09:00', end: '15:45' },
     { name: 'US (NYSE)', timezone: 'America/New_York', days: WEEKDAYS, start: '09:30', end: '16:15' },

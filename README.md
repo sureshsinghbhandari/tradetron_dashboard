@@ -206,14 +206,14 @@ npm run demo
 
 | Setting | Default | What it does |
 |---|---|---|
-| `refreshSeconds` | `60` | How often each account refreshes during market hours |
-| `offHoursRefreshSeconds` | `900` | Refresh interval outside market hours |
+| `refreshSeconds` | `60` | How often each account refreshes while the market is open |
+| `offHoursRefreshSeconds` | `900` | The same while the market is closed (15 minutes). It goes by the market of the account's strategies: one with India and US strategies is fast while either is open, but positions of the closed market are then still read only this often, unless their P&L moves. A long wait ends when the market opens, and **Refresh now** works any time. Holidays count as open days |
 | `refreshWhenClosed` | `false` | `false`: an account refreshes only while its page is open in a browser (see `idlePauseMinutes`) or a script asks the local API. With sign-in on, only the accounts of the person whose page is open. `true`: refresh all the time the dashboard runs. On Vercel it is always `false` |
 | `idlePauseMinutes` | `30` | An open page that nobody uses for this many minutes (no click, key, scroll, tap or mouse movement) stops refreshing and says so, to save API calls. Using it again refreshes it at once. `0`: never pause. No effect with `"refreshWhenClosed": true` |
-| `marketHours` | Mon-Fri NSE 09:00-15:45 IST and NYSE 09:30-16:15 New York | A list of sessions; the fast refresh applies while any is open. Widen an `end` (e.g. `"23:30"`) for MCX |
+| `marketHours` | Mon-Fri NSE 09:00-15:45 IST and NYSE 09:30-16:15 New York | A list of sessions: when each market is open. India or US is taken from the time zone. Widen an `end` (e.g. `"23:30"`) for MCX |
 | `timezone` | this computer's | Where "today" starts for the combined P&L curve |
 | `closedDeploymentRefreshMinutes` | `15` | Deployments with no open positions only get their positions re-read this often |
-| `notificationsRefreshSeconds` | `120` | How often notifications are read (at most every refresh, so every 15 min outside market hours) |
+| `notificationsRefreshSeconds` | `120` | How often notifications are read (at most every refresh, so every 15 min while the market is closed) |
 | `dataDir` | `data` | Where notifications are stored (`data/notifications/<account>/<YYYY-MM-DD>.jsonl`) |
 | `exportDir` | `exports` | Where **Save to exports folder** writes files |
 | `callsPerMinute` | `11` | Calls per key per minute (Tradetron allows 12) |
