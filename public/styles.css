@@ -81,6 +81,8 @@ a { color: var(--accent); }
 a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items: center; }
 .btn:disabled { opacity: 0.6; cursor: default; }
 .btn.ghost { box-shadow: none; padding: 6px 8px; }
+#btnPause .icon-play, #btnPause.held .icon-pause { display: none; }
+#btnPause.held .icon-play { display: inline; }
 .btn.small { padding: 3px 8px; font-size: 12px; border-radius: 6px; }
 .btn:focus-visible, .tab:focus-visible, input:focus-visible + .track, .linkish:focus-visible, .dep-row:focus-visible, .account-head:focus-visible, .section-head:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;

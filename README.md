@@ -16,6 +16,7 @@ official **Developer API**.
 - **Local API** so your own scripts can read notifications by account or deployment (see [Local API](#local-api-for-your-own-scripts))
 - Live and paper deployments kept apart ("Include paper" switch), "Hide amounts" for screen sharing, light and dark themes
 - Refreshes every 60s in market hours and every 15 min outside them, only while a page is open, staying inside Tradetron's API limits
+- **Pause** in the header stops refreshing until you click **Resume** (a reload goes on too); **Refresh now** still fetches once. A page nobody uses pauses by itself (see `idlePauseMinutes`)
 
 The keys this dashboard uses **cannot trade**: a Developer API key can only read. It cannot
 place, change or exit orders, or start or stop strategies.

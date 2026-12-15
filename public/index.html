@@ -36,6 +36,11 @@
         <button id="btnTheme" class="btn ghost" type="button" aria-label="Switch light or dark theme" title="Switch theme">
           <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/></svg>
         </button>
+        <button id="btnPause" class="btn" type="button" data-action="pause" title="Stop refreshing until you click Resume">
+          <svg class="icon-pause" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3" y="2.5" width="3.5" height="11" rx="1" fill="currentColor"/><rect x="9.5" y="2.5" width="3.5" height="11" rx="1" fill="currentColor"/></svg>
+          <svg class="icon-play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 2.6v10.8a.8.8 0 0 0 1.2.7l8.6-5.4a.8.8 0 0 0 0-1.4L5.2 1.9a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg>
+          <span class="label">Pause</span>
+        </button>
         <button id="btnRefresh" class="btn" type="button" data-action="refresh-all">Refresh now</button>
         <span id="who" class="who" hidden><span class="muted">Signed in as</span> <b id="whoName"></b>
           <button id="btnSignOut" class="btn ghost" type="button">Sign out</button></span>

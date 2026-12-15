@@ -281,6 +281,31 @@ let lastUsed = Date.now();
 let paused = false;
 const idleMinutes = () => state?.settings?.idlePauseMinutes || 0;
 
+// Pause in the header: no refreshing at all until Resume. Not remembered: a reload goes on.
+let held = false;
+let liveUntil = 0; // "Refresh now" while paused: show what it brings for a little while
+const stopped = () => held || paused;
+
+function setHeld(on) {
+  held = on;
+  liveUntil = 0;
+  paused = false;
+  lastUsed = Date.now();
+  if (held) {
+    clearTimeout(pollTimer);
+    render();
+    updateClock();
+  } else poll();
+}
+
+function renderPauseButton() {
+  const button = $('#btnPause');
+  button.classList.toggle('held', held);
+  button.classList.toggle('primary', held);
+  button.querySelector('.label').textContent = held ? 'Resume' : 'Pause';
+  button.title = held ? 'Refresh automatically again' : 'Stop refreshing until you click Resume';
+}
+
 function pageUsed() {
   lastUsed = Date.now();
   if (!paused) return;
@@ -309,7 +334,12 @@ function watchUse() {
 
 async function poll() {
   clearTimeout(pollTimer);
-  if (idleMinutes() && Date.now() - lastUsed >= idleMinutes() * 60_000) {
+  if (held && Date.now() >= liveUntil) {
+    render();
+    updateClock();
+    return;
+  }
+  if (!held && idleMinutes() && Date.now() - lastUsed >= idleMinutes() * 60_000) {
     paused = true;
     render();
     updateClock();
@@ -339,6 +369,7 @@ async function requestRefresh(body, button) {
   }
   try {
     await fetch('api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (held) liveUntil = Date.now() + 30_000; // positions keep coming in after the list
     pollIn(1500);
   } catch {
     serverDown = true;
@@ -356,6 +387,7 @@ function renderIf(key, signature, fn) {
 
 function render() {
   document.body.classList.toggle('privacy', ui.privacy);
+  renderPauseButton();
   const who = $('#who');
   if (who) {
     who.hidden = !state?.user;
@@ -440,7 +472,9 @@ function renderBanner() {
   if (serverDown) {
     parts.push(`<div class="banner critical"><span class="icon">✕</span><div>Can't reach the dashboard server. Is <code>npm start</code> still running in a terminal?${state ? ' Showing the last data received.' : ''}</div></div>`);
   }
-  if (paused) {
+  if (held) {
+    parts.push(`<div class="banner info"><span class="icon">❚❚</span><div><strong>Auto refresh is paused.</strong> Nothing is fetched from Tradetron and the numbers stay as they are. <button type="button" class="linkish" data-action="pause">Resume</button> to go on. <strong>Refresh now</strong> still fetches once.</div></div>`);
+  } else if (paused) {
     const min = idleMinutes();
     parts.push(`<div class="banner info"><span class="icon">❚❚</span><div><strong>Auto refresh is paused.</strong> Nobody used this page for ${min} minute${min === 1 ? '' : 's'}, so it stopped asking Tradetron, to stay within its call limit. Move the mouse, press a key or tap to continue.</div></div>`);
   }
@@ -489,7 +523,7 @@ function updateClock() {
   const next = accounts.map((a) => a.nextRefreshAt).filter(Boolean).map((t) => Date.parse(t)).sort((a, b) => a - b)[0];
   const bits = [`${accounts.length} account${accounts.length === 1 ? '' : 's'}`];
   bits.push(updated ? `updated ${clock(updated)}` : 'loading…');
-  if (paused) bits.push('paused');
+  if (stopped()) bits.push('paused');
   else if (next) {
     const secs = Math.max(0, Math.round((next - Date.now()) / 1000));
     bits.push(secs > 0 ? `next refresh in ${secs >= 120 ? Math.round(secs / 60) + ' min' : secs + 's'}` : 'refreshing…');
@@ -892,7 +926,7 @@ let seenBefore = {};
 let seenBeforeStamp = 0;
 let seenBeforeAsked = 0;
 function loadSeenBefore() {
-  if (ui.view !== 'strategies' || paused || Date.now() - seenBeforeAsked < 60_000) return;
+  if (ui.view !== 'strategies' || stopped() || Date.now() - seenBeforeAsked < 60_000) return;
   seenBeforeAsked = Date.now();
   getJSON('api/accounts')
     .then((body) => {
@@ -1880,6 +1914,7 @@ function bindControls() {
 function handleAction(target, ev) {
   const action = target.dataset.action;
   if (action === 'refresh-all') return requestRefresh({}, target);
+  if (action === 'pause') return setHeld(!held);
   if (action === 'refresh-dep') {
     ev.stopPropagation();
     return requestRefresh({ accountId: target.dataset.account, deploymentId: target.dataset.dep }, target);
