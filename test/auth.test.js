@@ -23,7 +23,14 @@ async function start({ users = true } = {}) {
   config.accounts = market.accountList({ users });
   config.users = [...new Set(config.accounts.flatMap((a) => a.usernames))].sort();
   config.exportDir = await mkdtemp(path.join(os.tmpdir(), 'ttdash-exports-'));
-  const dashboard = new Dashboard(config, { clientFactory: (a) => market.clientFor(a), persist: false });
+  const calls = new Map(); // account id -> calls to Tradetron with its key
+  const clientFactory = (a) => {
+    const client = market.clientFor(a);
+    const get = client.get.bind(client);
+    client.get = (...args) => (calls.set(a.id, (calls.get(a.id) || 0) + 1), get(...args));
+    return client;
+  };
+  const dashboard = new Dashboard(config, { clientFactory, persist: false });
   dashboard.history.seed([
     { t: 1, live: { INR: 600, USD: 5 }, paper: {}, byAccount: { 'demo-1': { live: { INR: 100 }, paper: {} }, 'demo-2': { live: { INR: 500 }, paper: {} }, 'demo-4': { live: { USD: 5 }, paper: {} } } },
   ]);
@@ -58,7 +65,7 @@ async function start({ users = true } = {}) {
     await new Promise((r) => server.close(r));
     await rm(config.exportDir, { recursive: true, force: true });
   };
-  return { call, signIn, close, config, auth };
+  return { call, signIn, close, config, auth, dashboard, calls };
 }
 
 const names = (state) => state.accounts.map((a) => a.name).sort();
@@ -131,6 +138,28 @@ test('each person sees only their own accounts, history and notifications', asyn
   const imp = await s.call('/u/sam/api/notifications/import', { method: 'POST', cookie: sam.cookie, body: { deployment: String(alexDep), data: '[]' } });
   assert.equal(imp.status, 404);
   assert.equal((await s.call('/u/sam/api/refresh', { method: 'POST', cookie: sam.cookie, body: { accountId: 'demo-1' } })).json.queued, 0);
+});
+
+test("a signed-in page refreshes only that person's accounts: nobody else's keys are used", async (t) => {
+  const s = await start();
+  t.after(s.close);
+  const settled = async () => {
+    while (s.dashboard.workers.some((w) => w.inflight)) await new Promise((r) => setTimeout(r, 50));
+  };
+  const usedBy = async (u) => {
+    const { cookie } = await s.signIn(u);
+    s.calls.clear();
+    await s.call(`/u/${u}/api/state`, { cookie }); // the page opens: its accounts are due
+    await s.call(`/u/${u}/api/notifications?refresh=1`, { cookie });
+    await s.call(`/u/${u}/api/refresh`, { method: 'POST', cookie, body: {} }); // Refresh now
+    await s.call(`/u/${u}/api/state`, { cookie });
+    await settled();
+    return [...s.calls.keys()].sort();
+  };
+  for (const w of s.dashboard.workers) w.nextRefreshAt = null; // every account due, as after a break
+  assert.deepEqual(await usedBy('alex'), ['demo-1', 'demo-4', 'demo-5']);
+  for (const w of s.dashboard.workers) w.nextRefreshAt = null;
+  assert.deepEqual(await usedBy('sam'), ['demo-2', 'demo-3']);
 });
 
 test('a cookie only opens its own page; no cookie, a wrong one or a signed-out one opens nothing', async (t) => {
