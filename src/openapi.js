@@ -27,6 +27,7 @@ const FILTER_PARAMS = [
   q('until', 'End, same formats as since (a plain date means the end of that day)'),
   q('hours', 'Shortcut for the last N hours (overrides since)', { type: 'number' }),
   q('market', 'Only Indian or US strategies', { type: 'string', enum: ['IN', 'US'] }),
+  q('deployment_type', 'Only strategies of this type: auto (Live Auto), offline (Live Offline) or paper; comma-separate several', { type: 'string' }, 'offline'),
   q('module', 'Module, comma-separated (Status for API status changes, Engine for imported website lines)'),
   q('category', 'Category, comma-separated (Notification, Signal, Order, Repair, Other)'),
   q('sub_category', 'Type, comma-separated, as shown in the Type filter: Status Change, Entry, Exit, Repair Once, Tranching, Condition values'),

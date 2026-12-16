@@ -71,7 +71,7 @@ test('a bad or repeated "id" is reported and replaced by one from the name; name
   assert.match(warnings, /"Seven": id "\.\.\/seven" can only use letters, digits, - and _/);
 });
 
-test('idlePauseMinutes: 30 unless set, 0 to never pause, and a mistake is reported', async () => {
+test('idlePauseMinutes: 5 unless set, 0 to never pause, and a mistake is reported', async () => {
   const load = async (value) => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'ttdash-config-'));
     const before = process.env.TT_CONFIG;
@@ -86,10 +86,10 @@ test('idlePauseMinutes: 30 unless set, 0 to never pause, and a mistake is report
       await rm(dir, { recursive: true, force: true });
     }
   };
-  assert.deepEqual(await load(undefined), [30, 0]);
+  assert.deepEqual(await load(undefined), [5, 0]);
   assert.deepEqual(await load(90), [90, 0]);
   assert.deepEqual(await load('45'), [45, 0]);
   assert.deepEqual(await load(0), [0, 0]);
-  assert.deepEqual(await load('half an hour'), [30, 1]);
-  assert.deepEqual(await load(-5), [30, 1]);
+  assert.deepEqual(await load('half an hour'), [5, 1]);
+  assert.deepEqual(await load(-5), [5, 1]);
 });

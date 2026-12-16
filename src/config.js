@@ -21,13 +21,13 @@ export const DEFAULTS = {
   host: '127.0.0.1',
   port: 4300,
   // How often each account is refreshed while the market is open, and outside market hours.
-  refreshSeconds: 60,
+  refreshSeconds: 30,
   offHoursRefreshSeconds: 900,
   // false: accounts refresh only while someone has their page open (or a script asks the local API),
   // so a closed dashboard uses no API calls. true: refresh all the time the dashboard runs.
   refreshWhenClosed: false,
   // An open page nobody uses for this long stops refreshing until it is used again. 0: never.
-  idlePauseMinutes: 30,
+  idlePauseMinutes: 5,
   // Deployments with no open positions only get their positions re-read this often.
   closedDeploymentRefreshMinutes: 15,
   // Engine notifications are read this often (Tradetron keeps only the last 24 hours, so the

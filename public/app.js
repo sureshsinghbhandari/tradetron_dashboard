@@ -1444,6 +1444,7 @@ function notifParams(extra = {}) {
   const since = NOTIF_RANGES[ui.notif.range]?.since;
   if (since) p.set('since', since);
   if (ui.notif.type) p.set('sub_category', ui.notif.type);
+  if (ui.typeMode !== 'all') p.set('deployment_type', ui.typeMode); // the All / Live Auto / Live Offline switch
   if (ui.search.trim()) p.set('q', ui.search.trim());
   for (const [k, v] of Object.entries(extra)) if (v != null && v !== '') p.set(k, String(v));
   return p;
@@ -1546,7 +1547,7 @@ function notificationsViewHtml(m) {
     </table></div>${more}`;
   }
 
-  const count = notifData ? `${int(notifData.total)} notification${notifData.total === 1 ? '' : 's'}` : '';
+  const count = notifData ? `${int(notifData.total)} notification${notifData.total === 1 ? '' : 's'}${ui.typeMode !== 'all' ? ` · ${TYPES[ui.typeMode]} only` : ''}` : '';
   return `<div class="card notif-card">
     <div class="notif-filters">
       <label><span>Account</span><select data-notif="account">${accountOpts}</select></label>

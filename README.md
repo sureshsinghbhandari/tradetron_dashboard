@@ -12,11 +12,11 @@ official **Developer API**.
 - **By account** view: one tile per account, collapsed at first (click a tile, or Expand all); inside, every deployment with status, open legs, capital, P&L and return; click a deployment to see its positions (symbol, side, qty, entry, LTP or exit, P&L, open or closed)
 - **All positions** view: one sortable table of every leg across all accounts
 - **India / US switch**: see only your Indian (₹) or US ($) strategies, each with its own totals and charts
-- **All / Live Auto / Live Offline switch**: totals, charts and tables for one kind of strategy only (paper ones count only under All). The combined P&L curve for one kind starts from when this version first ran; notifications are not filtered by it
+- **All / Live Auto / Live Offline switch**: totals, charts and tables for one kind of strategy only (paper ones count only under All). The Notifications tab follows it too. The combined P&L curve for one kind starts from when that switch first ran
 - **Notifications** view: Tradetron's engine notifications (status changes, orders, errors) for every account, saved locally so they outlast Tradetron's 24-hour window, with download or save as CSV/JSON named after the strategy
 - **Local API** so your own scripts can read notifications by account or deployment (see [Local API](#local-api-for-your-own-scripts))
 - Live and paper deployments kept apart ("Include paper" switch), "Hide amounts" for screen sharing, light and dark themes
-- Refreshes every 60s in market hours and every 15 min outside them, only while a page is open, staying inside Tradetron's API limits
+- Refreshes every 30s in market hours and every 15 min outside them, only while a page is open, staying inside Tradetron's API limits
 - **Pause** in the header stops refreshing until you click **Resume** (a reload goes on too); **Refresh now** still fetches once. A page nobody uses pauses by itself (see `idlePauseMinutes`)
 
 The keys this dashboard uses **cannot trade**: a Developer API key can only read. It cannot
@@ -208,10 +208,10 @@ npm run demo
 
 | Setting | Default | What it does |
 |---|---|---|
-| `refreshSeconds` | `60` | How often each account refreshes while the market is open |
+| `refreshSeconds` | `30` | How often each account refreshes while the market is open. An account with many strategies may take longer: each key gets 11 calls a minute (`callsPerMinute`) |
 | `offHoursRefreshSeconds` | `900` | The same while the market is closed (15 minutes). It goes by the market of the account's strategies: one with India and US strategies is fast while either is open, but positions of the closed market are then still read only this often, unless their P&L moves. A long wait ends when the market opens, and **Refresh now** works any time. Holidays count as open days |
 | `refreshWhenClosed` | `false` | `false`: an account refreshes only while its page is open in a browser (see `idlePauseMinutes`) or a script asks the local API. With sign-in on, only the accounts of the person whose page is open. `true`: refresh all the time the dashboard runs. On Vercel it is always `false` |
-| `idlePauseMinutes` | `30` | An open page that nobody uses for this many minutes (no click, key, scroll, tap or mouse movement) stops refreshing and says so, to save API calls. Using it again refreshes it at once. `0`: never pause. No effect with `"refreshWhenClosed": true` |
+| `idlePauseMinutes` | `5` | An open page that nobody uses for this many minutes (no click, key, scroll, tap or mouse movement) stops refreshing and says so, to save API calls. Using it again refreshes it at once. `0`: never pause. No effect with `"refreshWhenClosed": true` |
 | `marketHours` | Mon-Fri NSE 09:00-15:45 IST and NYSE 09:30-16:15 New York | A list of sessions: when each market is open. India or US is taken from the time zone. Widen an `end` (e.g. `"23:30"`) for MCX |
 | `timezone` | this computer's | Where "today" starts for the combined P&L curve |
 | `closedDeploymentRefreshMinutes` | `15` | Deployments with no open positions only get their positions re-read this often |

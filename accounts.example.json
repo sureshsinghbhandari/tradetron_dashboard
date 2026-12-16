@@ -5,9 +5,9 @@
     { "name": "HUF", "apiKey": "PASTE_THE_WHOLE_KEY_HERE", "enabled": false }
   ],
 
-  "refreshSeconds": 60,
+  "refreshSeconds": 30,
   "offHoursRefreshSeconds": 900,
-  "idlePauseMinutes": 30,
+  "idlePauseMinutes": 5,
   "closedDeploymentRefreshMinutes": 15,
   "dailyCallBudget": 9000,
   "marketHours": [

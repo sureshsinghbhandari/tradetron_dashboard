@@ -103,3 +103,10 @@ export function liveKind(type) {
   if (/offline/i.test(type || '')) return 'offline';
   return /auto/i.test(type || '') ? 'auto' : null;
 }
+
+/** 'paper', 'auto' or 'offline' for a deployment, listed now or remembered (paper by type or broker); null if unknown. */
+export function deploymentKind(d) {
+  if (!d) return null;
+  if (d.isPaper || /paper/i.test(`${d.type || ''} ${d.broker || ''}`)) return 'paper';
+  return liveKind(d.type);
+}

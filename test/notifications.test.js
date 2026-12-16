@@ -153,6 +153,32 @@ test('dashboard query: by deployment id or name, default file name is the script
   assert.equal(lastHour.default_filename, `All US accounts_All strategies_${fileStamp(Date.parse('2026-12-10T13:00:00Z'), config.timezone)}_${fileStamp(Date.parse('2026-12-10T14:30:00Z'), config.timezone)}`);
 });
 
+test('dashboard query: deployment_type keeps Live Auto or Live Offline strategies only', async () => {
+  const market = new DemoMarket();
+  const config = await loadConfig({ demo: true });
+  config.accounts = market.accountList();
+  const dash = new Dashboard(config, { clientFactory: (a) => market.clientFor(a), persist: false });
+  await Promise.allSettled(dash.workers.map((w) => w.cycle()));
+  const kindOf = (r) => {
+    const d = dash.findDeployment(r.deployment_id)?.d;
+    return d.isPaper ? 'paper' : /offline/i.test(d.type) ? 'offline' : 'auto';
+  };
+  const ask = (extra) => dash.queryNotifications(new URLSearchParams({ market: 'IN', ...extra }));
+  const all = await ask({});
+  const auto = await ask({ deployment_type: 'auto' });
+  const offline = await ask({ deployment_type: 'Live Offline' });
+  const paper = await ask({ deployment_type: 'paper' });
+  assert.ok(auto.total > 0 && offline.total > 0, `auto ${auto.total}, offline ${offline.total}`);
+  assert.equal(auto.total + offline.total + paper.total, all.total);
+  assert.ok(auto.notifications.every((r) => kindOf(r) === 'auto'));
+  assert.ok(offline.notifications.every((r) => kindOf(r) === 'offline'));
+  assert.deepEqual(offline.filters.deployment_type, ['offline']);
+  assert.match(offline.default_filename, /^All India accounts_All Live Offline strategies_\d{8}-\d{4}_\d{8}-\d{4}$/);
+  const both = await ask({ deployment_type: 'auto,offline' });
+  assert.equal(both.total, auto.total + offline.total);
+  await assert.rejects(ask({ deployment_type: 'swing' }), (err) => err.status === 400 && /auto, offline or paper/.test(err.message));
+});
+
 test('export name is Account_Strategy_from_to', () => {
   const name = exportName({
     account: 'AcmeCC10',

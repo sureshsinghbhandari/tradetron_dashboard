@@ -9,8 +9,8 @@ const us = (open) => ({ name: 'US (NYSE)', timezone: 'America/New_York', days: o
 const row = (id, currency) => ({ deployment_id: id, name: `S${id}`, deployment_type: 'Live Auto', status: 'Live-Entered', broker: 'X', open_positions: 2, total_positions: 2, capital: 1000, pnl: 10, all_pnl: 20, currency_code: currency, own: true });
 
 /** One login with the given strategies; records which positions are read. */
-async function make(rows, marketHours) {
-  const config = { ...(await loadConfig({ demo: true })), refreshSeconds: 60, offHoursRefreshSeconds: 900, closedDeploymentRefreshMinutes: 1, marketHours, accounts: [{ id: 'a', name: 'A', apiKey: 'ttk_fake' }] };
+async function make(rows, marketHours, settings = {}) {
+  const config = { ...(await loadConfig({ demo: true })), refreshSeconds: 60, offHoursRefreshSeconds: 900, closedDeploymentRefreshMinutes: 1, marketHours, accounts: [{ id: 'a', name: 'A', apiKey: 'ttk_fake' }], ...settings };
   const read = [];
   const client = {
     get: async (url) => {
@@ -70,6 +70,19 @@ test('with every market closed, each refresh reads all positions', async () => {
   const { after } = await make([row('1', 'INR'), row('2', 'USD')], [india(false), us(false)]);
   await after(0);
   assert.deepEqual(await after(14.9), ['1', '2']);
+});
+
+test('with a 30-second refresh, "every minute" is every minute, not every 90 seconds', async () => {
+  const closed = { ...row('1', 'INR'), open_positions: 0 };
+  const { w, after } = await make([closed], [india(true), us(false)], { refreshSeconds: 30, notificationsRefreshSeconds: 60 });
+  await after(0);
+  assert.deepEqual(await after(0.5), [], 'half a minute ago: not yet');
+  assert.deepEqual(await after(58 / 60), ['1'], 'just under a minute ago: on this refresh, not the next one');
+  const now = Date.now();
+  w.notif.lastFetchedMs = now - 31_000;
+  assert.equal(w.notificationsDue(now, false), false);
+  w.notif.lastFetchedMs = now - 58_000;
+  assert.equal(w.notificationsDue(now, false), true);
 });
 
 test('a long wait ends when the market opens', async () => {

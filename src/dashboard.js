@@ -4,7 +4,7 @@ import { BudgetExhaustedError, RateLimiter } from './limiter.js';
 import { normalizeDeploymentsPage, normalizePositions } from './normalize.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { DeploymentRegistry, exportName, fileStamp, freePath, localTime, marketOfCurrency, NotificationStore, parseImport, parseTime, renderFile, safeFileName } from './notifications.js';
-import { BUCKETS, PnlHistory } from './history.js';
+import { BUCKETS, deploymentKind, PnlHistory } from './history.js';
 import { UsageStore } from './usage.js';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -83,6 +83,21 @@ function isSessionOpen(s, now) {
 }
 
 const legsKey = (d) => `${d.pnl}|${d.openPositions}`;
+
+const KIND_LABELS = { auto: 'Live Auto', offline: 'Live Offline', paper: 'Paper' };
+
+/** deployment_type=auto,offline ("Live Auto", "LIVE OFFLINE" and paper work too): a set of kinds, or null for all. */
+function deploymentKinds(param) {
+  const wanted = String(param || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!wanted.length) return null;
+  return new Set(
+    wanted.map((w) => {
+      const kind = /paper/i.test(w) ? 'paper' : /offline/i.test(w) ? 'offline' : /auto/i.test(w) ? 'auto' : null;
+      if (!kind) throw Object.assign(new Error(`deployment_type "${w}" is not auto, offline or paper`), { status: 400 });
+      return kind;
+    }),
+  );
+}
 
 class AccountWorker {
   constructor(account, config, { client, usage, onUpdate, store, registry }) {
@@ -297,7 +312,15 @@ class AccountWorker {
     const still = !p.error && !p.locked && this.legsFor.get(d.id) === legsKey(d) && !isMarketOpen(this.sessionsFor(d));
     if (still && now - p.fetchedAtMs + this.refreshEveryMs() < this.config.offHoursRefreshSeconds * 1000) return false;
     if (d.openPositions == null || d.openPositions > 0) return true;
-    return now - p.fetchedAtMs > this.config.closedDeploymentRefreshMinutes * 60_000;
+    return this.dueNear(p.fetchedAtMs, now, this.config.closedDeploymentRefreshMinutes * 60_000);
+  }
+
+  /**
+   * Due on the refresh nearest to `every` after `lastMs`, not the one after it: a read ends a little
+   * later in its cycle than the check runs, so "every minute" with a 30-second refresh would be 90 seconds.
+   */
+  dueNear(lastMs, now, every) {
+    return now - lastMs + this.refreshEveryMs() / 2 >= every;
   }
 
   async cycle() {
@@ -376,7 +399,7 @@ class AccountWorker {
   notificationsDue(now, force) {
     if (!this.store || this.notif.missingScope) return false;
     if (force || !this.notif.lastFetchedMs) return true;
-    return now - this.notif.lastFetchedMs >= this.config.notificationsRefreshSeconds * 1000;
+    return this.dueNear(this.notif.lastFetchedMs, now, this.config.notificationsRefreshSeconds * 1000);
   }
 
   /** Which deployment a notification is about, for storing its name and market with it. */
@@ -583,6 +606,7 @@ export class Dashboard {
     }
     const market = String(get('market')).toUpperCase();
     if (market && !['IN', 'US'].includes(market)) throw Object.assign(new Error('market must be IN or US'), { status: 400 });
+    const depKinds = deploymentKinds(get('deployment_type'));
 
     // asked to, or nobody had the page open for a while: read what is new before answering
     const late = (w) => this.config.onDemand && w.status === 'ok' && !w.notif.missingScope && w.isOld(w.notif.lastFetchedMs);
@@ -616,6 +640,8 @@ export class Dashboard {
         sinceMs,
         untilMs,
         market: market || null,
+        // the type switch on the page (Live Auto / Live Offline): by the strategy's type, listed now or remembered
+        keep: depKinds ? (r) => depKinds.has(deploymentKind(r.deployment_id != null ? this.findDeployment(r.deployment_id)?.d : null)) : null,
         modules: list('module'),
         categories: list('category'),
         subCategories: list('sub_category'),
@@ -639,6 +665,7 @@ export class Dashboard {
       strategyName = found?.d.name || rows[0]?.deployment_name || `Deployment ${id}`;
       accountName = found?.worker.account.name || rows[0]?.account_name || accountName;
     } else if (get('strategy') && depNames.size === 1) strategyName = [...depNames][0];
+    else if (depKinds?.size === 1) strategyName = `All ${KIND_LABELS[[...depKinds][0]]} strategies`;
     if (!accountName) accountName = market ? `All ${market === 'IN' ? 'India' : 'US'} accounts` : 'All accounts';
     const now = Date.now();
     const fromMs = sinceMs ?? (first ? Date.parse(first) : now);
@@ -661,6 +688,7 @@ export class Dashboard {
         since: sinceMs != null ? new Date(sinceMs).toISOString() : null,
         until: untilMs != null ? new Date(untilMs).toISOString() : null,
         market: market || null,
+        deployment_type: depKinds ? [...depKinds] : null,
       },
       facets,
       collection: workers.map((w) => ({

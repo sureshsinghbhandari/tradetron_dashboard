@@ -373,13 +373,13 @@ export class NotificationStore {
   }
 
   /**
-   * filter: { accountIds, deploymentIds:Set, strategy, sinceMs, untilMs, market, modules:Set,
+   * filter: { accountIds, deploymentIds:Set, strategy, sinceMs, untilMs, market, keep(record), modules:Set,
    *           categories:Set, subCategories:Set, kinds:Set, churn: true|false|null, q,
    *           order: 'asc'|'desc', limit, offset }
    * enrich(record) may fill deployment_name / market for records stored before they were known.
    */
   async query(filter, enrich = (r) => r) {
-    const { accountIds, deploymentIds, strategy, sinceMs, untilMs, market, modules, categories, subCategories, kinds, churn, q } = filter;
+    const { accountIds, deploymentIds, strategy, sinceMs, untilMs, market, keep, modules, categories, subCategories, kinds, churn, q } = filter;
     const sinceIso = sinceMs != null ? new Date(sinceMs).toISOString() : null;
     const untilIso = untilMs != null ? new Date(untilMs).toISOString() : null;
     const strat = strategy ? strategy.toLowerCase() : null;
@@ -396,6 +396,7 @@ export class NotificationStore {
           if (deploymentIds && !deploymentIds.has(String(stored.deployment_id))) continue;
           const r = deriveFields(enrich({ ...stored }));
           if (market && r.market && r.market !== market) continue;
+          if (keep && !keep(r)) continue;
           if (strat && !String(r.deployment_name || '').toLowerCase().includes(strat)) continue;
           base.push(r);
         }
