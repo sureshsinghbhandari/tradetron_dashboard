@@ -41,22 +41,25 @@ export class PnlHistory {
     }
   }
 
-  /** accounts: [{ id, deployments: [{ pnl, currency, isPaper }] }] */
+  /** accounts: [{ id, deployments: [{ pnl, currency, isPaper, type }] }] */
   sample(accounts, now = Date.now()) {
     this.rollover();
     const last = this.points[this.points.length - 1];
     if (last && now - last.t < this.minIntervalMs) return;
 
-    const point = { t: now, live: {}, paper: {}, byAccount: {} };
+    const point = { t: now, ...emptyBuckets(), byAccount: {} };
     let any = false;
     for (const a of accounts) {
-      const acc = { live: {}, paper: {} };
+      const acc = emptyBuckets();
       for (const d of a.deployments) {
         if (d.pnl == null) continue;
         any = true;
-        const bucket = d.isPaper ? 'paper' : 'live';
-        point[bucket][d.currency] = round2((point[bucket][d.currency] || 0) + d.pnl);
-        acc[bucket][d.currency] = round2((acc[bucket][d.currency] || 0) + d.pnl);
+        // live ones are also added up by type, for the Live Auto / Live Offline switch
+        const buckets = d.isPaper ? ['paper'] : ['live', liveKind(d.type)].filter(Boolean);
+        for (const bucket of buckets) {
+          point[bucket][d.currency] = round2((point[bucket][d.currency] || 0) + d.pnl);
+          acc[bucket][d.currency] = round2((acc[bucket][d.currency] || 0) + d.pnl);
+        }
       }
       point.byAccount[a.id] = acc;
     }
@@ -90,3 +93,13 @@ export class PnlHistory {
 }
 
 const round2 = (n) => Math.round(n * 100) / 100;
+
+/** The buckets of one point of the curve: live (auto + offline + any other live type), paper, and live by type. */
+export const BUCKETS = ['live', 'paper', 'auto', 'offline'];
+const emptyBuckets = () => Object.fromEntries(BUCKETS.map((b) => [b, {}]));
+
+/** 'auto' or 'offline' from a Tradetron deployment type such as "LIVE AUTO"; null for any other. */
+export function liveKind(type) {
+  if (/offline/i.test(type || '')) return 'offline';
+  return /auto/i.test(type || '') ? 'auto' : null;
+}

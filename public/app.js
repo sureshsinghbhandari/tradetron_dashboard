@@ -27,6 +27,8 @@ const ui = {
   paperMode: ['on', 'off'].includes(saved.paperMode) ? saved.paperMode : 'auto',
   // 'IN' or 'US' once the user picks; until then the market with more deployments
   marketMode: ['IN', 'US'].includes(saved.marketMode) ? saved.marketMode : 'auto',
+  // the switch next to it: every strategy, or only Live Auto or Live Offline ones
+  typeMode: ['auto', 'offline'].includes(saved.typeMode) ? saved.typeMode : 'all',
   privacy: saved.privacy ?? false,
   openOnly: saved.openOnly ?? false,
   view: ['positions', 'notifications', 'strategies'].includes(saved.view) ? saved.view : 'accounts',
@@ -51,6 +53,7 @@ function persistUi() {
     JSON.stringify({
       paperMode: ui.paperMode,
       marketMode: ui.marketMode,
+      typeMode: ui.typeMode,
       privacy: ui.privacy,
       openOnly: ui.openOnly,
       view: ui.view,
@@ -97,10 +100,23 @@ function accountInMarket(a, mk) {
 
 /** Are paper deployments counted right now? */
 function includePaper() {
+  if (ui.typeMode !== 'all') return false; // paper is neither Live Auto nor Live Offline
   if (ui.paperMode === 'on') return true;
   if (ui.paperMode === 'off') return false;
   return autoPaper;
 }
+
+const TYPES = { auto: 'Live Auto', offline: 'Live Offline' };
+
+/** 'auto' or 'offline' for a live deployment, from its Tradetron type ("LIVE AUTO"); 'paper'; null for another type. */
+function depKind(d) {
+  if (d.isPaper || /paper/i.test(d.type || '')) return 'paper';
+  if (/offline/i.test(d.type || '')) return 'offline';
+  return /auto/i.test(d.type || '') ? 'auto' : null;
+}
+/** Does the type switch in the header keep this deployment? */
+const typeShown = (d) => ui.typeMode === 'all' || depKind(d) === ui.typeMode;
+
 let serverDown = false;
 const memo = new Map();
 
@@ -217,8 +233,9 @@ function sumOpen(list) {
 function buildModel(s) {
   const mk = currentMarket();
   const accounts = s.accounts.filter((a) => accountInMarket(a, mk)).map((a) => {
-    const deps = a.deployments
-      .filter((d) => (depMarket(d, a) || mk) === mk)
+    const inMarket = a.deployments.filter((d) => (depMarket(d, a) || mk) === mk);
+    const deps = inMarket
+      .filter(typeShown)
       .map((d) => ({ ...d, accountId: a.id, accountName: a.name, key: `${a.id}:${d.id}` }));
     const inc = deps.filter((d) => includePaper() || !d.isPaper);
     return {
@@ -231,8 +248,12 @@ function buildModel(s) {
       open: sumOpen(inc),
       running: inc.filter(isRunning).length,
       paperCount: deps.filter((d) => d.isPaper).length,
+      otherTypes: inMarket.length - deps.length,
     };
   });
+  // with Live Auto or Live Offline picked, an account that has only the other kind is left out
+  // (one with no strategies at all stays: it may be one that needs attention)
+  if (ui.typeMode !== 'all') accounts.splice(0, accounts.length, ...accounts.filter((a) => a.deps.length || !a.otherTypes));
   const inc = accounts.flatMap((a) => a.inc);
   const primary = MARKETS[mk].currency;
   return {
@@ -296,6 +317,13 @@ function setHeld(on) {
     render();
     updateClock();
   } else poll();
+}
+
+function setTypeMode(mode) {
+  ui.typeMode = mode;
+  persistUi();
+  memo.clear();
+  render();
 }
 
 function renderPauseButton() {
@@ -419,11 +447,23 @@ function render() {
   const marketDeps = state.accounts.filter((a) => accountInMarket(a, currentMarket())).flatMap((a) => a.deployments.filter((d) => (depMarket(d, a) || currentMarket()) === currentMarket()));
   autoPaper = marketDeps.length > 0 && marketDeps.every((d) => d.isPaper);
   $('#optPaper').checked = includePaper();
+  $('#optPaper').disabled = ui.typeMode !== 'all';
+  $('#optPaper').closest('label').title =
+    ui.typeMode === 'all' ? 'Add paper-trading deployments to totals and charts' : `Paper deployments are not ${TYPES[ui.typeMode]}: pick All to include them`;
+  const kinds = { auto: 0, offline: 0 };
+  for (const d of marketDeps) if (depKind(d) in kinds) kinds[depKind(d)] += 1;
+  document.querySelectorAll('#typeSwitch [data-type]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.type === ui.typeMode));
+    const count = b.querySelector('.count');
+    if (count) count.textContent = kinds[b.dataset.type];
+    b.title = b.dataset.type === 'all' ? 'Every strategy' : `${kinds[b.dataset.type]} ${TYPES[b.dataset.type]} deployment${kinds[b.dataset.type] === 1 ? '' : 's'}`;
+  });
 
   const model = buildModel(state);
   lastModel = model;
   const dataSig = JSON.stringify([
     currentMarket(),
+    ui.typeMode,
     includePaper(),
     state.accounts.map((a) => [a.id, a.status, a.error, a.warning, a.lastUpdated, a.deployments]),
   ]);
@@ -433,7 +473,7 @@ function render() {
   // a closed section has no width to draw a chart in, so its chart waits until it is opened
   if (ui.sections.accounts) renderIf('accountsChart', dataSig + innerWidth, () => renderAccountsChart($('#chartAccounts'), model));
   if (ui.sections.intraday) {
-    renderIf('intraday', JSON.stringify([includePaper(), model.primary, history?.points?.length, history?.points?.at(-1), innerWidth]), () =>
+    renderIf('intraday', JSON.stringify([ui.typeMode, includePaper(), model.primary, history?.points?.length, history?.points?.at(-1), innerWidth]), () =>
       renderIntraday($('#chartIntraday'), model),
     );
   }
@@ -546,7 +586,7 @@ function renderSections(m) {
     button.querySelector('.caret').classList.toggle('open', open);
     document.getElementById(button.getAttribute('aria-controls')).hidden = !open;
   }
-  const scope = `${includePaper() ? 'live + paper' : 'live deployments'}, ${m.primary}`;
+  const scope = `${ui.typeMode !== 'all' ? `${TYPES[ui.typeMode]} only` : includePaper() ? 'live + paper' : 'live deployments'}, ${m.primary}`;
   $('#accountsCaption').textContent = `Reported by Tradetron, ${scope}`;
   $('#intradayCaption').textContent = `Sampled while the dashboard is open, ${scope}`;
   // an account that needs attention is named here too, so closing the section doesn't hide it
@@ -564,7 +604,9 @@ function renderSummary(m) {
   const total = m.pnl[cur];
   const others = Object.entries(m.pnl).filter(([c]) => c !== cur);
   const roi = total != null && m.capital[cur] ? total / m.capital[cur] : null;
-  const scope = includePaper()
+  const scope = ui.typeMode !== 'all'
+    ? `${TYPES[ui.typeMode]} deployments`
+    : includePaper()
     ? ui.paperMode === 'auto'
       ? 'Paper deployments (no live ones yet)'
       : 'Live and paper deployments'
@@ -777,7 +819,8 @@ function renderIntraday(el, m) {
   const cur = m.primary;
   const pts = (history?.points || [])
     .map((p) => {
-      const live = p.live?.[cur];
+      // with Live Auto or Live Offline picked, that part of the live total (kept since this version)
+      const live = (ui.typeMode === 'all' ? p.live : p[ui.typeMode])?.[cur];
       const paper = p.paper?.[cur];
       if (live == null && !(includePaper() && paper != null)) return null;
       return { t: p.t, v: (live || 0) + (includePaper() ? paper || 0 : 0) };
@@ -974,7 +1017,7 @@ function strategiesViewHtml() {
       ...a.deployments.map((d) => ({ a, d, market: depMarket(d, a), listed: true })),
       ...(seenBefore[a.id] || []).filter((d) => !ids.has(String(d.id))).map((d) => ({ a, d, market: d.market, listed: false })),
     ];
-    all.push(...rows);
+    all.push(...rows.filter((r) => typeShown(r.d)));
     if (!rows.length) empties.push(a);
   }
   const counts = { all: all.length, IN: all.filter((r) => r.market === 'IN').length, US: all.filter((r) => r.market === 'US').length };
@@ -1097,6 +1140,11 @@ function strategiesViewHtml() {
 /** Shown when the selected market has no deployments in any account. */
 function emptyMarketHtml(m) {
   if (m.accounts.some((a) => a.deps.length) || !state.accounts.length) return '';
+  if (ui.typeMode !== 'all' && lastModel?.accounts) {
+    const kind = TYPES[ui.typeMode];
+    return `<div class="card" style="padding:18px 22px;margin-bottom:14px"><h2 style="margin:0 0 6px">No ${kind} deployments in ${MARKETS[m.market].label}</h2>
+      <p class="muted" style="margin:0">The type switch at the top shows only ${kind} strategies. <button type="button" class="linkish" data-action="type-all">Show all strategies</button></p></div>`;
+  }
   const label = MARKETS[m.market].label;
   const other = m.market === 'IN' ? 'US' : 'India';
   return `<div class="card" style="padding:18px 22px;margin-bottom:14px">
@@ -1833,6 +1881,7 @@ function bindControls() {
     memo.clear();
     render();
   });
+  document.querySelectorAll('#typeSwitch [data-type]').forEach((b) => b.addEventListener('click', () => setTypeMode(b.dataset.type)));
   document.querySelectorAll('#marketSwitch [data-market]').forEach((b) =>
     b.addEventListener('click', () => {
       if (ui.marketMode !== b.dataset.market) {
@@ -1915,6 +1964,7 @@ function handleAction(target, ev) {
   const action = target.dataset.action;
   if (action === 'refresh-all') return requestRefresh({}, target);
   if (action === 'pause') return setHeld(!held);
+  if (action === 'type-all') return setTypeMode('all');
   if (action === 'refresh-dep') {
     ev.stopPropagation();
     return requestRefresh({ accountId: target.dataset.account, deploymentId: target.dataset.dep }, target);

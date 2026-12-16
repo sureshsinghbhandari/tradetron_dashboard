@@ -4,7 +4,7 @@ import { BudgetExhaustedError, RateLimiter } from './limiter.js';
 import { normalizeDeploymentsPage, normalizePositions } from './normalize.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { DeploymentRegistry, exportName, fileStamp, freePath, localTime, marketOfCurrency, NotificationStore, parseImport, parseTime, renderFile, safeFileName } from './notifications.js';
-import { PnlHistory } from './history.js';
+import { BUCKETS, PnlHistory } from './history.js';
 import { UsageStore } from './usage.js';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -817,7 +817,7 @@ export class Dashboard {
         is_paper: Boolean(d.isPaper),
       })),
       // Seen before, not in Tradetron's current lists because the account is set to the other region now.
-      seen_before: this.otherRegion(w).map((d) => ({ id: d.id, name: d.name, currency: d.currency, market: d.market, last_seen: d.last_seen })),
+      seen_before: this.otherRegion(w).map((d) => ({ id: d.id, name: d.name, type: d.type, currency: d.currency, market: d.market, last_seen: d.last_seen })),
     }));
   }
 
@@ -893,12 +893,12 @@ export class Dashboard {
     const add = (a, b) => Math.round(((a || 0) + b) * 100) / 100;
     const points = [];
     for (const p of h.points) {
-      const point = { t: p.t, live: {}, paper: {}, byAccount: {} };
+      const point = { t: p.t, ...Object.fromEntries(BUCKETS.map((b) => [b, {}])), byAccount: {} };
       let any = false;
       for (const [id, acc] of Object.entries(p.byAccount || {})) {
         if (!ids.has(id)) continue;
         point.byAccount[id] = acc;
-        for (const bucket of ['live', 'paper']) {
+        for (const bucket of BUCKETS) {
           for (const [cur, v] of Object.entries(acc?.[bucket] || {})) {
             point[bucket][cur] = add(point[bucket][cur], v);
             any = true;

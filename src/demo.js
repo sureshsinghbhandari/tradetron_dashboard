@@ -50,7 +50,7 @@ const ACCOUNTS = [
     noEventsScope: true,
     perPage: 10,
     deployments: [
-      { name: 'Nifty Positional Strangle', type: 'Live Auto', status: 'Live-Entered', capital: 400000, legs: [
+      { name: 'Nifty Positional Strangle', type: 'Live Offline', status: 'Live-Entered', capital: 400000, legs: [
         ['NIFTY 29DEC26 25500 CE', 'NFO', 'SELL', 195, 118.0, 'open'],
         ['NIFTY 29DEC26 23500 PE', 'NFO', 'SELL', 195, 102.4, 'open'],
         ['NIFTY 22DEC26 24000 PE', 'NFO', 'SELL', 65, 60.0, 'closed', 21.5],
@@ -90,7 +90,7 @@ const ACCOUNTS = [
     market: 'US',
     perPage: 10,
     deployments: [
-      { name: 'SPX 0DTE Iron Fly', type: 'Live Auto', status: 'Live-Entered', capital: 25000, legs: [
+      { name: 'SPX 0DTE Iron Fly', type: 'Live Offline', status: 'Live-Entered', capital: 25000, legs: [
         ['OPTIDX_SPX_10DEC2026_CE_6050', 'CBOE', 'SELL', 100, 18.4, 'open'],
         ['OPTIDX_SPX_10DEC2026_PE_6050', 'CBOE', 'SELL', 100, 17.1, 'open'],
         ['OPTIDX_SPX_10DEC2026_CE_6100', 'CBOE', 'BUY', 100, 3.2, 'open'],
@@ -194,13 +194,13 @@ export class DemoMarket {
     return round(d.legs.reduce((s, l) => s + DemoMarket.legPnl(l), 0));
   }
 
-  /** Today's P&L per bucket and currency: { live: { INR, USD }, paper: { INR, USD } } */
+  /** Today's P&L per bucket and currency: { paper: { INR, USD }, auto: {...}, offline: {...} } */
   totals() {
-    const out = { live: {}, paper: {} };
+    const out = { paper: {}, auto: {}, offline: {} };
     for (const a of this.accounts) {
       for (const d of a.deployments) {
         const cur = d.currency;
-        const bucket = /paper/i.test(d.type) ? 'paper' : 'live';
+        const bucket = /paper/i.test(d.type) ? 'paper' : /offline/i.test(d.type) ? 'offline' : 'auto';
         out[bucket][cur] = (out[bucket][cur] || 0) + DemoMarket.deploymentPnl(d);
       }
     }
@@ -215,13 +215,13 @@ export class DemoMarket {
     const n = Math.floor((end - open) / 120_000) + 1;
     const target = this.totals();
     const scale = { INR: 2600, USD: 90 };
-    const points = Array.from({ length: n }, (_, i) => ({ t: open + i * 120_000, live: {}, paper: {}, byAccount: Object.fromEntries(accountIds.map((id) => [id, {}])) }));
-    for (const bucket of ['live', 'paper']) {
+    const points = Array.from({ length: n }, (_, i) => ({ t: open + i * 120_000, live: {}, paper: {}, auto: {}, offline: {}, byAccount: Object.fromEntries(accountIds.map((id) => [id, {}])) }));
+    for (const bucket of ['auto', 'offline', 'paper']) {
       for (const [cur, end] of Object.entries(target[bucket])) {
         let walk = 0;
         const raw = [];
         for (let i = 0; i < n; i++) {
-          walk += (r() - (bucket === 'live' ? 0.48 : 0.5)) * (scale[cur] || 1000) * (bucket === 'live' ? 1 : 0.2);
+          walk += (r() - (bucket === 'paper' ? 0.5 : 0.48)) * (scale[cur] || 1000) * (bucket === 'paper' ? 0.2 : 0.7);
           raw.push(walk);
         }
         raw.forEach((v, i) => {
@@ -229,6 +229,8 @@ export class DemoMarket {
         });
       }
     }
+    for (const p of points) for (const [cur, v] of Object.entries(p.auto)) p.live[cur] = round(v + (p.offline[cur] || 0));
+    for (const p of points) for (const [cur, v] of Object.entries(p.offline)) p.live[cur] ??= v;
     return points;
   }
 
