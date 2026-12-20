@@ -13,6 +13,7 @@
     "demo:vercel": "node scripts/vercel-demo.js",
     "probe": "node --env-file-if-exists=.env scripts/probe.js",
     "test": "node --test test/*.test.js",
-    "check": "node --env-file-if-exists=.env scripts/check-accounts.js"
+    "check": "node --env-file-if-exists=.env scripts/check-accounts.js",
+    "probe:quotes": "node scripts/probe-quotes.js"
   }
 }

@@ -492,6 +492,7 @@ function render() {
     ui.typeMode,
     includePaper(),
     state.accounts.map((a) => [a.id, a.status, a.error, a.warning, a.lastUpdated, a.fromSaved, a.offline, a.deployments]),
+    state.live,
   ]);
 
   renderSections(model);
@@ -618,6 +619,17 @@ function renderSections(m) {
 
 /* ---------- today's P&L at the top */
 
+/** "Index NIFTY 24,512 · BANKNIFTY 52,100" from the broker, when one is set up on this PC. */
+function indexLine(cur) {
+  const live = state?.live;
+  if (!live) return '';
+  const items = Object.entries(live.indices?.[cur === 'USD' ? 'USD' : 'INR'] || {});
+  const broker = live.status?.[cur === 'USD' ? 'USD' : 'INR'];
+  const err = broker?.error ? ` <span class="neg" title="${esc(broker.error)}">· ${esc(broker.broker)} not answering</span>` : '';
+  if (!items.length && !err) return '';
+  return `<div class="sub" style="margin-top:4px">Live ${items.map(([n, v]) => `${esc(n)} <span class="amt live" style="font-weight:600">${price(v.price)}</span>`).join(' · ')}${err}</div>`;
+}
+
 function renderHero(m) {
   const cur = m.primary;
   const total = m.pnl[cur];
@@ -640,6 +652,7 @@ function renderHero(m) {
     ${others.length ? `<div class="others amt">${others.map(([c, v]) => `<span class="${tone(v)}">${money(v, c, { sign: true })}</span>`).join(' · ')}</div>` : ''}
     <div class="sub">${scope} across ${m.accounts.length} account${m.accounts.length === 1 ? '' : 's'}${hidden}</div>
     ${m.allPnl[cur] != null ? `<div class="sub" style="margin-top:4px">Overall P&amp;L <span class="amt ${tone(m.allPnl[cur])}" style="font-weight:600">${money(m.allPnl[cur], cur, { sign: true })}</span></div>` : ''}
+    ${indexLine(cur)}
     ${monthPnl != null ? `<div class="sub" style="margin-top:4px" title="${esc(`Added up from ${days} trading day${days === 1 ? '' : 's'} this dashboard has saved; a day it did not see is missing.`)}">${monthName} P&amp;L <span class="amt ${tone(monthPnl)}" style="font-weight:600">${money(monthPnl, cur, { sign: true })}</span>${monthRatio != null ? ` · ROI <span class="${tone(monthRatio)}" style="font-weight:600">${pct(monthRatio)}</span>` : ''}</div>` : ''}
     </div>`;
 }
@@ -1200,7 +1213,7 @@ function legCells(l, cur, cols) {
     ${cols.side ? `<td class="l-side">${side}</td>` : ''}
     <td class="num l-qty" data-label="Qty">${int(l.qty)}${l.lots != null ? `<span class="dim"> (${int(l.lots)} lot${l.lots === 1 ? '' : 's'})</span>` : ''}</td>
     ${cols.entry ? `<td class="num l-entry" data-label="Entry">${price(l.entryPrice)}</td>` : ''}
-    ${cols.ltp || cols.exit ? `<td class="num l-mark" data-label="${markLabel}">${price(mark)}</td>` : ''}
+    ${cols.ltp || cols.exit ? `<td class="num l-mark" data-label="${markLabel}">${l.live ? `<span class="live" title="${esc(`Live from your broker at ${clock(l.live.at)}. Tradetron's own LTP: ${price(mark)}${l.live.bid != null ? ` · bid ${price(l.live.bid)} / ask ${price(l.live.ask)}` : ''}`)}">${price(l.live.price)}</span>` : price(mark)}</td>` : ''}
     <td class="num amt l-pnl ${tone(l.pnl)}">${money(l.pnl, cur, { sign: true, decimals: 2 })}</td>
     <td class="l-status">${l.status === 'open' ? pill('good', 'Open') : l.status === 'closed' ? pill('neutral', 'Closed') : '<span class="dim">—</span>'}</td>`;
 }

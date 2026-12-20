@@ -7,6 +7,7 @@ import { DeploymentRegistry, exportName, fileStamp, freePath, localTime, marketO
 import { BUCKETS, deploymentKind, PnlHistory } from './history.js';
 import { UsageStore } from './usage.js';
 import { dateIn, isTradingDay, PositionStore } from './positions.js';
+import { parseOption } from './quotes.js';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -957,6 +958,48 @@ export class Dashboard {
     if (ready.length) this.history.sample(ready.map((w) => ({ id: w.account.id, deployments: [...w.deployments.values()] })));
   }
 
+  /** Live broker prices (this PC only): a QuoteService from src/quotes.js, or null. */
+  setQuotes(service) {
+    this.quotes = service;
+  }
+
+  /** Adds `live` to the open legs the brokers priced, and the underlyings' prices; asks for what a page now shows. */
+  addLivePrices(accounts) {
+    const q = this.quotes;
+    const indices = { INR: {}, USD: {} };
+    const ask = { INR: new Set(), USD: new Set() };
+    const legsOf = (d) => (d.positions?.legs || []).filter((l) => l.status === 'open');
+    for (const a of accounts) {
+      for (const d of a.deployments) {
+        const cur = d.currency === 'USD' ? 'USD' : 'INR';
+        if (!q.enabled(cur)) continue;
+        for (const l of legsOf(d)) {
+          ask[cur].add(l.symbol);
+          const o = parseOption(l.symbol);
+          if (o) ask[cur].add(o.underlying);
+        }
+      }
+    }
+    for (const cur of Object.keys(ask)) q.want(cur, [...ask[cur]]);
+    for (const a of accounts) {
+      for (const d of a.deployments) {
+        if (!d.positions?.legs?.length) continue;
+        const cur = d.currency === 'USD' ? 'USD' : 'INR';
+        d.positions = {
+          ...d.positions,
+          legs: d.positions.legs.map((l) => {
+            const live = l.status === 'open' ? q.get(cur, l.symbol) : null;
+            const o = parseOption(l.symbol);
+            const under = o && q.get(cur, o.underlying);
+            if (under) indices[cur][o.underlying] = { price: under.price, at: under.at };
+            return live ? { ...l, live } : l;
+          }),
+        };
+      }
+    }
+    return { indices, status: q.status() };
+  }
+
   getState() {
     let warnings = this.config.configWarnings || [];
     if (this.username != null) {
@@ -965,6 +1008,8 @@ export class Dashboard {
       const others = this.config.accounts.map((a) => a.name).filter((n) => !mine.has(n));
       warnings = warnings.filter((w) => !others.some((n) => w.startsWith(`"${n}":`)));
     }
+    const accounts = this.workers.map((w) => w.snapshot());
+    const live = this.quotes ? this.addLivePrices(accounts) : null;
     return {
       demo: Boolean(this.config.demo),
       hosted: Boolean(this.config.hosted),
@@ -982,7 +1027,8 @@ export class Dashboard {
         sessions: marketSessions(this.config.marketHours),
         marketHours: this.config.marketHours,
       },
-      accounts: this.workers.map((w) => w.snapshot()),
+      accounts,
+      live,
     };
   }
 

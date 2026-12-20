@@ -6,6 +6,7 @@ import { Dashboard } from './src/dashboard.js';
 import { DemoMarket, DEMO_PASSWORD } from './src/demo.js';
 import { createHandler } from './src/http.js';
 import { createTradetronClient } from './src/tradetron.js';
+import { loadQuoteService, parseOption, QuoteService } from './src/quotes.js';
 
 const demo = process.argv.includes('--demo') || process.env.DEMO === '1';
 // --users: the demo accounts belong to two people, to try sign-in
@@ -24,10 +25,22 @@ if (demo) {
   });
   dashboard.history.seed(market.seedHistory(config.accounts.map((a) => a.id)));
   market.seedMonth(dashboard.positions, config.accounts);
+  // made-up broker prices, so the live-price display can be tried
+  const pretend = { name: 'Demo broker', quote: async (list) => new Map(list.map((x, i) => [x, { price: Math.round((parseOption(x) ? 40 + (i % 7) * 13 + (Date.now() / 7000) % 5 : 24500 + (Date.now() / 3000) % 40) * 100) / 100 }])) };
+  dashboard.setQuotes(new QuoteService({ us: pretend, india: pretend, minGapMs: 3000 }));
 } else {
   dashboard = new Dashboard(config, {
     clientFactory: (account) => createTradetronClient({ baseUrl: config.baseUrl, apiKey: account.apiKey }),
   });
+}
+// live broker prices (Tradier, Kotak): only on this PC, never on a server, and only with a brokers.local.json
+if (!demo && !process.env.TT_ACCOUNTS_JSON) {
+  const { service, warning } = await loadQuoteService(path.resolve(ROOT, process.env.TT_BROKERS || 'brokers.local.json'));
+  if (warning) console.warn(`Config warning: ${warning}`);
+  if (service) {
+    dashboard.setQuotes(service);
+    console.log(`Live prices from: ${Object.values(service.status()).map((s) => s.broker).join(', ')}`);
+  }
 }
 const host = process.env.HOST || config.host;
 const portArg = process.argv.find((a) => a.startsWith('--port='));

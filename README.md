@@ -514,6 +514,29 @@ python examples/notifications_client.py --deployment 1000000101 --since today --
   the same as the previous saved day's is taken as a holiday carry-over and left out. Treat it as a floor, not an
   exact figure: the tooltip says how many days it covers and since when.
 
+## Live prices from your broker (this PC only)
+
+Optional. Tradetron's `ltp` on each leg is what is shown by default. If you add a broker's market-data
+details, open legs also show a **live price** (a green dot; hover for Tradetron's own LTP and bid/ask), and
+the headline shows the underlyings (NIFTY, SPY, ...) the open options are on.
+
+1. Copy `brokers.example.json` to `brokers.local.json` (it is in `.gitignore`; never commit it) and fill in:
+   - **US, Tradier**: `token` (your Tradier access token). Real-time option quotes need a Tradier brokerage
+     account; `"sandbox": true` uses the delayed sandbox instead.
+   - **India, Kotak Neo**: `consumerKey` and `baseUrl` (the base URL Kotak's own login answers with; this
+     dashboard does not log in for you). Kotak asks for a new login every day, so `baseUrl` can change.
+2. Run `npm run probe:quotes` (or with option symbols: `npm run probe:quotes -- "NIFTY 29DEC26 24500 CE"`)
+   to see what answers. It prints prices only.
+3. Restart the dashboard. It says "Live prices from: ..." at start.
+
+Read-only market data, no orders. Prices are read only while a page is open, at most every 10 seconds, for the
+open legs on screen. If a broker doesn't answer or a symbol can't be matched, nothing is shown instead of a
+wrong price, and the headline says the broker is not answering. Never used on Vercel.
+
+**Status:** the Tradier part follows Tradier's documented quotes API. The Kotak part follows Kotak's SDK
+documentation, which does not spell out every detail (login address, index tokens, scrip-master columns), so
+check it with `npm run probe:quotes` before trusting it; the index tokens can be changed under `indexTokens`.
+
 ## Saved positions and the offline copy
 
 Every refresh writes what Tradetron reported (strategies and all their positions) to
