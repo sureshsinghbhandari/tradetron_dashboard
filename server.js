@@ -23,6 +23,7 @@ if (demo) {
     historyIntervalMs: 10_000,
   });
   dashboard.history.seed(market.seedHistory(config.accounts.map((a) => a.id)));
+  market.seedMonth(dashboard.positions, config.accounts);
 } else {
   dashboard = new Dashboard(config, {
     clientFactory: (account) => createTradetronClient({ baseUrl: config.baseUrl, apiKey: account.apiKey }),

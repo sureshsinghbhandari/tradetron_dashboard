@@ -1,0 +1,181 @@
+import { mkdir, readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { writeFileAtomic } from './notifications.js';
+
+/**
+ * Positions saved on this computer, one file per account and day:
+ *
+ *   data/positions/<account id>/<YYYY-MM-DD>.json
+ *
+ * Each holds every deployment of the account as last read that day (status, capital, P&L, and
+ * its positions), so that
+ *   - the dashboard opens with the last saved copy when Tradetron can't be reached, and
+ *   - a month's P&L, and so its ROI, can be added up from the days saved.
+ *
+ * A day is the date in the deployment's own market (India: Asia/Kolkata, US: America/New_York), so
+ * an Indian trading day, which runs past midnight in New York, stays one day.
+ */
+
+const FILE = /^(\d{4}-\d{2}-\d{2})\.json$/;
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const round2 = (n) => Math.round(n * 100) / 100;
+/** How many days back are read on start: the month so far and the one before. */
+const LOAD_DAYS = 70;
+/** Days kept with their positions in memory; older ones only keep their P&L. */
+const FULL_DAYS = 3;
+
+/** "2026-12-16" for a moment, as the calendar reads in a time zone. */
+const formats = new Map();
+export function dateIn(timeZone, ms = Date.now()) {
+  try {
+    let f = formats.get(timeZone);
+    if (!f) formats.set(timeZone, (f = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })));
+    return f.format(new Date(ms));
+  } catch {
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+}
+
+/** Is that date a weekday on which one of these market sessions trades? */
+export function isTradingDay(sessions, date) {
+  if (!sessions?.length) return true; // nothing to go by: count it
+  const day = WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()];
+  return sessions.some((s) => (s.days || WEEKDAYS).includes(day));
+}
+
+export class PositionStore {
+  constructor(dir, { persist = true } = {}) {
+    this.dir = dir;
+    this.persist = persist;
+    this.accounts = new Map(); // account id -> Map(date -> { date, updatedAt, deployments: { id: record } })
+    this.writes = Promise.resolve();
+  }
+
+  days(accountId) {
+    let m = this.accounts.get(accountId);
+    if (!m) this.accounts.set(accountId, (m = new Map()));
+    return m;
+  }
+
+  /** Reads the saved days of these accounts (the last couple of months). Never throws. */
+  async load(accountIds) {
+    if (!this.persist) return;
+    const since = dateIn('UTC', Date.now() - LOAD_DAYS * 86_400_000);
+    for (const id of accountIds) {
+      let names;
+      try {
+        names = await readdir(path.join(this.dir, id));
+      } catch {
+        continue;
+      }
+      const dates = names.map((n) => FILE.exec(n)?.[1]).filter((d) => d && d >= since).sort();
+      for (const date of dates) {
+        try {
+          const rec = JSON.parse(await readFile(path.join(this.dir, id, `${date}.json`), 'utf8'));
+          if (rec && typeof rec.deployments === 'object') this.days(id).set(date, { date, updatedAt: rec.updatedAt || null, deployments: rec.deployments });
+        } catch {
+          // a half-written or damaged file: that day is left out
+        }
+      }
+      this.trim(id);
+    }
+  }
+
+  /** Only the newest days keep their positions in memory: older ones are only needed for their P&L. */
+  trim(accountId) {
+    const days = this.days(accountId);
+    const dates = [...days.keys()].sort().reverse();
+    for (const date of dates.slice(FULL_DAYS)) {
+      const rec = days.get(date);
+      for (const d of Object.values(rec.deployments)) delete d.positions;
+    }
+  }
+
+  /** Days made up for the demo: they count towards a month's P&L but are never shown as a saved copy, nor written. */
+  seed(accountId, entries) {
+    const days = this.days(accountId);
+    for (const { date, trading, dep } of entries) {
+      let rec = days.get(date);
+      if (!rec) days.set(date, (rec = { date, updatedAt: null, seeded: true, deployments: {} }));
+      rec.deployments[dep.id] = { ...dep, trading: Boolean(trading) };
+    }
+  }
+
+  /**
+   * What an account looked like when last saved: its deployments (newest day wins for each one, looking back a
+   * few days) and when. null if nothing is saved.
+   */
+  latest(accountId) {
+    const days = this.days(accountId);
+    const dates = [...days.keys()].filter((d) => !days.get(d).seeded).sort().reverse().slice(0, FULL_DAYS);
+    if (!dates.length) return null;
+    const deployments = {};
+    let savedAt = null;
+    for (const date of dates) {
+      const rec = days.get(date);
+      for (const [id, d] of Object.entries(rec.deployments)) deployments[id] ??= { ...d, savedDate: date };
+      if (rec.updatedAt && (!savedAt || rec.updatedAt > savedAt)) savedAt = rec.updatedAt;
+    }
+    return { savedAt, deployments: Object.values(deployments) };
+  }
+
+  /**
+   * Saves what the account looks like now. entries: [{ date, trading, dep }], with the deployment as
+   * the dashboard holds it (positions in dep.positions). Returns when the files are written.
+   */
+  save(accountId, entries, at = Date.now()) {
+    const days = this.days(accountId);
+    const touched = new Set();
+    for (const { date, trading, dep } of entries) {
+      if (!dep?.id) continue;
+      let rec = days.get(date);
+      if (!rec) days.set(date, (rec = { date, updatedAt: null, deployments: {} }));
+      const before = rec.deployments[dep.id];
+      rec.deployments[dep.id] = { ...dep, trading: Boolean(trading), firstPnl: before ? before.firstPnl : dep.pnl ?? null };
+      rec.updatedAt = new Date(at).toISOString();
+      touched.add(date);
+    }
+    this.trim(accountId);
+    if (!this.persist || !touched.size) return this.writes;
+    // writes go one after the other, so two cycles never write the same file at once
+    const jobs = [...touched].map((date) => ({ date, text: JSON.stringify(days.get(date)) }));
+    this.writes = this.writes.then(async () => {
+      try {
+        await mkdir(path.join(this.dir, accountId), { recursive: true });
+        for (const { date, text } of jobs) await writeFileAtomic(path.join(this.dir, accountId, `${date}.json`), text);
+      } catch (err) {
+        console.error(`[positions] could not save ${accountId}: ${err.message}`);
+      }
+    });
+    return this.writes;
+  }
+
+  /**
+   * A deployment's P&L so far in a month ("2026-12"): the last Today's P&L seen on each trading day
+   * saved, added up. A day counts only if it is a trading day, and not if its P&L is exactly the last
+   * saved day's (Tradetron showing yesterday's again on a holiday). null when no day is saved yet.
+   * { key, pnl, days, since }
+   */
+  month(accountId, depId, key) {
+    const days = this.days(accountId);
+    let pnl = 0;
+    let counted = 0;
+    let since = null;
+    let prev = null;
+    for (const date of [...days.keys()].sort()) {
+      const d = days.get(date).deployments[depId];
+      if (!d || d.pnl == null) continue;
+      const carried = d.pnl !== 0 && prev != null && d.pnl === prev;
+      prev = d.pnl;
+      if (!date.startsWith(`${key}-`) || d.trading === false || carried) continue;
+      pnl += d.pnl;
+      counted += 1;
+      since ??= date;
+    }
+    return counted ? { key, pnl: round2(pnl), days: counted, since } : null;
+  }
+
+  async flush() {
+    await this.writes;
+  }
+}

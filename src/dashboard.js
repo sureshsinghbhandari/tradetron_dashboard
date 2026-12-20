@@ -6,6 +6,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { DeploymentRegistry, exportName, fileStamp, freePath, localTime, marketOfCurrency, NotificationStore, parseImport, parseTime, renderFile, safeFileName } from './notifications.js';
 import { BUCKETS, deploymentKind, PnlHistory } from './history.js';
 import { UsageStore } from './usage.js';
+import { dateIn, isTradingDay, PositionStore } from './positions.js';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -82,6 +83,9 @@ function isSessionOpen(s, now) {
   return s.days.includes(weekday) && minutes >= toMinutes(s.start) && minutes <= toMinutes(s.end);
 }
 
+/** The part of a read positions answer that is shown and saved. */
+const positionsOf = (p) => ({ fetchedAt: p.fetchedAt, error: p.error, legs: p.legs, recognised: p.recognised, hidden: Boolean(p.hidden), locked: Boolean(p.locked), asOf: p.asOf || null });
+
 const legsKey = (d) => `${d.pnl}|${d.openPositions}`;
 
 const KIND_LABELS = { auto: 'Live Auto', offline: 'Live Offline', paper: 'Paper' };
@@ -100,13 +104,17 @@ function deploymentKinds(param) {
 }
 
 class AccountWorker {
-  constructor(account, config, { client, usage, onUpdate, store, registry }) {
+  constructor(account, config, { client, usage, onUpdate, store, registry, saved = null }) {
     this.account = account;
     this.config = config;
     this.client = client;
     this.onUpdate = onUpdate;
     this.store = store;
     this.registry = registry;
+    this.saved = saved; // the PositionStore: what was last read is kept on disk
+    this.savedAt = null; // when what we hold was read, if it came from disk and nothing newer has arrived
+    this.dirty = false; // something new was read since it was last saved
+    this.offline = false; // the last try could not reach Tradetron at all
     this.notif = { lastFetchedAt: null, lastFetchedMs: 0, latestAt: null, lastAdded: 0, error: null, missingScope: false };
     this.notifPromise = null;
     this.limiter = new RateLimiter({
@@ -177,9 +185,12 @@ class AccountWorker {
     let backoffMs = 0;
     try {
       await this.cycle();
+      this.offline = false;
     } catch (err) {
       backoffMs = this.handleError(err);
+      this.offline = err.kind === 'network';
     }
+    await this.savePositions();
     this.backoffUntil = backoffMs ? Date.now() + backoffMs : 0;
     this.onUpdate(this);
     const every = this.refreshEveryMs();
@@ -351,6 +362,8 @@ class AccountWorker {
     this.status = 'ok';
     this.error = null;
     this.lastUpdated = new Date().toISOString();
+    this.savedAt = null;
+    this.dirty = true;
     this.onUpdate(this);
 
     const now = Date.now();
@@ -373,6 +386,7 @@ class AccountWorker {
         this.raw.positions.set(d.id, body);
         const { legs, recognised, hidden, asOf } = normalizePositions(body);
         this.positions.set(d.id, { fetchedAt: new Date().toISOString(), fetchedAtMs: Date.now(), error: null, legs, recognised, hidden, asOf });
+        this.dirty = true;
       } catch (err) {
         // Account-wide problems stop the cycle; anything else stays on this deployment.
         if (err.status === 401 || err.status === 429 || err instanceof BudgetExhaustedError) {
@@ -394,6 +408,58 @@ class AccountWorker {
       await this.fetchNotifications();
       this.onUpdate(this);
     }
+  }
+
+  /** The saved copy of this account, read on start: shown until Tradetron has answered. */
+  hydrate(saved) {
+    if (!saved || this.deployments.size) return;
+    for (const rec of saved.deployments) {
+      const { positions, savedDate: _d, trading: _t, firstPnl: _f, ...dep } = rec;
+      if (!dep.id) continue;
+      this.deployments.set(dep.id, dep);
+      if (positions) {
+        // fetchedAtMs 0: the first live cycle reads every deployment's positions again, as it did before
+        this.positions.set(dep.id, { ...positions, fetchedAtMs: 0, saved: true });
+      }
+    }
+    this.savedAt = saved.savedAt;
+  }
+
+  /** The time zone of a deployment's market: its sessions', else the usual one for its currency. */
+  zoneOf(d) {
+    return this.sessionsFor(d)[0]?.timezone || (d.currency === 'USD' ? 'America/New_York' : d.currency === 'INR' ? 'Asia/Kolkata' : this.config.timezone);
+  }
+
+  /** Writes what was read to disk (once per cycle), never what only came from disk. */
+  async savePositions() {
+    if (!this.saved || !this.dirty || !this.lastUpdated) return;
+    this.dirty = false;
+    const now = Date.now();
+    const entries = [...this.deployments.values()].map(({ inlineLegs, ...d }) => {
+      const sessions = this.sessionsFor(d);
+      const date = dateIn(this.zoneOf(d), now);
+      const p = this.positions.get(d.id);
+      return {
+        date,
+        trading: isTradingDay(sessions, date),
+        dep: { ...d, positions: p && !p.saved ? positionsOf(p) : null },
+      };
+    });
+    // a deployment whose positions were not read this run keeps the ones saved before
+    const days = this.saved.days(this.account.id);
+    for (const e of entries) {
+      if (e.dep.positions) continue;
+      const old = days.get(e.date)?.deployments[e.dep.id]?.positions;
+      const p = this.positions.get(e.dep.id);
+      e.dep.positions = old ?? (p ? positionsOf(p) : null);
+    }
+    await this.saved.save(this.account.id, entries, now);
+  }
+
+  /** A deployment's P&L so far this month, from the days saved. */
+  monthOf(d) {
+    if (!this.saved) return null;
+    return this.saved.month(this.account.id, d.id, dateIn(this.zoneOf(d)).slice(0, 7));
   }
 
   notificationsDue(now, force) {
@@ -488,7 +554,10 @@ class AccountWorker {
       status: this.status,
       error: this.error,
       warning: this.warning,
-      lastUpdated: this.lastUpdated,
+      // until Tradetron has answered, the time the saved copy was made
+      lastUpdated: this.lastUpdated || this.savedAt,
+      fromSaved: !this.lastUpdated && Boolean(this.savedAt),
+      offline: this.offline,
       nextRefreshAt: this.nextRefreshAt,
       usage: this.limiter.stats(),
       notifications: {
@@ -502,9 +571,8 @@ class AccountWorker {
         const p = this.positions.get(d.id);
         return {
           ...d,
-          positions: p
-            ? { fetchedAt: p.fetchedAt, error: p.error, legs: p.legs, recognised: p.recognised, hidden: Boolean(p.hidden), locked: Boolean(p.locked), asOf: p.asOf || null }
-            : null,
+          month: this.monthOf(d),
+          positions: p ? { ...positionsOf(p), saved: Boolean(p.saved) } : null,
         };
       }),
     };
@@ -521,6 +589,7 @@ export class Dashboard {
     this.history = new PnlHistory(cacheDir, config.timezone, { persist, minIntervalMs: historyIntervalMs });
     this.notifications = new NotificationStore(path.join(config.dataDir || path.join(ROOT, 'data'), 'notifications'), { persist });
     this.registry = new DeploymentRegistry(path.join(config.dataDir || path.join(ROOT, 'data'), 'deployments.json'), { persist });
+    this.positions = new PositionStore(path.join(config.dataDir || path.join(ROOT, 'data'), 'positions'), { persist });
     this.workers = config.accounts.map(
       (account) =>
         new AccountWorker(account, config, {
@@ -528,6 +597,7 @@ export class Dashboard {
           usage: this.usage,
           store: this.notifications,
           registry: this.registry,
+          saved: this.positions,
           onUpdate: () => this.onUpdate(),
         }),
     );
@@ -853,6 +923,9 @@ export class Dashboard {
     await this.usage.load();
     await this.history.load();
     await this.registry.load();
+    // open with what was saved last: shown until Tradetron answers, and when it can't be reached
+    await this.positions.load(this.workers.map((w) => w.account.id));
+    for (const w of this.workers) w.hydrate(this.positions.latest(w.account.id));
     if (this.config.onDemand) return; // pages start the refreshes (see refreshDue)
     for (const w of this.workers) {
       w.run().catch((err) => console.error(`[${w.account.name}] worker stopped:`, err));

@@ -17,7 +17,7 @@ const saved = (() => {
 })();
 
 // The sections above the tabs, and whether each is open until the user clicks it.
-const SECTION_DEFAULTS = { today: true, summary: false, accounts: true, intraday: false };
+const SECTION_DEFAULTS = { today: true, accounts: true };
 // Only what differs from the defaults is saved. Before, all were ("sections"), and "accounts" started
 // closed: a saved "closed" for it may be just that old default, so it is left out.
 const savedSections = saved.sectionChoices ?? { ...saved.sections, accounts: undefined };
@@ -38,6 +38,10 @@ const ui = {
   notifFormat: saved.notifFormat === 'json' ? 'json' : 'csv',
   notifFilename: null, // the user's own file name; null means the script name
   sort: saved.sort || { key: 'pnl', dir: -1 },
+  // the order of the accounts, in By account and All positions: as in accounts.json, or by P&L, month ROI or name
+  accountSort: ['pnl', 'roi', 'name'].includes(saved.accountSort) ? saved.accountSort : 'order',
+  // All positions: the accounts whose group is folded
+  posClosed: new Set(saved.posClosed || []),
   // By account: tiles start collapsed; these are the ones opened (by a click or Expand all)
   openAccounts: new Set(saved.openAccounts || []),
   // while filtering, tiles with a match open by themselves; these are the ones closed by a click
@@ -60,6 +64,8 @@ function persistUi() {
       notif: ui.notif,
       notifFormat: ui.notifFormat,
       sort: ui.sort,
+      accountSort: ui.accountSort,
+      posClosed: [...ui.posClosed],
       stratSort: ui.stratSort,
       stratMarket: ui.stratMarket,
       openAccounts: [...ui.openAccounts],
@@ -70,7 +76,6 @@ function persistUi() {
 }
 
 let state = null;
-let history = null;
 let autoPaper = false;
 let autoMarket = 'US';
 let lastModel = null;
@@ -230,19 +235,39 @@ function sumOpen(list) {
   return any ? n : null;
 }
 
+/* ---------- the month so far */
+
+let monthName = new Date().toLocaleString('en', { month: 'short' });
+const monthNameOf = (key) => new Date(`${key}-01T12:00:00Z`).toLocaleString('en', { month: 'short', timeZone: 'UTC' });
+/** "2026-12-10" as "Dec 10" */
+const dayName = (date) => `${monthNameOf(date.slice(0, 7))} ${Number(date.slice(8, 10))}`;
+const ratio = (pnl, capital) => (pnl != null && capital ? pnl / capital : null);
+/** The month's P&L ÷ capital of an account in one currency, null while no day is saved. */
+const monthRoi = (a, cur) => ratio(a.monthPnl[cur], a.capital[cur]);
+
+function monthNote(a, cur) {
+  if (a.monthPnl[cur] == null) return `No ${monthName} day is saved yet. The month is added up from the days this dashboard has seen.`;
+  const since = a.monthSince ? ` since ${dayName(a.monthSince)}` : '';
+  return `${monthName} P&L ${money(a.monthPnl[cur], cur, { sign: true })} on capital ${money(a.capital[cur], cur)}. Added up from ${a.monthDays} trading day${a.monthDays === 1 ? '' : 's'} saved${since}; a day the dashboard did not see is missing.`;
+}
+
 function buildModel(s) {
   const mk = currentMarket();
   const accounts = s.accounts.filter((a) => accountInMarket(a, mk)).map((a) => {
     const inMarket = a.deployments.filter((d) => (depMarket(d, a) || mk) === mk);
     const deps = inMarket
       .filter(typeShown)
-      .map((d) => ({ ...d, accountId: a.id, accountName: a.name, key: `${a.id}:${d.id}` }));
+      .map((d) => ({ ...d, accountId: a.id, accountName: a.name, key: `${a.id}:${d.id}`, monthPnl: d.month ? d.month.pnl : null }));
     const inc = deps.filter((d) => includePaper() || !d.isPaper);
+    const withMonth = inc.filter((d) => d.month);
     return {
       ...a,
       deps,
       inc,
       pnl: sumBy(inc, 'pnl'),
+      monthPnl: sumBy(inc, 'monthPnl'),
+      monthDays: Math.max(0, ...withMonth.map((d) => d.month.days)),
+      monthSince: withMonth.map((d) => d.month.since).sort()[0] || null,
       allPnl: sumBy(inc, 'allPnl'),
       capital: sumBy(inc, 'capital'),
       open: sumOpen(inc),
@@ -256,12 +281,15 @@ function buildModel(s) {
   if (ui.typeMode !== 'all') accounts.splice(0, accounts.length, ...accounts.filter((a) => a.deps.length || !a.otherTypes));
   const inc = accounts.flatMap((a) => a.inc);
   const primary = MARKETS[mk].currency;
+  const monthOf = inc.find((d) => d.month);
+  if (monthOf) monthName = monthNameOf(monthOf.month.key);
   return {
     market: mk,
     accounts,
     inc,
     primary,
     pnl: sumBy(inc, 'pnl'),
+    monthPnl: sumBy(inc, 'monthPnl'),
     allPnl: sumBy(inc, 'allPnl'),
     capital: sumBy(inc, 'capital'),
     open: sumOpen(inc),
@@ -374,9 +402,7 @@ async function poll() {
     return;
   }
   try {
-    const [s, h] = await Promise.all([getJSON('api/state'), getJSON('api/history')]);
-    state = s;
-    history = h;
+    state = await getJSON('api/state');
     serverDown = false;
   } catch {
     serverDown = true;
@@ -465,25 +491,20 @@ function render() {
     currentMarket(),
     ui.typeMode,
     includePaper(),
-    state.accounts.map((a) => [a.id, a.status, a.error, a.warning, a.lastUpdated, a.deployments]),
+    state.accounts.map((a) => [a.id, a.status, a.error, a.warning, a.lastUpdated, a.fromSaved, a.offline, a.deployments]),
   ]);
 
   renderSections(model);
-  renderIf('summary', dataSig, () => renderSummary(model));
+  renderIf('hero', dataSig, () => renderHero(model));
   // a closed section has no width to draw a chart in, so its chart waits until it is opened
   if (ui.sections.accounts) renderIf('accountsChart', dataSig + innerWidth, () => renderAccountsChart($('#chartAccounts'), model));
-  if (ui.sections.intraday) {
-    renderIf('intraday', JSON.stringify([ui.typeMode, includePaper(), model.primary, history?.points?.length, history?.points?.at(-1), innerWidth]), () =>
-      renderIntraday($('#chartIntraday'), model),
-    );
-  }
   maybeLoadNotifications();
   loadSeenBefore();
   const viewSig = ui.view === 'notifications'
     ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
     : ui.view === 'strategies'
       ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket])
-      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, [...ui.expanded], [...ui.openAccounts], [...ui.searchClosed]]);
+      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchClosed], [...ui.posClosed]]);
   renderIf('view', viewSig, () => renderView(model));
   fitAccountMeta();
   updateClock();
@@ -511,6 +532,11 @@ function renderBanner() {
   const parts = [];
   if (serverDown) {
     parts.push(`<div class="banner critical"><span class="icon">✕</span><div>Can't reach the dashboard server. Is <code>npm start</code> still running in a terminal?${state ? ' Showing the last data received.' : ''}</div></div>`);
+  }
+  const offline = (state?.accounts || []).filter((a) => a.offline);
+  if (offline.length) {
+    const since = offline.map((a) => a.lastUpdated).filter(Boolean).sort()[0];
+    parts.push(`<div class="banner warning"><span class="icon">▲</span><div><strong>Can't reach Tradetron right now.</strong> ${offline.length} account${offline.length === 1 ? ' shows' : 's show'} the last copy saved on this computer${since ? ` (${stamp(since)})` : ''}. It tries again by itself and switches to live data as soon as Tradetron answers.</div></div>`);
   }
   if (held) {
     parts.push(`<div class="banner info"><span class="icon">❚❚</span><div><strong>Auto refresh is paused.</strong> Nothing is fetched from Tradetron and the numbers stay as they are. <button type="button" class="linkish" data-action="pause">Resume</button> to go on. <strong>Refresh now</strong> still fetches once.</div></div>`);
@@ -588,22 +614,14 @@ function renderSections(m) {
   }
   const scope = `${ui.typeMode !== 'all' ? `${TYPES[ui.typeMode]} only` : includePaper() ? 'live + paper' : 'live deployments'}, ${m.primary}`;
   $('#accountsCaption').textContent = `Reported by Tradetron, ${scope}`;
-  $('#intradayCaption').textContent = `Sampled while the dashboard is open, ${scope}`;
-  // an account that needs attention is named here too, so closing the section doesn't hide it
-  const caption = $('#summaryCaption');
-  caption.classList.toggle('neg', m.problems.length > 0);
-  caption.textContent = m.problems.length
-    ? `${m.problems.length} account${m.problems.length === 1 ? ' needs' : 's need'} attention`
-    : 'Capital, return, deployments, open positions, accounts, best and worst';
 }
 
-/* ---------- summary */
+/* ---------- today's P&L at the top */
 
-function renderSummary(m) {
+function renderHero(m) {
   const cur = m.primary;
   const total = m.pnl[cur];
   const others = Object.entries(m.pnl).filter(([c]) => c !== cur);
-  const roi = total != null && m.capital[cur] ? total / m.capital[cur] : null;
   const scope = ui.typeMode !== 'all'
     ? `${TYPES[ui.typeMode]} deployments`
     : includePaper()
@@ -612,6 +630,9 @@ function renderSummary(m) {
       : 'Live and paper deployments'
     : 'Live deployments';
   const hidden = m.paperHidden ? ` · ${m.paperHidden} paper hidden` : '';
+  const monthPnl = m.monthPnl[cur];
+  const monthRatio = ratio(monthPnl, m.capital[cur]);
+  const days = Math.max(0, ...m.accounts.map((a) => a.monthDays));
 
   $('#hero').innerHTML = `
     <div class="value amt ${tone(total)}">${total == null ? '—' : money(total, cur, { sign: true })}</div>
@@ -619,30 +640,8 @@ function renderSummary(m) {
     ${others.length ? `<div class="others amt">${others.map(([c, v]) => `<span class="${tone(v)}">${money(v, c, { sign: true })}</span>`).join(' · ')}</div>` : ''}
     <div class="sub">${scope} across ${m.accounts.length} account${m.accounts.length === 1 ? '' : 's'}${hidden}</div>
     ${m.allPnl[cur] != null ? `<div class="sub" style="margin-top:4px">Overall P&amp;L <span class="amt ${tone(m.allPnl[cur])}" style="font-weight:600">${money(m.allPnl[cur], cur, { sign: true })}</span></div>` : ''}
+    ${monthPnl != null ? `<div class="sub" style="margin-top:4px" title="${esc(`Added up from ${days} trading day${days === 1 ? '' : 's'} this dashboard has saved; a day it did not see is missing.`)}">${monthName} P&amp;L <span class="amt ${tone(monthPnl)}" style="font-weight:600">${money(monthPnl, cur, { sign: true })}</span>${monthRatio != null ? ` · ROI <span class="${tone(monthRatio)}" style="font-weight:600">${pct(monthRatio)}</span>` : ''}</div>` : ''}
     </div>`;
-
-  const problemNote = m.problems.length
-    ? `<span class="neg">${m.problems.length} need${m.problems.length === 1 ? 's' : ''} attention</span>`
-    : 'all connected';
-  const tiles = [
-    ['Capital deployed', `<span class="amt">${money(m.capital[cur], cur)}</span>`, 'sum of deployment capital'],
-    ['Return on capital', `<span class="${tone(roi)}">${pct(roi)}</span>`, "today's P&L ÷ capital"],
-    ['Deployments running', `${m.running}<span class="muted" style="font-size:15px"> / ${m.inc.length}</span>`, 'active or live-entered'],
-    ['Open positions', int(m.open), 'legs Tradetron reports open'],
-    ['Accounts', `${m.connected}<span class="muted" style="font-size:15px"> / ${m.accounts.length}</span>`, problemNote, 'accounts-tile'],
-  ];
-  const ranked = m.inc.filter((d) => d.pnl != null && d.currency === cur).sort((a, b) => b.pnl - a.pnl);
-  const extreme = (d, arrow) =>
-    d
-      ? `<div class="extreme"><span class="dim" aria-hidden="true">${arrow}</span><span class="ex-name" title="${esc(d.name)} · ${esc(d.accountName)}">${esc(d.name)}</span><span class="amt ${tone(d.pnl)}">${money(d.pnl, cur, { sign: true })}</span></div>`
-      : '';
-  const bestWorst = ranked.length
-    ? `<div class="card tile best-worst"><div class="label">Best and worst deployment</div>${extreme(ranked[0], '▲')}${ranked.length > 1 ? extreme(ranked[ranked.length - 1], '▼') : ''}</div>`
-    : '';
-  $('#tiles').innerHTML =
-    tiles
-      .map(([label, value, note, cls]) => `<div class="card tile ${cls || ''}"><div class="label">${label}</div><div class="value">${value}</div><div class="note">${note}</div></div>`)
-      .join('') + bestWorst;
 }
 
 /* ---------- charts: shared */
@@ -812,111 +811,6 @@ function renderAccountsChart(el, m) {
   });
 }
 
-/* ---------- chart: combined P&L today */
-
-function renderIntraday(el, m) {
-  hideTip();
-  const cur = m.primary;
-  const pts = (history?.points || [])
-    .map((p) => {
-      // with Live Auto or Live Offline picked, that part of the live total (kept since this version)
-      const live = (ui.typeMode === 'all' ? p.live : p[ui.typeMode])?.[cur];
-      const paper = p.paper?.[cur];
-      if (live == null && !(includePaper() && paper != null)) return null;
-      return { t: p.t, v: (live || 0) + (includePaper() ? paper || 0 : 0) };
-    })
-    .filter(Boolean);
-
-  if (pts.length < 2) {
-    el.innerHTML = `<div class="empty">The curve fills in as the dashboard refreshes. Tradetron's API has no intraday history, so it covers the time the dashboard is open.</div>`;
-    return;
-  }
-
-  const W = Math.max(300, el.clientWidth - 40);
-  const H = 230;
-  const last = pts[pts.length - 1];
-  const endLabel = money(last.v, cur, { sign: true });
-  const yTicksPre = niceTicks(Math.min(0, ...pts.map((p) => p.v)), Math.max(0, ...pts.map((p) => p.v)), 4);
-  const tickW = Math.max(...yTicksPre.map((t) => textWidth(moneyCompact(t, cur), '12px system-ui')));
-  const mg = { l: tickW + 10, r: textWidth(endLabel, '12px system-ui') + 14, t: 10, b: 24 };
-
-  let t0 = pts[0].t;
-  let t1 = last.t;
-  if (t1 - t0 < 5 * 60_000) t1 = t0 + 5 * 60_000;
-  const lo = yTicksPre[0];
-  const hi = yTicksPre[yTicksPre.length - 1];
-  const sx = (t) => mg.l + ((t - t0) / (t1 - t0)) * (W - mg.l - mg.r);
-  const sy = (v) => mg.t + (1 - (v - lo) / (hi - lo || 1)) * (H - mg.t - mg.b);
-  const y0 = sy(0);
-
-  const span = t1 - t0;
-  const maxTicks = Math.max(2, Math.floor((W - mg.l - mg.r) / 72));
-  const stepMin = [5, 10, 15, 30, 60, 120, 180, 240, 360].find((s) => span / (s * 60e3) <= maxTicks) || 720;
-  const xTicks = [];
-  const first = new Date(t0);
-  first.setSeconds(0, 0);
-  first.setMinutes(Math.ceil(first.getMinutes() / stepMin) * stepMin);
-  for (let t = first.getTime(); t <= t1; t += stepMin * 60e3) xTicks.push(t);
-
-  const fmtTime = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const grid =
-    yTicksPre
-      .map((v) => {
-        const y = Math.round(sy(v)) + 0.5;
-        return `<line class="${v === 0 ? 'zero' : 'gridline'}" x1="${mg.l}" x2="${W - mg.r}" y1="${y}" y2="${y}"/>
-          <text class="amt" x="${mg.l - 8}" y="${y + 4}" text-anchor="end">${esc(moneyCompact(v, cur))}</text>`;
-      })
-      .join('') +
-    xTicks.map((t) => `<text x="${sx(t)}" y="${H - 6}" text-anchor="middle">${fmtTime(t)}</text>`).join('');
-
-  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join('');
-  const area = `M${sx(pts[0].t).toFixed(1)},${y0}${line.replace(/^M/, 'L')}L${sx(last.t).toFixed(1)},${y0}Z`;
-  const id = 'c' + Math.random().toString(36).slice(2, 8);
-
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Line chart of combined P&L today">
-    <defs>
-      <clipPath id="${id}a"><rect x="0" y="0" width="${W}" height="${y0}"/></clipPath>
-      <clipPath id="${id}b"><rect x="0" y="${y0}" width="${W}" height="${H - y0}"/></clipPath>
-    </defs>
-    ${grid}
-    <path class="wash-pos" d="${area}" clip-path="url(#${id}a)"/>
-    <path class="wash-neg" d="${area}" clip-path="url(#${id}b)"/>
-    <path class="line" d="${line}"/>
-    <circle class="dot" cx="${sx(last.t)}" cy="${sy(last.v)}" r="4"/>
-    <text class="ink amt" x="${sx(last.t) + 8}" y="${sy(last.v) + 4}">${esc(endLabel)}</text>
-    <g class="cross" visibility="hidden">
-      <line class="crosshair" y1="${mg.t}" y2="${H - mg.b}"/>
-      <circle class="dot" r="4.5"/>
-    </g>
-    <rect class="overlay" x="${mg.l}" y="${mg.t}" width="${W - mg.l - mg.r}" height="${H - mg.t - mg.b}" fill="transparent"/>
-  </svg>`;
-
-  const svg = el.querySelector('svg');
-  const cross = svg.querySelector('.cross');
-  const cl = cross.querySelector('line');
-  const cd = cross.querySelector('circle');
-  const overlay = svg.querySelector('.overlay');
-  overlay.addEventListener('mousemove', (ev) => {
-    const box = svg.getBoundingClientRect();
-    const px = ((ev.clientX - box.left) / box.width) * W;
-    const t = t0 + ((px - mg.l) / (W - mg.l - mg.r)) * (t1 - t0);
-    let best = pts[0];
-    for (const p of pts) if (Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
-    const x = sx(best.t);
-    cl.setAttribute('x1', x);
-    cl.setAttribute('x2', x);
-    cd.setAttribute('cx', x);
-    cd.setAttribute('cy', sy(best.v));
-    cross.setAttribute('visibility', 'visible');
-    showTip(`<div class="t-title">${new Date(best.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
-      ${tipRow('Combined P&L', `<span class="amt">${money(best.v, cur, { sign: true })}</span>`, tone(best.v))}`, ev);
-  });
-  overlay.addEventListener('mouseleave', () => {
-    cross.setAttribute('visibility', 'hidden');
-    hideTip();
-  });
-}
-
 /* ---------- positions views */
 
 function legMatches(leg, q) {
@@ -948,8 +842,17 @@ function renderView(m) {
   el.innerHTML = (ui.view === 'strategies' ? '' : empty || '') + html;
   $('#optOpenOnlyWrap').hidden = ui.view === 'notifications' || ui.view === 'strategies';
   const toggleAll = $('#btnToggleAll');
-  toggleAll.hidden = ui.view !== 'accounts' || !shownAccounts.length;
-  const allOpen = shownAccounts.length > 0 && shownAccounts.every((id) => accountOpen(id));
+  const grouped = ui.view === 'accounts' || ui.view === 'positions';
+  const ids = ui.view === 'positions' ? shownPosAccounts : shownAccounts;
+  const isOpen = ui.view === 'positions' ? (id) => ui.search.trim() !== '' || !ui.posClosed.has(id) : accountOpen;
+  toggleAll.hidden = !grouped || !ids.length;
+  const allOpen = ids.length > 0 && ids.every(isOpen);
+  $('#btnCsv').hidden = ui.view !== 'positions' || !shownPosAccounts.length;
+  $('#sortWrap').hidden = !grouped;
+  const sortBox = $('#accountSort');
+  if (sortBox.value !== ui.accountSort) sortBox.value = ui.accountSort;
+  const roiOption = sortBox.querySelector('option[value="roi"]');
+  if (roiOption.textContent !== `${monthName} ROI`) roiOption.textContent = `${monthName} ROI`;
   toggleAll.dataset.mode = allOpen ? 'collapse' : 'expand';
   toggleAll.innerHTML = `<span class="caret ${allOpen ? 'open' : ''}" aria-hidden="true">▸</span>${allOpen ? 'Collapse all' : 'Expand all'}`;
   toggleAll.setAttribute('aria-expanded', String(allOpen));
@@ -1172,7 +1075,8 @@ function accountsViewHtml(m) {
   const rowsOf = new Map(m.accounts.map((a) => [a.id, a.inc.map((d) => filterDeployment(d, q)).filter(Boolean)]));
   searchHits = new Set(q ? m.accounts.filter((a) => rowsOf.get(a.id).length).map((a) => a.id) : []);
   // Open only: an account with no deployment holding an open leg is left out altogether
-  const shown = ui.openOnly ? m.accounts.filter((a) => rowsOf.get(a.id).length) : m.accounts;
+  const shown = (ui.openOnly ? m.accounts.filter((a) => rowsOf.get(a.id).length) : m.accounts).slice();
+  sortAccounts(shown, m.primary);
   shownAccounts = shown.map((a) => a.id);
   const cards = shown.map((a) => {
     const [st, label] = ACCOUNT_STATUS[a.status] || ['neutral', a.status];
@@ -1185,7 +1089,7 @@ function accountsViewHtml(m) {
     let body = '';
     if (!collapsed) {
       const notices = [
-        a.error ? `<div class="notice ${a.status === 'error' ? 'critical' : 'warning'}"><span class="icon">${a.status === 'error' ? '✕' : '▲'}</span><div>${esc(a.error)}${a.lastUpdated ? ` Showing data from ${clock(a.lastUpdated)}.` : ''}</div></div>` : '',
+        a.error ? `<div class="notice ${a.status === 'error' ? 'critical' : 'warning'}"><span class="icon">${a.status === 'error' ? '✕' : '▲'}</span><div>${esc(a.error)}${a.lastUpdated ? ` Showing ${a.fromSaved ? 'the copy saved' : 'data from'} ${stamp(a.lastUpdated)}.` : ''}</div></div>` : '',
         a.warning ? `<div class="notice warning"><span class="icon">▲</span><div>${esc(a.warning)}</div></div>` : '',
       ].join('');
       let table;
@@ -1207,7 +1111,7 @@ function accountsViewHtml(m) {
       <div class="account-head" data-action="toggle-account" data-account="${esc(a.id)}" tabindex="0" role="button" aria-expanded="${!collapsed}">
         <span class="caret ${collapsed ? '' : 'open'}" aria-hidden="true">▸</span>
         <div class="account-title">
-          <div class="account-name"><h3>${esc(a.name)}</h3>${pill(st, label)}</div>
+          <div class="account-name"><h3>${esc(a.name)}</h3>${pill(st, label)}${a.fromSaved ? `<span title="Tradetron has not answered yet: this is what was saved on this computer at ${esc(stamp(a.lastUpdated))}">${pill('warning', 'Saved copy')}</span>` : ''}</div>
           <div class="account-meta">
             <span>Updated ${clock(a.lastUpdated)}</span>
             ${usage ? `<span class="usage">${usage}</span>` : ''}
@@ -1215,6 +1119,7 @@ function accountsViewHtml(m) {
         </div>
         <dl class="metrics">
           <div><dt>Today P&amp;L</dt><dd class="amt ${tone(a.pnl[cur])}">${money(a.pnl[cur], cur, { sign: true })}</dd></div>
+          <div title="${esc(monthNote(a, cur))}"><dt>${monthName} ROI</dt><dd class="${tone(monthRoi(a, cur))}">${monthRoi(a, cur) == null ? '<span class="dim">—</span>' : pct(monthRoi(a, cur))}</dd></div>
           ${a.allPnl[cur] != null ? `<div><dt>Overall P&amp;L</dt><dd class="amt ${tone(a.allPnl[cur])}">${money(a.allPnl[cur], cur, { sign: true })}</dd></div>` : ''}
           <div><dt>Capital</dt><dd class="amt">${money(a.capital[cur], cur)}</dd></div>
           <div><dt>Running</dt><dd>${a.running} / ${a.inc.length}</dd></div>
@@ -1232,11 +1137,12 @@ function accountsViewHtml(m) {
 
 function deploymentsTableHtml(a, rows) {
   const showAll = rows.some(({ d }) => d.allPnl != null);
-  const cols = 7 + (showAll ? 1 : 0);
+  const cols = 8 + (showAll ? 1 : 0);
   const body = rows
     .map(({ d, legs, autoOpen }) => {
       const open = ui.expanded.has(d.key) || autoOpen;
       const roi = d.pnl != null && d.capital ? d.pnl / d.capital : null;
+      const mroi = ratio(d.monthPnl, d.capital);
       const typeBadge = d.type ? `<span class="badge ${d.isPaper ? 'paper' : ''}">${esc(d.type)}</span>` : '';
       const broker = d.broker ? `<div class="dim" style="font-size:12px">${esc(d.broker)}</div>` : '';
       const legsCell = d.totalPositions != null ? `${int(d.openPositions)}<span class="dim"> / ${int(d.totalPositions)}</span>` : int(d.openPositions);
@@ -1248,13 +1154,14 @@ function deploymentsTableHtml(a, rows) {
           <td class="num amt d-cap" data-label="Capital">${money(d.capital, d.currency)}</td>
           <td class="num amt d-pnl ${tone(d.pnl)}">${money(d.pnl, d.currency, { sign: true })}</td>
           <td class="num d-roi ${tone(roi)}" data-label="Return">${pct(roi)}</td>
+          <td class="num d-mroi ${tone(mroi)}" data-label="${monthName} ROI"${d.month ? ` title="${esc(`${monthName} P&L ${money(d.monthPnl, d.currency, { sign: true })} over ${d.month.days} trading day${d.month.days === 1 ? '' : 's'} saved since ${dayName(d.month.since)}`)}"` : ''}>${mroi == null ? '<span class="dim">—</span>' : pct(mroi)}</td>
           ${showAll ? `<td class="num amt d-all ${tone(d.allPnl)}" data-label="Overall">${money(d.allPnl, d.currency, { sign: true })}</td>` : ''}
         </tr>
         ${open ? `<tr class="legs-row"><td colspan="${cols}">${legsPanelHtml(a, d, legs)}</td></tr>` : ''}`;
     })
     .join('');
   return `<div class="table-wrap"><table class="grid deployments cards">
-    <thead><tr><th></th><th>Strategy</th><th>Status</th><th class="num" title="open / total positions">Open legs</th><th class="num">Capital</th><th class="num">Today P&amp;L</th><th class="num">Today return</th>${showAll ? '<th class="num" title="all_pnl as reported by Tradetron">Overall P&amp;L</th>' : ''}</tr></thead>
+    <thead><tr><th></th><th>Strategy</th><th>Status</th><th class="num" title="open / total positions">Open legs</th><th class="num">Capital</th><th class="num">Today P&amp;L</th><th class="num">Today return</th><th class="num" title="The month's P&amp;L so far ÷ capital, added up from the days this dashboard has saved">${monthName} ROI</th>${showAll ? '<th class="num" title="all_pnl as reported by Tradetron">Overall P&amp;L</th>' : ''}</tr></thead>
     <tbody>${body}</tbody>
   </table></div>`;
 }
@@ -1335,84 +1242,163 @@ function legsPanelHtml(a, d, legs) {
   }
   const asOf = p.asOf && !Number.isNaN(Date.parse(p.asOf)) ? clock(p.asOf) : clock(p.fetchedAt);
   const notes = `<button class="btn small" type="button" data-action="notif-for" data-account="${esc(a.id)}" data-dep="${esc(d.id)}">Notifications</button>`;
-  parts.push(`<div class="legs-foot">${p.locked ? '' : `<span>Positions as of ${asOf}</span>${refresh}`}${notes}</div>`);
+  parts.push(`<div class="legs-foot">${p.locked ? '' : `<span>Positions as of ${asOf}${p.saved ? ' · saved copy, not yet read again' : ''}</span>${refresh}`}${notes}</div>`);
   return `<div class="legs">${parts.join('')}</div>`;
 }
 
-const SORTERS = {
-  account: (r) => r.d.accountName.toLowerCase(),
-  strategy: (r) => r.d.name.toLowerCase(),
-  symbol: (r) => String(r.l.symbol).toLowerCase(),
-  side: (r) => r.l.side || '',
-  qty: (r) => r.l.qty,
-  entry: (r) => r.l.entryPrice,
-  mark: (r) => (r.l.status === 'closed' ? r.l.exitPrice ?? r.l.ltp : r.l.ltp ?? r.l.exitPrice),
-  pnl: (r) => r.l.pnl,
-  status: (r) => r.l.status,
+/** Sorts the accounts as picked in the toolbar: as in accounts.json, by today's P&L, by the month's ROI, or by name. */
+function sortAccounts(list, cur) {
+  if (ui.accountSort === 'name') return list.sort((x, y) => byText(x.name, y.name));
+  const by = { pnl: (a) => a.pnl[cur] ?? null, roi: (a) => monthRoi(a, cur) }[ui.accountSort];
+  if (!by) return list;
+  return list.sort((x, y) => {
+    const a = by(x);
+    const b = by(y);
+    if (a == null && b == null) return 0;
+    if (a == null) return 1;
+    if (b == null) return -1;
+    return b - a;
+  });
+}
+
+// inside a strategy, the positions go by the column clicked
+const LEG_SORTERS = {
+  symbol: (l) => String(l.symbol).toLowerCase(),
+  side: (l) => l.side || '',
+  qty: (l) => l.qty,
+  entry: (l) => l.entryPrice,
+  mark: (l) => (l.status === 'closed' ? l.exitPrice ?? l.ltp : l.ltp ?? l.exitPrice),
+  pnl: (l) => l.pnl,
+  status: (l) => l.status,
 };
 
-function positionsViewHtml(m) {
+let shownPosAccounts = [];
+
+/** The positions to show: [{ a: account, strategies: [{ d: deployment, legs }] }], and what is missing from them. */
+function positionGroups(m) {
   const q = ui.search.trim().toLowerCase();
-  const rows = [];
-  let waiting = 0;
-  let hidden = 0;
-  let locked = 0;
-  for (const d of m.inc) {
-    if (!d.positions) {
-      waiting += 1;
-      continue;
-    }
-    if (d.positions.locked && d.openPositions) locked += 1;
-    if (d.positions.hidden) hidden += 1;
-    const f = filterDeployment(d, q);
-    if (!f) continue;
-    for (const l of f.legs) rows.push({ d, l });
-  }
-  const { key, dir } = SORTERS[ui.sort.key] ? ui.sort : { key: 'pnl', dir: -1 };
-  const get = SORTERS[key];
-  rows.sort((x, y) => {
+  const sort = LEG_SORTERS[ui.sort.key] ? ui.sort : { key: 'pnl', dir: -1 };
+  const get = LEG_SORTERS[sort.key];
+  const order = (x, y) => {
     const a = get(x);
     const b = get(y);
     if (a == null && b == null) return 0;
     if (a == null) return 1;
     if (b == null) return -1;
-    return (a < b ? -1 : a > b ? 1 : 0) * dir;
-  });
-
-  const th = (k, label, cls = '') => {
-    const active = key === k;
-    const arrow = active ? `<span class="arrow" aria-hidden="true">${dir > 0 ? '▲' : '▼'}</span>` : '';
-    return `<th class="${cls}" data-sort="${k}" aria-sort="${active ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${label}${arrow}</th>`;
+    return (a < b ? -1 : a > b ? 1 : 0) * sort.dir;
   };
+  const notes = { waiting: 0, hidden: 0, locked: 0 };
+  const groups = [];
+  for (const a of sortAccounts(m.accounts.slice(), m.primary)) {
+    const strategies = [];
+    for (const d of a.inc) {
+      if (!d.positions) {
+        notes.waiting += 1;
+        continue;
+      }
+      if (d.positions.locked && d.openPositions) notes.locked += 1;
+      if (d.positions.hidden) notes.hidden += 1;
+      const f = filterDeployment(d, q);
+      if (f && f.legs.length) strategies.push({ d, legs: [...f.legs].sort(order) });
+    }
+    strategies.sort((x, y) => byText(x.d.name, y.d.name));
+    if (strategies.length) groups.push({ a, strategies });
+  }
+  return { groups, notes, sort, q };
+}
 
-  const currencies = new Set(rows.map((r) => r.d.currency));
-  const sumable = currencies.size === 1 && rows.length && rows.every((r) => r.l.pnl != null);
-  const legSum = sumable ? rows.reduce((s, r) => s + r.l.pnl, 0) : null;
-  const notes = [
-    waiting ? `Positions for ${waiting} deployment${waiting === 1 ? ' are' : 's are'} still loading.` : '',
-    hidden ? `Tradetron hides positions for ${hidden} deployment${hidden === 1 ? '' : 's'}.` : '',
-    locked ? `Open positions of ${locked} India deployment${locked === 1 ? ' are' : 's are'} not listed: ${locked === 1 ? 'its login is' : 'their logins are'} set to US on Tradetron.` : '',
+const plural = (n, one, many = `${one}s`) => `${int(n)} ${n === 1 ? one : many}`;
+
+function positionsViewHtml(m) {
+  const { groups, notes, sort, q } = positionGroups(m);
+  shownPosAccounts = groups.map((g) => g.a.id);
+  const rows = groups.flatMap((g) => g.strategies.flatMap((s) => s.legs.map((l) => ({ d: s.d, l }))));
+  const text = [
+    notes.waiting ? `Positions for ${notes.waiting} deployment${notes.waiting === 1 ? ' are' : 's are'} still loading.` : '',
+    notes.hidden ? `Tradetron hides positions for ${notes.hidden} deployment${notes.hidden === 1 ? '' : 's'}.` : '',
+    notes.locked ? `Open positions of ${notes.locked} India deployment${notes.locked === 1 ? ' are' : 's are'} not listed: ${notes.locked === 1 ? 'its login is' : 'their logins are'} set to US on Tradetron.` : '',
   ].filter(Boolean).join(' ');
-  const note = notes ? `<p class="caption" style="margin:0 0 8px">${notes}</p>` : '';
+  const note = text ? `<p class="caption" style="margin:0 0 8px">${text}</p>` : '';
 
   if (!rows.length) {
     return `<div class="card">${note ? `<div style="padding:12px 18px 0">${note}</div>` : ''}<div class="empty" style="min-height:100px">${q || ui.openOnly ? 'No positions match the filter.' : 'No positions reported.'}</div></div>`;
   }
 
+  const th = (k, label, cls = '') => {
+    const active = sort.key === k;
+    const arrow = active ? `<span class="arrow" aria-hidden="true">${sort.dir > 0 ? '▲' : '▼'}</span>` : '';
+    return `<th class="${cls}" data-sort="${k}" aria-sort="${active ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}">${label}${arrow}</th>`;
+  };
   const cols = legColumns(rows.map((r) => r.l));
-  const body = rows
-    .map(({ d, l }) => `<tr class="${l.status === 'closed' ? 'closed-leg' : ''}">
-        <td class="p-acct">${esc(d.accountName)}</td>
-        <td class="p-strat">${esc(d.name)}${d.isPaper ? '<span class="badge paper">Paper</span>' : ''}</td>
-        ${legCells(l, d.currency, cols)}
-      </tr>`)
+  const span = colsBeforePnl(cols) + 2;
+
+  const body = groups
+    .map(({ a, strategies }) => {
+      const cur = Object.keys(a.pnl)[0] || m.primary;
+      const folded = !q && ui.posClosed.has(a.id);
+      const count = strategies.reduce((n, s) => n + s.legs.length, 0);
+      const mroi = monthRoi(a, cur);
+      const head = `<tr class="group-row acct-row" data-action="toggle-pos-account" data-account="${esc(a.id)}" tabindex="0" role="button" aria-expanded="${!folded}"><td colspan="${span}"><div class="grp">
+          <span class="caret ${folded ? '' : 'open'}" aria-hidden="true">▸</span>
+          <strong class="grp-name">${esc(a.name)}</strong>
+          ${a.fromSaved ? pill('warning', 'Saved copy') : ''}
+          <span class="meta">${plural(strategies.length, 'strategy', 'strategies')} · ${plural(count, 'position')}</span>
+          <span class="grow"></span>
+          <span class="grp-fig"><span class="meta">Today</span> <span class="amt ${tone(a.pnl[cur])}">${money(a.pnl[cur], cur, { sign: true })}</span></span>
+          ${mroi != null ? `<span class="grp-fig" title="${esc(monthNote(a, cur))}"><span class="meta">${monthName} ROI</span> <span class="${tone(mroi)}">${pct(mroi)}</span></span>` : ''}
+        </div></td></tr>`;
+      if (folded) return head;
+      const inner = strategies
+        .map(({ d, legs }) => `<tr class="group-row strat-row"><td colspan="${span}"><div class="grp">
+            <span class="grp-name">${esc(d.name)}</span>
+            ${d.type ? `<span class="badge ${d.isPaper ? 'paper' : ''}">${esc(d.type)}</span>` : ''}
+            ${d.status ? pill(statusTone(d.status), d.status) : ''}
+            <span class="meta">${plural(legs.length, 'position')}${d.positions.saved ? ' · saved copy' : ''}</span>
+            <span class="grow"></span>
+            <span class="amt ${tone(d.pnl)}" title="Today's P&amp;L of the strategy, as Tradetron reports it">${money(d.pnl, d.currency, { sign: true })}</span>
+          </div></td></tr>
+          ${legs.map((l) => `<tr class="${l.status === 'closed' ? 'closed-leg' : ''}">${legCells(l, d.currency, cols)}</tr>`).join('')}`)
+        .join('');
+      return head + inner;
+    })
     .join('');
 
+  const currencies = new Set(rows.map((r) => r.d.currency));
+  const legSum = currencies.size === 1 && rows.every((r) => r.l.pnl != null) ? rows.reduce((s, r) => s + r.l.pnl, 0) : null;
   return `<div class="card" style="padding:6px 8px">${note ? `<div style="padding:8px 10px 0">${note}</div>` : ''}<div class="table-wrap"><table class="grid positions-table cards">
-    <thead><tr>${th('account', 'Account')}${th('strategy', 'Strategy')}${legHeadCells(cols, th)}</tr></thead>
+    <thead><tr>${legHeadCells(cols, th)}</tr></thead>
     <tbody>${body}</tbody>
-    <tfoot><tr><td colspan="${2 + colsBeforePnl(cols)}">${rows.length} position${rows.length === 1 ? '' : 's'}${legSum != null ? ' · sum of legs shown' : ''}</td><td class="num amt ${tone(legSum)}">${legSum != null ? money(legSum, [...currencies][0], { sign: true, decimals: 2 }) : ''}</td><td></td></tr></tfoot>
+    <tfoot><tr><td colspan="${colsBeforePnl(cols)}">${plural(rows.length, 'position')}${legSum != null ? ' · sum of legs shown' : ''}</td><td class="num amt ${tone(legSum)}">${legSum != null ? money(legSum, [...currencies][0], { sign: true, decimals: 2 }) : ''}</td><td></td></tr></tfoot>
   </table></div></div>`;
+}
+
+/** The positions shown, with the current filter, as a spreadsheet file. */
+function downloadPositionsCsv() {
+  if (!lastModel) return;
+  const { groups } = positionGroups(lastModel);
+  const cell = (v) => {
+    if (v == null) return '';
+    let s = String(v);
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; // a spreadsheet would run it as a formula
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = [['Account', 'Strategy', 'Type', 'Symbol', 'Side', 'Qty', 'Entry price', 'LTP or exit price', 'P&L', 'Currency', 'Leg status', 'Positions as of']];
+  for (const { a, strategies } of groups) {
+    for (const { d, legs } of strategies) {
+      for (const l of legs) {
+        const mark = l.status === 'closed' ? l.exitPrice ?? l.ltp : l.ltp ?? l.exitPrice;
+        lines.push([a.name, d.name, d.type, l.symbol, l.side, l.qty, l.entryPrice, mark, l.pnl, d.currency, l.status, d.positions.asOf || d.positions.fetchedAt]);
+      }
+    }
+  }
+  const text = lines.map((r) => r.map(cell).join(',')).join('\r\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' }));
+  link.download = `positions-${MARKETS[currentMarket()].label}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
 }
 
 /* ---------- notifications */
@@ -1863,9 +1849,20 @@ function bindControls() {
     }, 150);
   });
   $('#btnSignOut')?.addEventListener('click', signOut);
+  $('#accountSort').addEventListener('change', (e) => {
+    ui.accountSort = e.target.value;
+    persistUi();
+    render();
+  });
   $('#btnToggleAll').addEventListener('click', () => {
     const ids = (lastModel?.accounts || []).map((a) => a.id);
     const open = $('#btnToggleAll').dataset.mode === 'expand';
+    if (ui.view === 'positions') {
+      for (const id of shownPosAccounts) open ? ui.posClosed.delete(id) : ui.posClosed.add(id);
+      persistUi();
+      render();
+      return;
+    }
     for (const id of ids) {
       if (open) ui.openAccounts.add(id);
       else ui.openAccounts.delete(id);
@@ -1919,7 +1916,7 @@ function bindControls() {
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
-    const target = ev.target.closest?.('[data-action="toggle-account"], [data-action="toggle-dep"]');
+    const target = ev.target.closest?.('[data-action="toggle-account"], [data-action="toggle-dep"], [data-action="toggle-pos-account"]');
     if (!target || ev.target !== target) return;
     ev.preventDefault();
     handleAction(target, ev);
@@ -1985,6 +1982,14 @@ function handleAction(target, ev) {
     render();
     return;
   }
+  if (action === 'toggle-pos-account') {
+    const id = target.dataset.account;
+    ui.posClosed.has(id) ? ui.posClosed.delete(id) : ui.posClosed.add(id);
+    persistUi();
+    render();
+    return;
+  }
+  if (action === 'csv') return downloadPositionsCsv();
   if (action === 'toggle-dep') {
     const key = target.dataset.key;
     ui.expanded.has(key) ? ui.expanded.delete(key) : ui.expanded.add(key);

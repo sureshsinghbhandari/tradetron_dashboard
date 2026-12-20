@@ -130,14 +130,22 @@ a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items
 .hero .value { font-size: 48px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; margin: 4px 0 6px; overflow-wrap: anywhere; }
 .hero .others { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
 .hero .sub { font-size: 13px; color: var(--ink-2); }
-.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 4px 18px 18px; }
-.extreme { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: baseline; font-size: 13px; margin-top: 4px; }
-.extreme .ex-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.extreme .amt { font-weight: 600; font-variant-numeric: tabular-nums; }
-.tile { padding: 14px 18px; display: flex; flex-direction: column; gap: 2px; background: var(--surface-2); box-shadow: none; }
-.tile .label { font-size: 13px; color: var(--ink-2); }
-.tile .value { font-size: 22px; font-weight: 600; }
-.tile .note { font-size: 12px; color: var(--ink-2); }
+/* All positions: one group per account, then per strategy */
+.group-row > td { padding: 0; }
+.group-row .grp { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 8px 12px; }
+.group-row .grow { flex: 1 1 0; }
+.group-row .meta { font-size: 12px; color: var(--ink-2); }
+.group-row .amt, .group-row .grp-fig { font-weight: 600; font-variant-numeric: tabular-nums; }
+.group-row .grp-fig .meta { font-weight: 400; }
+.acct-row { cursor: pointer; }
+.acct-row > td { background: var(--surface-3); border-top: 2px solid var(--surface); }
+.acct-row:hover > td { filter: brightness(0.98); }
+.acct-row:focus-visible { outline: 2px solid var(--focus, #257de0); outline-offset: -2px; }
+.strat-row > td { background: var(--surface-2); }
+.strat-row .grp { padding-left: 30px; }
+.sort-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.sort-pick select { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.sort-pick[hidden], #btnCsv[hidden] { display: none; }
 
 .pos { color: var(--pos-text); }
 .neg { color: var(--neg-text); }
@@ -293,13 +301,9 @@ table.grid tfoot td { font-weight: 600; border-top: 1px solid var(--baseline); b
 .privacy .chart text.amt { filter: blur(4px); }
 
 @media (max-width: 760px) {
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 2px 12px 12px; }
-  /* phones: shorter tiles; the explanations go, a warning such as "1 needs attention" stays */
-  .tile { padding: 10px 12px; }
-  .tile .value { font-size: 19px; }
-  .tile .note:not(:has(.neg)) { display: none; }
-  /* the odd tile and "best and worst" take a full row, so deployment names fit on one line */
-  .accounts-tile, .best-worst { grid-column: 1 / -1; }
+  /* All positions: an account or strategy header is one block, not a row of cells */
+  table.cards > tbody > tr.group-row { display: block; padding: 0; }
+  table.cards > tbody > tr.group-row > td { width: 100%; }
 }
 @media (max-width: 700px) {
   .app { padding: 14px 12px 32px; }

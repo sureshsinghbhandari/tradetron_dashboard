@@ -4,15 +4,19 @@ A local, read-only dashboard that shows P&L and positions for **several Tradetro
 on one screen**. It runs on your PC (no cloud, no database) and talks to Tradetron's
 official **Developer API**.
 
-- Total P&L across all accounts, with capital, return on capital, open positions and the best and worst deployment
-- P&L by account (bar chart) and today's combined P&L curve
-- Sections that open and close with a click: Today's P&L and Today's P&L by account start open; Summary
-  (capital, return, deployments, open positions, accounts, best and worst) and Combined P&L today start closed.
-  Each browser remembers what you opened or closed, per person
+- Today's total P&L across all accounts, with the month so far (P&L and ROI) beneath it
+- P&L by account (bar chart)
+- Both sections open and close with a click; each browser remembers what you opened or closed, per person
+- **Month ROI** ("Dec ROI"): the month's P&L divided by capital, after Today P&L on every account tile, in the
+  deployments table and in the headline. It is added up from the days this dashboard has saved (see
+  [Saved positions](#saved-positions-and-the-offline-copy)), so a day it did not see is missing; hover the figure to see how many days it covers
+- **Sort** the accounts (By account and All positions) by account order, today's P&L, month ROI or name
 - **By account** view: one tile per account, collapsed at first (click a tile, or Expand all); inside, every deployment with status, open legs, capital, P&L and return; click a deployment to see its positions (symbol, side, qty, entry, LTP or exit, P&L, open or closed)
-- **All positions** view: one sortable table of every leg across all accounts
+- **All positions** view: every leg, grouped by account, then strategy, then position. Click an account to fold it
+  (Expand all / Collapse all), click a column to sort the positions inside each strategy, and **Download CSV** saves
+  what is shown. **Open only** drops strategies with nothing open, and accounts left with none
 - **India / US switch**: see only your Indian (₹) or US ($) strategies, each with its own totals and charts
-- **All / Live Auto / Live Offline switch**: totals, charts and tables for one kind of strategy only (paper ones count only under All). The Notifications tab follows it too. The combined P&L curve for one kind starts from when that switch first ran
+- **All / Live Auto / Live Offline switch**: totals, charts and tables for one kind of strategy only (paper ones count only under All). The Notifications tab follows it too
 - **Notifications** view: Tradetron's engine notifications (status changes, orders, errors) for every account, saved locally so they outlast Tradetron's 24-hour window, with download or save as CSV/JSON named after the strategy
 - **Local API** so your own scripts can read notifications by account or deployment (see [Local API](#local-api-for-your-own-scripts))
 - Live and paper deployments kept apart ("Include paper" switch), "Hide amounts" for screen sharing, light and dark themes
@@ -213,10 +217,10 @@ npm run demo
 | `refreshWhenClosed` | `false` | `false`: an account refreshes only while its page is open in a browser (see `idlePauseMinutes`) or a script asks the local API. With sign-in on, only the accounts of the person whose page is open. `true`: refresh all the time the dashboard runs. On Vercel it is always `false` |
 | `idlePauseMinutes` | `5` | An open page that nobody uses for this many minutes (no click, key, scroll, tap or mouse movement) stops refreshing and says so, to save API calls. Using it again refreshes it at once. `0`: never pause. No effect with `"refreshWhenClosed": true` |
 | `marketHours` | Mon-Fri NSE 09:00-15:45 IST and NYSE 09:30-16:15 New York | A list of sessions: when each market is open. India or US is taken from the time zone. Widen an `end` (e.g. `"23:30"`) for MCX |
-| `timezone` | this computer's | Where "today" starts for the combined P&L curve |
+| `timezone` | this computer's | Where "today" starts for the history samples kept in `.cache/` |
 | `closedDeploymentRefreshMinutes` | `15` | Deployments with no open positions only get their positions re-read this often |
 | `notificationsRefreshSeconds` | `120` | How often notifications are read (at most every refresh, so every 15 min while the market is closed) |
-| `dataDir` | `data` | Where notifications are stored (`data/notifications/<account>/<YYYY-MM-DD>.jsonl`) |
+| `dataDir` | `data` | Where notifications (`data/notifications/<account>/<YYYY-MM-DD>.jsonl`) and positions (`data/positions/<account>/<YYYY-MM-DD>.json`) are stored |
 | `exportDir` | `exports` | Where **Save to exports folder** writes files |
 | `callsPerMinute` | `11` | Calls per key per minute (Tradetron allows 12) |
 | `dailyCallBudget` | `9000` | Calls per key per day before polling stops (Tradetron allows 10,000) |
@@ -303,7 +307,7 @@ As soon as one account has a username, sign-in is on:
   serves names the people using it. So the launchers don't open the browser by themselves: each person
   opens (or bookmarks) their own page. The launcher window and the server window list the pages,
   read from `accounts.json` on this PC.
-- A page shows only the accounts with that username: cards, charts, P&L curve, Strategies,
+- A page shows only the accounts with that username: cards, charts, Strategies,
   Notifications, imports and exports. A list such as `["alex", "sam"]` shares an account.
 - An account **without** a username is shown to nobody (the console and the launcher's warnings say so).
 - Usernames: letters, digits, `-` and `_`, up to 32. Case doesn't matter.
@@ -351,8 +355,9 @@ phone or any computer, even while this PC is off. The free Hobby plan (for perso
 - An open page is what refreshes its accounts, as here, but `refreshWhenClosed` has no effect: while
   nobody looks, nothing is fetched and no API calls are used.
 - There is no lasting disk. Notifications come back from Tradetron, which keeps the last 24 hours;
-  older ones collected on this PC stay in `data/` here. The "Combined P&L today" curve covers the
-  time a page was open.
+  older ones collected on this PC stay in `data/` here. Saved positions (and so the month's ROI) are kept
+  in `/tmp` only: they last as long as the instance does, and after a restart the month starts over from the
+  days seen since.
 - Export to a folder is hidden; Download works as usual.
 - The API docs (Swagger) page is only on this PC: on Vercel `/u/<username>/docs/` says Not found.
 
@@ -503,8 +508,26 @@ python examples/notifications_client.py --deployment 1000000101 --since today --
 
 - **P&L numbers**: the deployment P&L is the `pnl` value Tradetron reports. The "Sum of legs" row adds up the
   leg P&L values Tradetron returns, and can differ slightly. Nothing is estimated: a missing value shows as "—".
-- **The "Combined P&L today" curve** is sampled by this dashboard while it runs (Tradetron's API has no
-  intraday history), so it starts when you start the dashboard. It is kept per day in `.cache/`.
+- **Month ROI** is *not* a Tradetron number. Tradetron gives no per-day history, so the dashboard keeps the last
+  P&L it saw for each strategy on each trading day and adds the days of the month up. Days when the dashboard was
+  not running are missing, a day counts only on a weekday of the market's sessions, and a P&L that is exactly
+  the same as the previous saved day's is taken as a holiday carry-over and left out. Treat it as a floor, not an
+  exact figure: the tooltip says how many days it covers and since when.
+
+## Saved positions and the offline copy
+
+Every refresh writes what Tradetron reported (strategies and all their positions) to
+`data/positions/<account>/<YYYY-MM-DD>.json`, one file per account per trading day, dated in the market's own
+time zone (India or New York). The files are plain JSON and stay on this PC (`data/` is in `.gitignore`).
+
+- The newest 3 days keep their positions; older days keep only the strategy's P&L and capital, which is
+  all the month's ROI needs. The last 70 days are read when the dashboard starts.
+- On start the dashboard shows the newest saved copy straight away, so a page is never empty while the first refresh runs.
+- If Tradetron can't be reached (no internet, or the site is down), the account shows the last saved copy with a
+  **Saved copy** mark, a banner says so, and the saved files are not overwritten. It tries again by itself and
+  switches to live data as soon as Tradetron answers. An answer that is an error from Tradetron itself (an expired key, say) is
+  shown as that error, not as an outage.
+- Not saved: live index or option prices. Tradetron's `ltp` on each leg is what is shown.
 
 ## Project layout
 
@@ -523,6 +546,7 @@ src/dashboard.js     one polling worker per account, scheduling, error handling
 src/limiter.js       per-key rate limiter and daily budget
 src/normalize.js     turns API answers into deployments and legs
 src/history.js       today's P&L samples
+src/positions.js     saved positions per day (data/positions), month P&L, the offline copy
 src/notifications.js notification store (data/notifications), queries, CSV and file names
 examples/            notifications_client.py for using the local API from another repo
 src/demo.js          made-up data for npm run demo

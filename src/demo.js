@@ -4,6 +4,7 @@
  * in a slightly different JSON shape to exercise the positions parser.
  */
 import { TradetronError } from './tradetron.js';
+import { dateIn, isTradingDay } from './positions.js';
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -232,6 +233,24 @@ export class DemoMarket {
     for (const p of points) for (const [cur, v] of Object.entries(p.auto)) p.live[cur] = round(v + (p.offline[cur] || 0));
     for (const p of points) for (const [cur, v] of Object.entries(p.offline)) p.live[cur] ??= v;
     return points;
+  }
+
+  /** Made-up P&L for the earlier trading days of this month, so that the month's ROI has something to show. */
+  seedMonth(store, accounts) {
+    const r = rng(321);
+    for (const acc of accounts) {
+      for (const d of this.accounts[acc.demoIndex].deployments) {
+        const today = dateIn(d.currency === 'USD' ? 'America/New_York' : 'Asia/Kolkata');
+        const key = today.slice(0, 7);
+        const entries = [];
+        for (let n = 1; `${key}-${String(n).padStart(2, '0')}` < today; n++) {
+          const date = `${key}-${String(n).padStart(2, '0')}`;
+          if (!isTradingDay([{}], date)) continue; // weekends
+          entries.push({ date, trading: true, dep: { id: String(d.id), pnl: round((r() - 0.42) * (d.capital || 100000) * 0.012) } });
+        }
+        store.seed(acc.id, entries);
+      }
+    }
   }
 
   /** users: give the accounts to two people (alex and sam), to try sign-in with `npm run demo -- --users`. */
