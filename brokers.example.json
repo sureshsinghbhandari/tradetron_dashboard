@@ -1,8 +1,13 @@
 {
-  "tradier": { "token": "your Tradier access token", "sandbox": false },
+  "tradier": {
+    "token": "your Tradier access token",
+    "sandbox": false
+  },
   "kotak": {
     "consumerKey": "your Kotak Neo consumer key",
-    "baseUrl": "the baseUrl Kotak's login answers with, e.g. https://e21.kotaksecurities.com",
-    "indexTokens": { "NIFTY": "nse_cm|Nifty 50" }
+    "baseUrlFrom": "http://127.0.0.1:3000/api/kotak-session/base-url",
+    "indexTokens": {
+      "NIFTY": "nse_cm|Nifty 50"
+    }
   }
 }

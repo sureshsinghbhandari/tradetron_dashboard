@@ -523,8 +523,11 @@ the headline shows the underlyings (NIFTY, SPY, ...) the open options are on.
 1. Copy `brokers.example.json` to `brokers.local.json` (it is in `.gitignore`; never commit it) and fill in:
    - **US, Tradier**: `token` (your Tradier access token). Real-time option quotes need a Tradier brokerage
      account; `"sandbox": true` uses the delayed sandbox instead.
-   - **India, Kotak Neo**: `consumerKey` and `baseUrl` (the base URL Kotak's own login answers with; this
-     dashboard does not log in for you). Kotak asks for a new login every day, so `baseUrl` can change.
+   - **India, Kotak Neo**: `consumerKey`, plus either `baseUrlFrom` or `baseUrl`. Kotak allows only one live
+     login per account, and a second one ends the first, so this dashboard **never logs in to Kotak**. It needs the
+     address your logged-in trading app got from Kotak: `baseUrlFrom` is a local address (127.0.0.1 only) that tells it,
+     read again every minute because a new login can change it. If you have no such app, type that address as `baseUrl`.
+     The dashboard shows no India prices until that app has a live Kotak session.
 2. Run `npm run probe:quotes` (or with option symbols: `npm run probe:quotes -- "NIFTY 29DEC26 24500 CE"`)
    to see what answers. It prints prices only.
 3. Restart the dashboard. It says "Live prices from: ..." at start.

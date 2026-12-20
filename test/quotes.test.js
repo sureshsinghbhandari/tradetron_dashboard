@@ -52,6 +52,22 @@ test('Kotak: finds the contract in the scrip master and reads its price', async 
   assert.ok(urls.some((u) => u.includes('/quotes/neosymbol/')));
 });
 
+test('Kotak: the address comes from the trading app, which is never logged in to from here', async () => {
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    if (url === 'http://127.0.0.1:3000/x') return json({ baseUrl: 'https://e9.example/', loggedInAt: 1 });
+    return json([{ exchange_token: 'Nifty 50', ltp: '100' }]);
+  };
+  const k = new KotakProvider({ consumerKey: 'ck', baseUrlFrom: 'http://127.0.0.1:3000/x' }, fetchImpl);
+  assert.equal((await k.quote(['NIFTY'])).get('NIFTY').price, 100);
+  assert.ok(urls.some((u) => u.startsWith('https://e9.example/script-details/1.0/quotes/neosymbol/nse_cm|Nifty%2050/ltp')));
+  const none = new KotakProvider({ consumerKey: 'ck', baseUrlFrom: 'http://127.0.0.1:3000/x' }, async () => json({ baseUrl: null }));
+  await assert.rejects(none.quote(['NIFTY']), /no live Kotak session/);
+  const remote = new KotakProvider({ consumerKey: 'ck', baseUrlFrom: 'http://evil.example/x' }, fetchImpl);
+  await assert.rejects(remote.quote(['NIFTY']), /local address/);
+});
+
 test('the service reads only what is asked for, at most once per gap, and drops what is no longer asked', async () => {
   let now = 1_000_000;
   let reads = 0;

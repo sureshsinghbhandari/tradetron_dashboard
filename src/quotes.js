@@ -121,14 +121,35 @@ const dayOf = (sec) => new Date(sec * 1000).toISOString().slice(0, 10);
 const nearDays = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= 86_400_000 * 1.01;
 
 export class KotakProvider {
-  constructor({ consumerKey, baseUrl, indexTokens = {}, segment = 'nse_fo' }, fetchImpl = fetch) {
+  /**
+   * baseUrl: the address Kotak's login answered with, typed in; or baseUrlFrom: a local address that tells it
+   * (the trading app's /api/kotak-session/base-url). This never logs in to Kotak: a second login would end the live session.
+   */
+  constructor({ consumerKey, baseUrl, baseUrlFrom, indexTokens = {}, segment = 'nse_fo' }, fetchImpl = fetch) {
     this.name = 'Kotak';
     this.key = consumerKey;
-    this.base = String(baseUrl || '').replace(/\/+$/, '');
+    this.fixedBase = String(baseUrl || '').replace(/\/+$/, '');
+    this.baseFrom = baseUrlFrom || null;
+    this.baseAt = 0;
+    this.cachedBase = null;
     this.index = { ...DEFAULT_INDEX, ...indexTokens };
     this.segment = segment;
     this.fetch = fetchImpl;
     this.master = null; // { day, rows }
+  }
+
+  /** The address to call. From baseUrlFrom it is re-read every minute, since a new login can change it. */
+  async baseUrl() {
+    if (this.fixedBase) return this.fixedBase;
+    if (!this.baseFrom) throw new Error('Kotak: no baseUrl or baseUrlFrom set');
+    if (this.cachedBase && Date.now() - this.baseAt < 60_000) return this.cachedBase;
+    const u = new URL(this.baseFrom);
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) throw new Error('Kotak: baseUrlFrom must be a local address');
+    const json = await getJson(this.fetch, this.baseFrom, {}, 'Kotak base address');
+    if (!json?.baseUrl) throw new Error('Kotak: the trading app has no live Kotak session yet, so there is no address to use');
+    this.cachedBase = String(json.baseUrl).replace(/\/+$/, '');
+    this.baseAt = Date.now();
+    return this.cachedBase;
   }
 
   headers() {
@@ -138,7 +159,8 @@ export class KotakProvider {
   async loadMaster() {
     const today = new Date().toISOString().slice(0, 10);
     if (this.master?.day === today) return this.master.rows;
-    const paths = await getJson(this.fetch, `${this.base}/script-details/1.0/masterscrip/file-paths`, { headers: this.headers() }, 'Kotak scrip master');
+    const base = await this.baseUrl();
+    const paths = await getJson(this.fetch, `${base}/script-details/1.0/masterscrip/file-paths`, { headers: this.headers() }, 'Kotak scrip master');
     const url = (paths.filesPaths || []).find((u) => new RegExp(`/${this.segment}(-v1)?\\.csv$`).test(u));
     if (!url) throw new Error(`Kotak scrip master: no ${this.segment} file listed`);
     let res;
@@ -182,10 +204,11 @@ export class KotakProvider {
     }
     const out = new Map();
     const keys = [...wanted.keys()];
+    const base = keys.length ? await this.baseUrl() : null;
     for (let i = 0; i < keys.length; i += 50) {
       const part = keys.slice(i, i + 50);
       const list_ = part.map((k) => encodeURIComponent(k).replace(/%7C/gi, '|')).join(',');
-      const json = await getJson(this.fetch, `${this.base}/script-details/1.0/quotes/neosymbol/${list_}/ltp`, { headers: this.headers() }, 'Kotak quotes');
+      const json = await getJson(this.fetch, `${base}/script-details/1.0/quotes/neosymbol/${list_}/ltp`, { headers: this.headers() }, 'Kotak quotes');
       const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
       list.forEach((row, at) => {
         const price = number(row.ltp);
@@ -275,7 +298,7 @@ export async function loadQuoteService(file, { fetchImpl = fetch } = {}) {
   const warnings = [];
   const us = raw.tradier?.token ? new TradierProvider(raw.tradier, fetchImpl) : null;
   if (raw.tradier && !us) warnings.push('brokers.local.json: tradier needs a "token"');
-  const india = raw.kotak?.consumerKey && raw.kotak?.baseUrl ? new KotakProvider(raw.kotak, fetchImpl) : null;
-  if (raw.kotak && !india) warnings.push('brokers.local.json: kotak needs "consumerKey" and "baseUrl"');
+  const india = raw.kotak?.consumerKey && (raw.kotak?.baseUrl || raw.kotak?.baseUrlFrom) ? new KotakProvider(raw.kotak, fetchImpl) : null;
+  if (raw.kotak && !india) warnings.push('brokers.local.json: kotak needs "consumerKey" and "baseUrlFrom" (or "baseUrl")');
   return { service: us || india ? new QuoteService({ us, india }) : null, warning: warnings.join(' ') || null };
 }
