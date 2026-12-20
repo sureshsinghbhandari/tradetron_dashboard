@@ -109,7 +109,7 @@ export class TradierProvider {
 
 // Index tokens in the NSE cash segment as Kotak lists them: change them in brokers.local.json if yours differ.
 const DEFAULT_INDEX = { NIFTY: 'nse_cm|Nifty 50', BANKNIFTY: 'nse_cm|Nifty Bank', FINNIFTY: 'nse_cm|Nifty Fin Service', MIDCPNIFTY: 'nse_cm|NIFTY MID SELECT' };
-const KOTAK_EPOCH = 315_511_200; // Kotak counts option expiries in seconds from 1980-01-01
+const KOTAK_EPOCH = 315_532_800; // nse_fo counts expiries in seconds from 1980-01-01 (checked against a working Kotak integration)
 
 function parseCsv(text) {
   const lines = text.split(/\r?\n/).filter(Boolean);
@@ -184,14 +184,16 @@ export class KotakProvider {
     const keys = [...wanted.keys()];
     for (let i = 0; i < keys.length; i += 50) {
       const part = keys.slice(i, i + 50);
-      const json = await getJson(this.fetch, `${this.base}/script-details/1.0/quotes/neosymbol/${part.map(encodeURIComponent).join(',')}/ltp`, { headers: this.headers() }, 'Kotak quotes');
+      const list_ = part.map((k) => encodeURIComponent(k).replace(/%7C/gi, '|')).join(',');
+      const json = await getJson(this.fetch, `${this.base}/script-details/1.0/quotes/neosymbol/${list_}/ltp`, { headers: this.headers() }, 'Kotak quotes');
       const list = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
-      for (const row of list) {
+      list.forEach((row, at) => {
         const price = number(row.ltp);
-        if (price == null || price <= 0) continue;
-        const key = part.find((k) => k.split('|')[1] === String(row.exchange_token) || k.split('|')[1].toLowerCase() === String(row.display_symbol || '').toLowerCase());
+        if (price == null || price <= 0) return;
+        // by token or name; failing that by position (Kotak answers in the order asked) when the counts agree
+        const key = part.find((k) => k.split('|')[1] === String(row.exchange_token) || k.split('|')[1].toLowerCase() === String(row.display_symbol || '').toLowerCase()) || (list.length === part.length ? part[at] : null);
         for (const s of wanted.get(key) || []) out.set(s, { price });
-      }
+      });
     }
     return out;
   }

@@ -34,7 +34,7 @@ test('Tradier: an HTTP error is an error, not a price', async () => {
 });
 
 test('Kotak: finds the contract in the scrip master and reads its price', async () => {
-  const expiry = Date.UTC(2026, 11, 29) / 1000 - 315_511_200;
+  const expiry = Date.UTC(2026, 11, 29) / 1000 - 315_532_800;
   const csv = ['pSymbol,pSymbolName,pOptionType,lExpiryDate,dStrikePrice;', `55001,NIFTY,CE,${expiry},2450000`, `55002,NIFTY,PE,${expiry},2450000`].join('\n');
   const urls = [];
   const fetchImpl = async (url, init) => {
