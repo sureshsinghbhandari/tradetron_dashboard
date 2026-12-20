@@ -39,7 +39,7 @@ test('Kotak: finds the contract in the scrip master and reads its price', async 
   const urls = [];
   const fetchImpl = async (url, init) => {
     urls.push(url);
-    if (url.endsWith('/file-paths')) return json({ baseFolder: 'x', filesPaths: ['https://files/nse_cm.csv', 'https://files/transformed/nse_fo.csv'] });
+    if (url.endsWith('/file-paths')) return json({ data: { baseFolder: 'x', filesPaths: ['https://files/nse_cm.csv', 'https://files/transformed/nse_fo.csv'] } });
     if (url === 'https://files/transformed/nse_fo.csv') return json(csv);
     assert.equal(init.headers.Authorization, 'ck');
     return json([{ exchange_token: '55001', ltp: '120.5' }, { display_symbol: 'Nifty 50', exchange_token: 'Nifty 50', ltp: '24512.3' }]);

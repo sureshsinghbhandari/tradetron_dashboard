@@ -161,7 +161,8 @@ export class KotakProvider {
     if (this.master?.day === today) return this.master.rows;
     const base = await this.baseUrl();
     const paths = await getJson(this.fetch, `${base}/script-details/1.0/masterscrip/file-paths`, { headers: this.headers() }, 'Kotak scrip master');
-    const url = (paths.filesPaths || []).find((u) => new RegExp(`/${this.segment}(-v1)?\\.csv$`).test(u));
+    const list = paths.data?.filesPaths ?? paths.filesPaths ?? [];
+    const url = list.find((u) => String(u).replace(/\/+$/, '').split('/').pop().toLowerCase().startsWith(this.segment));
     if (!url) throw new Error(`Kotak scrip master: no ${this.segment} file listed`);
     let res;
     try {
