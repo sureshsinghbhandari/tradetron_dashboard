@@ -1097,6 +1097,8 @@ function accountsViewHtml(m) {
     const collapsed = !accountOpen(a.id);
     const rows = rowsOf.get(a.id);
     const hiddenPaper = includePaper() ? 0 : a.paperCount;
+    // One strategy only: its status, name, open legs and return go into the main tile, and there is no second tile to open
+    const solo = rows.length === 1 && a.inc.length === 1 ? rows[0] : null;
     const usage = a.usage ? `API calls today ${int(a.usage.today)} / ${int(a.usage.dailyBudget)}` : '';
 
     let body = '';
@@ -1116,7 +1118,7 @@ function accountsViewHtml(m) {
               ? 'No deployments in this account.'
               : '';
         table = msg ? `<div class="empty" style="min-height:70px">${msg}</div>` : '';
-      } else table = deploymentsTableHtml(a, rows);
+      } else table = solo ? legsPanelHtml(a, solo.d, solo.legs) : deploymentsTableHtml(a, rows);
       body = `<div class="account-body">${notices}${table}${hiddenPaper ? `<p class="caption" style="margin-top:8px">${hiddenPaper} paper deployment${hiddenPaper === 1 ? '' : 's'} hidden.</p>` : ''}</div>`;
     }
 
@@ -1124,7 +1126,8 @@ function accountsViewHtml(m) {
       <div class="account-head" data-action="toggle-account" data-account="${esc(a.id)}" tabindex="0" role="button" aria-expanded="${!collapsed}">
         <span class="caret ${collapsed ? '' : 'open'}" aria-hidden="true">▸</span>
         <div class="account-title">
-          <div class="account-name"><h3>${esc(a.name)}</h3>${pill(st, label)}${a.fromSaved ? `<span title="Tradetron has not answered yet: this is what was saved on this computer at ${esc(stamp(a.lastUpdated))}">${pill('warning', 'Saved copy')}</span>` : ''}</div>
+          <div class="account-name"><h3>${esc(a.name)}</h3>${pill(st, label)}${solo?.d.status ? pill(statusTone(solo.d.status), solo.d.status) : ''}${a.fromSaved ? `<span title="Tradetron has not answered yet: this is what was saved on this computer at ${esc(stamp(a.lastUpdated))}">${pill('warning', 'Saved copy')}</span>` : ''}</div>
+          ${solo ? `<div class="account-strategy">${esc(solo.d.name)}${solo.d.type ? `<span class="badge ${solo.d.isPaper ? 'paper' : ''}">${esc(solo.d.type)}</span>` : ''}${solo.d.broker ? `<span class="dim"> · ${esc(solo.d.broker)}</span>` : ''}</div>` : ''}
           <div class="account-meta">
             <span>Updated ${clock(a.lastUpdated)}</span>
             ${usage ? `<span class="usage">${usage}</span>` : ''}
@@ -1135,8 +1138,8 @@ function accountsViewHtml(m) {
           <div title="${esc(monthNote(a, cur))}"><dt>${monthName} ROI</dt><dd class="${tone(monthRoi(a, cur))}">${monthRoi(a, cur) == null ? '<span class="dim">—</span>' : pct(monthRoi(a, cur))}</dd></div>
           ${a.allPnl[cur] != null ? `<div><dt>Overall P&amp;L</dt><dd class="amt ${tone(a.allPnl[cur])}">${money(a.allPnl[cur], cur, { sign: true })}</dd></div>` : ''}
           <div><dt>Capital</dt><dd class="amt">${money(a.capital[cur], cur)}</dd></div>
-          <div><dt>Running</dt><dd>${a.running} / ${a.inc.length}</dd></div>
-          <div><dt>Open legs</dt><dd>${int(a.open)}</dd></div>
+          ${solo ? (() => { const r = solo.d.pnl != null && solo.d.capital ? solo.d.pnl / solo.d.capital : null; return `<div><dt>Today return</dt><dd class="${tone(r)}">${r == null ? '<span class="dim">—</span>' : pct(r)}</dd></div>`; })() : `<div><dt>Running</dt><dd>${a.running} / ${a.inc.length}</dd></div>`}
+          <div><dt>Open legs</dt><dd>${solo && solo.d.totalPositions != null ? `${int(solo.d.openPositions)}<span class="dim"> / ${int(solo.d.totalPositions)}</span>` : int(a.open)}</dd></div>
         </dl>
       </div>
       ${body}
