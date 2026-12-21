@@ -179,10 +179,22 @@ test('a cookie only opens its own page; no cookie, a wrong one or a signed-out o
   assert.match((await s.call('/u/alex/')).text, /id="password"/);
   assert.match((await s.call('/u/alex/', { cookie: alex.cookie })).text, /src="app\.js"/);
   // no page at / and nothing that names who uses the dashboard
-  for (const p of ['/', '/index.html', '/login.html', '/docs/']) {
+  for (const p of ['/', '/index.html', '/login.html']) {
     const r = await s.call(p);
     assert.deepEqual([p, r.status, r.text], [p, 404, 'Not found']);
   }
+  // the Swagger page needs no sign-in on this PC (it names nobody); the calls it makes still do
+  assert.equal((await s.call('/docs')).headers.get('location'), '/docs/');
+  const docs = await s.call('/docs/');
+  assert.equal(docs.status, 200);
+  assert.match(docs.text, /swagger-ui/);
+  assert.equal((await s.call('/docs/swagger-ui-bundle.js')).status, 200);
+  assert.equal((await s.call('/api/openapi.json')).status, 200);
+  const spec = (await s.call('/api/openapi.json')).text;
+  for (const w of s.dashboard.workers) {
+    assert.ok(!spec.includes(w.account.name) && !spec.includes(w.account.id), `the open description names no account: ${w.account.id}`);
+  }
+  assert.equal((await s.call('/api/accounts')).status, 401, 'the docs are open, the data is not');
   assert.equal((await s.call('/u/alex')).headers.get('location'), '/u/alex/');
   assert.equal((await s.call('/u/Alex/docs')).headers.get('location'), '/u/alex/docs');
 

@@ -274,7 +274,8 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
 
       // ---- with sign-in on there is no page at /: each person opens their own address, and
       // nothing here names who uses the dashboard
-      const isPage = ['/', '/index.html', '/login.html', '/docs', '/docs/'].includes(pathname);
+      // (the Swagger page at /docs is not one of them: it names nobody, and it is not served on a server)
+      const isPage = ['/', '/index.html', '/login.html'].includes(pathname);
       if (req.method === 'GET' && isPage && signIn && !pageUser) return notFound(res);
 
       // ---- the page: the dashboard once signed in, else the password form

@@ -340,7 +340,9 @@ python examples/notifications_client.py --user alex --accounts
 ```
 
 The Python client takes the password from the `TT_DASH_PASSWORD` environment variable, or asks for it.
-The API docs are at `/u/<username>/docs/` and use your page's sign-in.
+The API docs open on this PC without signing in, at `http://localhost:4300/docs/` (or `/u/<username>/docs/`,
+where the calls use your page's sign-in). The docs and `/api/openapi.json` name nobody; to try a call from
+`/docs/`, click **Authorize** and enter your username and password. The calls themselves always need them.
 
 To try it with made-up data: `npm run demo -- --users`. The demo accounts belong to `alex` and `sam`,
 whose demo password is `demo-password`.
@@ -428,7 +430,7 @@ envelope: `{"success": true, "data": …}` or `{"success": false, "error": "…"
 | `POST /api/notifications/import` | Imports a log copied from tradetron.tech for one strategy (body: `{"deployment": "1000000101", "data": "<the pasted JSON text>"}`); answers with how many lines were added, already saved or skipped |
 | `POST /api/exports/open` | Opens `exports/` in Explorer on this PC (body `{}`, or `{"path": "<a file inside exports>"}` to select it) |
 | `GET /api/openapi.json` | The description of this API (OpenAPI 3), for Postman or code generators |
-| `GET /docs` | Swagger page to read about and try every endpoint in the browser (with sign-in on: `/u/<username>/docs/`) |
+| `GET /docs` | Swagger page to read about and try every endpoint in the browser; open without sign-in (the calls it makes still need it) |
 | `GET /api/status` | Is the dashboard running, is sign-in on, how many accounts need attention. No names or amounts, open to everyone |
 | `POST /api/login`, `POST /api/logout` | With sign-in on, under `/u/<username>/`: sign in (`{"password": "…", "remember": true}`) or out. The page uses these |
 

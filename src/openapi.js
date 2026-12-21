@@ -101,9 +101,10 @@ export function openApiSpec({ origin, signIn = false } = {}) {
         ...(signIn
           ? [
               '',
-              '**Sign-in is on.** Every call sees only the accounts of the person asking. On your own page',
-              '(`/u/<username>/docs/`) the calls use your sign-in. From a script, send your dashboard username',
-              'and password with HTTP Basic (`curl -u alex ...`, or **Authorize** above).',
+              '**Sign-in is on.** Every call sees only the accounts of the person asking. This description and the',
+              'page are open on this PC; the calls are not. On your own page (`/u/<username>/docs/`) they use your',
+              'sign-in. On `/docs/` click **Authorize** above and enter your dashboard username and password',
+              '(HTTP Basic), as a script does (`curl -u alex ...`).',
             ]
           : []),
       ].join('\n'),
