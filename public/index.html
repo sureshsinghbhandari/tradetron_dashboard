@@ -46,7 +46,7 @@
           <svg class="icon-play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 2.6v10.8a.8.8 0 0 0 1.2.7l8.6-5.4a.8.8 0 0 0 0-1.4L5.2 1.9a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg>
           <span class="label">Pause</span>
         </button>
-        <button id="btnRefresh" class="btn" type="button" data-action="refresh-all">Refresh now</button>
+        <button id="btnRefresh" class="btn" type="button" data-action="refresh-all" title="Read every account's strategies and positions again from Tradetron now. Use it after you deploy a new strategy: the strategy lists are otherwise read a few times a day.">Refresh accounts</button>
         <span id="who" class="who" hidden><span class="muted">Signed in as</span> <b id="whoName"></b>
           <button id="btnSignOut" class="btn ghost" type="button">Sign out</button></span>
       </div>
@@ -92,7 +92,7 @@
                 <option value="name">Name</option>
               </select>
             </label>
-            <input id="search" type="search" placeholder="Filter by strategy or symbol" aria-label="Filter by strategy or symbol" autocomplete="off">
+            <input id="search" type="search" placeholder="Filter by account, strategy or symbol" aria-label="Filter by account, strategy or symbol" autocomplete="off">
             <label class="toggle" id="optOpenOnlyWrap"><input type="checkbox" id="optOpenOnly"><span class="track"></span><span>Open only</span></label>
           </div>
         </div>

@@ -58,6 +58,24 @@ export function nextOpening(marketHours, now = new Date()) {
   return Math.min(...times.filter(Number.isFinite), Infinity);
 }
 
+/**
+ * The moments (ms since 1970) at which an account's list of strategies is due, for yesterday and today: each session's
+ * opening less `before` minutes, and its opening plus `after` minutes, on the days the market trades.
+ */
+export function listSlots(marketHours, now = new Date(), { before = 30, after = 120 } = {}) {
+  return [].concat(marketHours || []).flatMap((s) => {
+    try {
+      const { weekday, minutes } = localClock(s.timezone, now);
+      const thisMinute = Math.floor(now.getTime() / 60_000);
+      return [-1, 0]
+        .filter((d) => s.days.includes(DAYS[(DAYS.indexOf(weekday) + d + 7) % 7]))
+        .flatMap((d) => [-before, after].map((shift) => (thisMinute + d * 1440 + toMinutes(s.start) + shift - minutes) * 60_000));
+    } catch {
+      return []; // e.g. a mistyped time zone
+    }
+  });
+}
+
 const toMinutes = (hhmm) => {
   const [h, m] = String(hhmm).split(':').map(Number);
   return h * 60 + (m || 0);
@@ -139,6 +157,8 @@ class AccountWorker {
     this.raw = { deployments: [], positions: new Map() };
     this.forced = new Set();
     this.forceAll = false;
+    this.forceList = false; // a manual refresh of the account: read its list of strategies again
+    this.listAtMs = 0; // when the list of strategies was last read
     this.wake = null;
     this.lastForcedCycle = 0;
     this.backoffUntil = 0;
@@ -241,7 +261,10 @@ class AccountWorker {
 
   requestRefresh(deploymentId) {
     if (deploymentId) this.forced.add(String(deploymentId));
-    else this.forceAll = true;
+    else {
+      this.forceAll = true;
+      this.forceList = true;
+    }
     // Manual refreshes start a cycle at most every 10s; the rate limiter still applies.
     if (!this.wake || this.status === 'rate_limited' || this.status === 'budget') return;
     const delay = Math.max(0, this.lastForcedCycle + 10_000 - Date.now());
@@ -315,6 +338,29 @@ class AccountWorker {
     return Boolean(d.otherRegion) && marketOfCurrency(d.currency, this.account.market || null) !== 'US';
   }
 
+  /**
+   * Is it time to read the list of strategies? On start, when asked, and at the scheduled moments (see listRefresh in
+   * config.js). Strategies deployed in between show up at the next of these or on Refresh accounts.
+   */
+  listDue(now, force = false) {
+    if (force || !this.listAtMs || this.config.listRefresh === 'always') return true;
+    const slots = listSlots(this.sessions(), new Date(now), { before: this.config.listBeforeOpenMinutes, after: this.config.listAfterOpenMinutes });
+    return slots.some((t) => t > this.listAtMs && t <= now);
+  }
+
+  /**
+   * Between lists a strategy's P&L and open legs come from its positions: the sum of its legs, when the answer holds all of
+   * them (a partial one would give a wrong total, so the listed figure stays). Status and capital stay as listed.
+   */
+  applyLegs(d, legs, { recognised, hidden }) {
+    if (!recognised || hidden || !legs.length || legs.some((l) => l.pnl == null)) return;
+    if (d.totalPositions != null && legs.length < d.totalPositions) return;
+    d.pnl = Math.round(legs.reduce((sum, l) => sum + l.pnl, 0) * 100) / 100;
+    d.openPositions = legs.filter((l) => l.status === 'open').length;
+    if (d.totalPositions == null || legs.length > d.totalPositions) d.totalPositions = legs.length;
+    d.pnlFromLegs = true;
+  }
+
   positionsDue(d, now, forceAll, forced) {
     if (forceAll || forced.has(d.id)) return true;
     const p = this.positions.get(d.id);
@@ -338,11 +384,36 @@ class AccountWorker {
   async cycle() {
     // Take the manual-refresh requests made so far; later ones wait for the next cycle.
     const forceAll = this.forceAll;
+    const forceList = this.forceList;
     const forced = new Set(this.forced);
     this.forceAll = false;
+    this.forceList = false;
     this.forced.clear();
 
+    const listed = this.listDue(Date.now(), forceList);
+    if (listed) await this.readList();
+    else this.touch();
+    await this.readPositions(forceAll, forced, listed);
+    if (this.notificationsDue(Date.now(), forceAll)) {
+      await this.fetchNotifications();
+      this.onUpdate(this);
+    }
+  }
+
+  /** Nothing new from the list: the account is still up to date as of now (its positions are read next). */
+  touch() {
+    this.status = 'ok';
+    this.error = null;
+    this.lastUpdated = new Date().toISOString();
+    this.savedAt = null;
+    this.dirty = true;
+    this.onUpdate(this);
+  }
+
+  /** Reads the account's list of strategies: new ones appear, removed ones go, status, capital and P&L are as Tradetron reports them. */
+  async readList() {
     const list = await this.fetchDeployments();
+    this.listAtMs = Date.now();
     const seen = new Set();
     for (const d of list) {
       if (!d.id) continue;
@@ -366,7 +437,9 @@ class AccountWorker {
     this.savedAt = null;
     this.dirty = true;
     this.onUpdate(this);
+  }
 
+  async readPositions(forceAll, forced, listed) {
     const now = Date.now();
     const due = [...this.deployments.values()]
       .filter((d) => this.positionsDue(d, now, forceAll, forced))
@@ -387,6 +460,8 @@ class AccountWorker {
         this.raw.positions.set(d.id, body);
         const { legs, recognised, hidden, asOf } = normalizePositions(body);
         this.positions.set(d.id, { fetchedAt: new Date().toISOString(), fetchedAtMs: Date.now(), error: null, legs, recognised, hidden, asOf });
+        if (!listed) this.applyLegs(d, legs, { recognised, hidden });
+        this.legsFor.set(d.id, legsKey(d));
         this.dirty = true;
       } catch (err) {
         // Account-wide problems stop the cycle; anything else stays on this deployment.
@@ -402,11 +477,6 @@ class AccountWorker {
           error: err.message,
         });
       }
-      this.onUpdate(this);
-    }
-
-    if (this.notificationsDue(Date.now(), forceAll)) {
-      await this.fetchNotifications();
       this.onUpdate(this);
     }
   }
@@ -560,6 +630,8 @@ class AccountWorker {
       fromSaved: !this.lastUpdated && Boolean(this.savedAt),
       offline: this.offline,
       nextRefreshAt: this.nextRefreshAt,
+      // when the list of strategies was last read from Tradetron (status, capital and P&L as it reports them)
+      listAt: this.listAtMs ? new Date(this.listAtMs).toISOString() : null,
       usage: this.limiter.stats(),
       notifications: {
         lastFetchedAt: this.notif.lastFetchedAt,
@@ -940,12 +1012,13 @@ export class Dashboard {
    * for the lists of deployments, so the page opens with current data; positions keep loading after
    * the answer, and the page's next polls pick them up.
    */
-  async refreshDue({ waitMs = 9000 } = {}) {
-    const runs = this.workers.map((w) => w.refreshIfDue()).filter(Boolean);
+  async refreshDue({ waitMs = 9000, accountId = null } = {}) {
+    const workers = accountId ? this.workers.filter((w) => w.account.id === accountId) : this.workers;
+    const runs = workers.map((w) => w.refreshIfDue()).filter(Boolean);
     if (!runs.length) return;
     this.keepAlive?.(Promise.allSettled(runs));
     const end = Date.now() + waitMs;
-    while (this.workers.some((w) => w.catchingUp()) && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+    while (workers.some((w) => w.catchingUp()) && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
   }
 
   onUpdate() {
@@ -1000,7 +1073,8 @@ export class Dashboard {
     return { indices, status: q.status() };
   }
 
-  getState() {
+  /** The state of the accounts, or of one account (accountId): what GET /api/state and GET /api/accounts/{id}/state answer. */
+  getState({ accountId = null } = {}) {
     let warnings = this.config.configWarnings || [];
     if (this.username != null) {
       // leave out warnings about accounts this person doesn't see
@@ -1008,7 +1082,7 @@ export class Dashboard {
       const others = this.config.accounts.map((a) => a.name).filter((n) => !mine.has(n));
       warnings = warnings.filter((w) => !others.some((n) => w.startsWith(`"${n}":`)));
     }
-    const accounts = this.workers.map((w) => w.snapshot());
+    const accounts = this.workers.filter((w) => !accountId || w.account.id === accountId).map((w) => w.snapshot());
     const live = this.quotes ? this.addLivePrices(accounts) : null;
     return {
       demo: Boolean(this.config.demo),
@@ -1076,6 +1150,17 @@ export class Dashboard {
     const targets = accountId ? [this.findWorker(accountId)].filter(Boolean) : this.workers;
     for (const w of targets) w.requestRefresh(deploymentId);
     return targets.length;
+  }
+
+  /**
+   * One account's refresh, or one of its strategies' (just its positions, nothing else is read).
+   * Returns false when there is no such account or strategy.
+   */
+  refreshOne(accountId, deploymentId = null) {
+    const w = this.findWorker(accountId);
+    if (!w || (deploymentId && !w.deployments.has(String(deploymentId)))) return false;
+    w.requestRefresh(deploymentId ? String(deploymentId) : null);
+    return true;
   }
 
   getRaw(accountId, deploymentId) {

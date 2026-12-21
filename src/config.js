@@ -30,9 +30,17 @@ export const DEFAULTS = {
   // a username and password, and see every account. The pages under /u/<username>/ still need
   // sign-in, and a server (Vercel, Docker, HOST=0.0.0.0) ignores this. See README.
   localNoAuth: false,
-  // true: run on this PC, the pages open at once, with every account and no sign-in. Never on a server
-  // (Vercel, Docker, HOST=0.0.0.0) nor for a request that came through a proxy or tunnel. See README.
-  localNoLogin: false,
+  // true: no password is asked for, anywhere (this PC, Vercel, Docker). Whoever opens /u/<username>/ sees that person's
+  // accounts, so the username in the address is the only key: use ones nobody can guess. There is still no page at /.
+  noPasswords: false,
+  // When an account's list of strategies is read (it also holds status, capital and Today's P&L as Tradetron reports them):
+  //   'scheduled': before each of its markets opens (listBeforeOpenMinutes) and listAfterOpenMinutes after it opens, on
+  //                start, and when you ask (Refresh accounts). In between only the positions of its strategies are
+  //                read, and a strategy's P&L is added up from its legs.
+  //   'always':    with every refresh, as before.
+  listRefresh: 'scheduled',
+  listBeforeOpenMinutes: 30,
+  listAfterOpenMinutes: 120,
   // An open page nobody uses for this long stops refreshing until it is used again. 0: never.
   idlePauseMinutes: 5,
   // Deployments with no open positions only get their positions re-read this often.
@@ -125,6 +133,7 @@ export async function loadConfig({ demo = false } = {}) {
       refreshSeconds: 10,
       offHoursRefreshSeconds: 10,
       closedDeploymentRefreshMinutes: 1,
+      listRefresh: 'always', // the demo has no API limits, and its numbers move with every refresh
       callsPerMinute: 600,
       dailyCallBudget: 1_000_000,
       accounts: [],
@@ -249,9 +258,18 @@ function finish(raw, file) {
   if (raw.localNoAuth != null && typeof raw.localNoAuth !== 'boolean') {
     problems.push(`localNoAuth "${raw.localNoAuth}" must be true or false, without quotes. Leaving it off.`);
   }
-  config.localNoLogin = raw.localNoLogin === true;
-  if (raw.localNoLogin != null && typeof raw.localNoLogin !== 'boolean') {
-    problems.push(`localNoLogin "${raw.localNoLogin}" must be true or false, without quotes. Leaving it off.`);
+  config.noPasswords = raw.noPasswords === true;
+  if (raw.noPasswords != null && typeof raw.noPasswords !== 'boolean') {
+    problems.push(`noPasswords "${raw.noPasswords}" must be true or false, without quotes. Leaving it off.`);
+  }
+  config.listRefresh = raw.listRefresh === 'always' ? 'always' : 'scheduled';
+  if (raw.listRefresh != null && !['scheduled', 'always'].includes(raw.listRefresh)) {
+    problems.push(`listRefresh "${raw.listRefresh}" is not "scheduled" or "always". Using "scheduled".`);
+  }
+  for (const key of ['listBeforeOpenMinutes', 'listAfterOpenMinutes']) {
+    const n = Number(raw[key] ?? DEFAULTS[key]);
+    if (!(n >= 0)) problems.push(`${key} "${raw[key]}" is not a number of minutes. Using ${DEFAULTS[key]}.`);
+    config[key] = n >= 0 ? n : DEFAULTS[key];
   }
   const idle = Number(raw.idlePauseMinutes ?? DEFAULTS.idlePauseMinutes);
   if (!(idle >= 0)) problems.push(`idlePauseMinutes "${raw.idlePauseMinutes}" is not a number of minutes. Using ${DEFAULTS.idlePauseMinutes}.`);

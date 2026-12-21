@@ -273,6 +273,36 @@ export function openApiSpec({ origin, signIn = false, localNoAuth = false } = {}
           responses: { 200: { description: 'Current state (not in the envelope)', content: json({ type: 'object' }) } },
         },
       },
+      '/api/accounts/{accountId}/state': {
+        get: {
+          tags: ['Dashboard'],
+          summary: 'The same as /api/state, for one account only (only that account is refreshed if it is due)',
+          operationId: 'getAccountState',
+          parameters: [{ name: 'accountId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { 200: { description: 'State of that account (not in the envelope)', content: json({ type: 'object' }) }, 404: { description: 'No such account' } },
+        },
+      },
+      '/api/accounts/{accountId}/refresh': {
+        post: {
+          tags: ['Dashboard'],
+          summary: "Read this account's list of strategies (a newly deployed one appears) and positions again, and no other account",
+          operationId: 'refreshAccount',
+          parameters: [{ name: 'accountId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { 202: { description: 'Queued', content: json({ type: 'object' }) }, 404: { description: 'No such account' } },
+        },
+      },
+      '/api/accounts/{accountId}/deployments/{deploymentId}/refresh': {
+        post: {
+          tags: ['Dashboard'],
+          summary: "Read one strategy's positions again, and nothing else",
+          operationId: 'refreshDeployment',
+          parameters: [
+            { name: 'accountId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'deploymentId', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: { 202: { description: 'Queued', content: json({ type: 'object' }) }, 404: { description: 'No such account or strategy' } },
+        },
+      },
       '/api/history': {
         get: {
           tags: ['Dashboard'],

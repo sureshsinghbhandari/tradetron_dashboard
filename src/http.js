@@ -178,10 +178,10 @@ const forwardedProto = (req) => String(req.headers['x-forwarded-proto'] || '').s
  */
 export function createHandler({ dashboard, config, auth, host, port, launchExplorer = true, publicServer = false }) {
   return async (req, res) => {
-    // localNoLogin (accounts.json): on this PC the pages and API open with no sign-in at all, for every account.
-    // Never on a server, and never when the request came through a proxy or tunnel, which add these headers.
-    const viaProxy = ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'forwarded', 'x-real-ip'].some((h) => req.headers[h] != null);
-    const signIn = auth.enabled && !(config.localNoLogin === true && !publicServer && !config.hosted && !viaProxy);
+    const signIn = auth.enabled;
+    // noPasswords (accounts.json): /u/<username>/ opens with no password, on any host. The username in the address is
+    // the only key; the address / alone is still no page and its API still needs a sign-in.
+    const passwordless = signIn && config.noPasswords === true;
     const url = new URL(req.url, 'http://localhost');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
@@ -210,7 +210,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
           // keep as is: fails the check below
         }
         pageUser = normalizeUsername(raw);
-        if (!pageUser) return fail(res, 404, 'No such page.');
+        if (!pageUser || (passwordless && !auth.users.has(pageUser))) return fail(res, 404, 'No such page.');
         if (pageUser !== m[1] || m[2] == null) return redirect(res, `/u/${pageUser}${m[2] || '/'}${url.search}`);
         pathname = m[2];
       }
@@ -218,7 +218,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       // localNoAuth (accounts.json): on this PC only, a call to /api/... with no sign-in at all sees every
       // account. Not under /u/<username>/ (that is someone's page), and never on a server, whatever the
       // setting says. Credentials that are sent still count: they see their own accounts, a wrong one is refused.
-      const noAuthHere = signIn && !pageUser && config.localNoAuth === true && !publicServer && !config.hosted;
+      const noAuthHere = signIn && !pageUser && !publicServer && !config.hosted && config.localNoAuth === true;
 
       // ---- who is asking: the page's sign-in cookie, or a script's username and password (Basic)
       let who = null;
@@ -234,6 +234,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         } else if (pageUser) {
           const token = parseCookies(req.headers.cookie)[cookieName(pageUser)];
           if (auth.sessionUser(token) === pageUser) who = pageUser;
+          else if (passwordless && auth.users.has(pageUser)) who = pageUser; // noPasswords: the address is the key
         }
       }
 
@@ -301,7 +302,11 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         const scope = signIn && who ? dashboard.forUser(who) : dashboard;
         const exportDir = signIn && who ? path.join(config.exportDir, who) : config.exportDir;
         // nothing is fetched while no page is open: a page asking is what refreshes its accounts
-        if (config.onDemand) await scope.refreshDue();
+        // (an address under /api/accounts/<id>/ is about that account only: only that one is refreshed)
+        if (config.onDemand) {
+          const only = /^\/api\/accounts\/([^/]+)\//.exec(pathname);
+          await scope.refreshDue({ accountId: only ? decodeURIComponent(only[1]) : null });
+        }
         return await api(req, res, pathname, url, scope, exportDir);
       }
 
@@ -362,6 +367,19 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
     }
     if (pathname === '/api/state' && req.method === 'GET') {
       return sendJson(res, 200, dash.getState());
+    }
+    // one account, or one of its strategies: nothing else is read from Tradetron
+    const one = /^\/api\/accounts\/([^/]+)\/(state|refresh|deployments\/([^/]+)\/refresh)$/.exec(pathname);
+    if (one) {
+      const accountId = decodeURIComponent(one[1]);
+      if (!dash.findWorker(accountId)) return fail(res, 404, 'No such account.');
+      if (one[2] === 'state' && req.method === 'GET') return sendJson(res, 200, dash.getState({ accountId }));
+      if (one[2] !== 'state' && req.method === 'POST') {
+        const depId = one[3] ? decodeURIComponent(one[3]) : null;
+        if (!dash.refreshOne(accountId, depId)) return fail(res, 404, 'No such strategy in this account.');
+        return sendJson(res, 202, { queued: 1, account: accountId, deployment: depId });
+      }
+      return fail(res, 405, 'Use GET for /state and POST for /refresh.');
     }
     if (pathname === '/api/history' && req.method === 'GET') {
       return sendJson(res, 200, dash.getHistory());

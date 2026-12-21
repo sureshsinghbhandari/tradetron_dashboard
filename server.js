@@ -123,13 +123,11 @@ if (auth.enabled) {
 } else {
   console.log(`Local API: ${where}/api/accounts and ${where}/api/notifications (try them at ${where}/docs)`);
 }
-if (config.localNoLogin) {
-  if (publicServer) {
-    console.warn('localNoLogin is ignored: this copy answers on the network, so everyone must sign in.');
-  } else if (!auth.enabled) {
-    console.warn('localNoLogin has no effect: sign-in is off already.');
+if (config.noPasswords) {
+  if (!auth.enabled) {
+    console.warn('noPasswords has no effect: sign-in is off already.');
   } else {
-    console.warn(`localNoLogin is ON: ${where} opens with no sign-in and shows every account, to this PC only. Anything arriving through a proxy or tunnel still has to sign in.`);
+    console.warn(`noPasswords is ON: no password is asked for. Anyone who opens ${where}/u/<username>/ sees that person's accounts, so keep the usernames secret.`);
   }
 }
 if (config.localNoAuth) {

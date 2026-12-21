@@ -431,6 +431,37 @@ async function requestRefresh(body, button) {
   }
 }
 
+/**
+ * Refreshes one account (no depId: its strategies and positions) or one of its strategies (its positions only), through the
+ * per-account endpoints, then fetches only that account's state and puts it in place: nothing else is read.
+ */
+async function refreshAccount(accountId, depId, button) {
+  if (button) {
+    button.disabled = true;
+    button.dataset.label ??= button.textContent;
+    button.textContent = 'Requested';
+    setTimeout(() => {
+      button.disabled = false;
+      button.textContent = button.dataset.label;
+    }, 2500);
+  }
+  const root = `api/accounts/${encodeURIComponent(accountId)}`;
+  try {
+    await fetch(`${root}/${depId ? `deployments/${encodeURIComponent(depId)}/` : ''}refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    if (held) liveUntil = Date.now() + 30_000;
+    // the list answers first, then the positions: look twice
+    for (const wait of [1500, 4000]) {
+      await new Promise((r) => setTimeout(r, wait));
+      const fresh = await getJSON(`${root}/state`);
+      if (!state || !fresh.accounts?.[0]) break;
+      state = { ...state, generatedAt: fresh.generatedAt, live: fresh.live || state.live, accounts: state.accounts.map((a) => (a.id === accountId ? fresh.accounts[0] : a)) };
+      render();
+    }
+  } catch {
+    pollIn(1500); // the usual polling picks it up
+  }
+}
+
 /* ------------------------------------------------------------------ render */
 
 function renderIf(key, signature, fn) {
@@ -870,7 +901,7 @@ function renderView(m) {
   toggleAll.innerHTML = `<span class="caret ${allOpen ? 'open' : ''}" aria-hidden="true">▸</span>${allOpen ? 'Collapse all' : 'Expand all'}`;
   toggleAll.setAttribute('aria-expanded', String(allOpen));
   $('#search').placeholder =
-    ui.view === 'notifications' ? 'Filter messages' : ui.view === 'strategies' ? 'Filter by account or strategy' : 'Filter by strategy or symbol';
+    ui.view === 'notifications' ? 'Filter messages' : ui.view === 'strategies' ? 'Filter by account or strategy' : 'Filter by account, strategy or symbol';
   if (focused != null && $('#notifFilename')) {
     $('#notifFilename').focus();
     $('#notifFilename').setSelectionRange(focused, focused);
@@ -1086,9 +1117,11 @@ function accountOpen(id) {
 function accountsViewHtml(m) {
   const q = ui.search.trim().toLowerCase();
   const rowsOf = new Map(m.accounts.map((a) => [a.id, a.inc.map((d) => filterDeployment(d, q)).filter(Boolean)]));
-  searchHits = new Set(q ? m.accounts.filter((a) => rowsOf.get(a.id).length).map((a) => a.id) : []);
-  // Open only: an account with no deployment holding an open leg is left out altogether
-  const shown = (ui.openOnly ? m.accounts.filter((a) => rowsOf.get(a.id).length) : m.accounts).slice();
+  // the filter text also matches an account's name, or part of it
+  const nameHit = (a) => Boolean(q) && String(a.name || '').toLowerCase().includes(q);
+  searchHits = new Set(q ? m.accounts.filter((a) => rowsOf.get(a.id).length || nameHit(a)).map((a) => a.id) : []);
+  // Open only: an account with no deployment holding an open leg is left out altogether; so is one the filter doesn't match
+  const shown = m.accounts.filter((a) => (!ui.openOnly || rowsOf.get(a.id).length) && (!q || searchHits.has(a.id)));
   sortAccounts(shown, m.primary);
   shownAccounts = shown.map((a) => a.id);
   const cards = shown.map((a) => {
@@ -1119,7 +1152,10 @@ function accountsViewHtml(m) {
               : '';
         table = msg ? `<div class="empty" style="min-height:70px">${msg}</div>` : '';
       } else table = solo ? legsPanelHtml(a, solo.d, solo.legs) : deploymentsTableHtml(a, rows);
-      body = `<div class="account-body">${notices}${table}${hiddenPaper ? `<p class="caption" style="margin-top:8px">${hiddenPaper} paper deployment${hiddenPaper === 1 ? '' : 's'} hidden.</p>` : ''}</div>`;
+      const foot = a.listAt
+        ? `<div class="legs-foot account-foot"><span>Strategies listed ${clock(a.listAt)} · a strategy deployed since then shows up at the next scheduled read, or here</span><button class="btn small" type="button" data-action="refresh-account" data-account="${esc(a.id)}">Refresh account</button></div>`
+        : '';
+      body = `<div class="account-body">${notices}${table}${foot}${hiddenPaper ? `<p class="caption" style="margin-top:8px">${hiddenPaper} paper deployment${hiddenPaper === 1 ? '' : 's'} hidden.</p>` : ''}</div>`;
     }
 
     return `<article class="card account">
@@ -1130,6 +1166,8 @@ function accountsViewHtml(m) {
           ${solo ? `<div class="account-strategy">${esc(solo.d.name)}${solo.d.type ? `<span class="badge ${solo.d.isPaper ? 'paper' : ''}">${esc(solo.d.type)}</span>` : ''}${solo.d.broker ? `<span class="dim"> · ${esc(solo.d.broker)}</span>` : ''}</div>` : ''}
           <div class="account-meta">
             <span>Updated ${clock(a.lastUpdated)}</span>
+            ${a.listAt ? `<span class="usage" title="When the list of this account's strategies was last read from Tradetron. A strategy deployed since then shows up at the next scheduled read, or when you refresh.">Strategies listed ${clock(a.listAt)}</span>` : ''}
+            <button class="btn small" type="button" data-action="refresh-account" data-account="${esc(a.id)}" title="Read this account's strategies and positions again now (finds a newly deployed strategy)">Refresh</button>
             ${usage ? `<span class="usage">${usage}</span>` : ''}
           </div>
         </div>
@@ -1146,7 +1184,7 @@ function accountsViewHtml(m) {
     </article>`;
   });
   if (!cards.length && m.accounts.length) {
-    return `<div class="card"><div class="empty" style="min-height:100px">${q ? 'No account has open positions that match the filter.' : 'No account has open positions right now. Turn off “Open only” to see every account.'}</div></div>`;
+    return `<div class="card"><div class="empty" style="min-height:100px">${q ? (ui.openOnly ? 'No account has open positions that match the filter.' : 'No account, strategy or symbol matches the filter.') : 'No account has open positions right now. Turn off “Open only” to see every account.'}</div></div>`;
   }
   return cards.join('') || `<div class="empty">No accounts configured.</div>`;
 }
@@ -1977,11 +2015,15 @@ function bindControls() {
 function handleAction(target, ev) {
   const action = target.dataset.action;
   if (action === 'refresh-all') return requestRefresh({}, target);
+  if (action === 'refresh-account') {
+    ev.stopPropagation();
+    return refreshAccount(target.dataset.account, null, target);
+  }
   if (action === 'pause') return setHeld(!held);
   if (action === 'type-all') return setTypeMode('all');
   if (action === 'refresh-dep') {
     ev.stopPropagation();
-    return requestRefresh({ accountId: target.dataset.account, deploymentId: target.dataset.dep }, target);
+    return refreshAccount(target.dataset.account, target.dataset.dep, target);
   }
   if (action === 'toggle-section') {
     const key = target.closest('[data-section]').dataset.section;
