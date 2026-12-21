@@ -159,3 +159,26 @@ test("the page gets each deployment's month so far", async (t) => {
   assert.equal(month.pnl, [...byDate.values()].reduce((n, v) => n + v, 0));
   assert.equal(month.days, byDate.size);
 });
+
+test('days older than the newest three are backed up with their positions, once, and the originals stay', async () => {
+  const { mkdtemp, mkdir, writeFile, readFile, readdir } = await import('node:fs/promises');
+  const { gunzipSync } = await import('node:zlib');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const root = await mkdtemp(path.join(os.tmpdir(), 'tt-backup-'));
+  const dir = path.join(root, 'positions');
+  await mkdir(path.join(dir, 'alex'), { recursive: true });
+  const dates = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'];
+  for (const d of dates) await writeFile(path.join(dir, 'alex', d + '.json'), JSON.stringify({ date: d, deployments: { 1: { id: '1', pnl: 5, positions: { legs: [{ symbol: 'X' }] } } } }));
+  await writeFile(path.join(dir, 'alex', '2026-12-13.json'), '{"half":');
+  const store = new PositionStore(dir);
+  assert.equal(await store.backupOld(), 2); // 12-13 is damaged and skipped; 12-14 and 12-15 are copied
+  assert.equal(await store.backupOld(), 0);
+  const names = (await readdir(path.join(root, 'positions-backup', 'alex'))).sort();
+  assert.deepEqual(names, ['2026-12-14.json.gz', '2026-12-15.json.gz']);
+  const back = JSON.parse(gunzipSync(await readFile(path.join(root, 'positions-backup', 'alex', '2026-12-14.json.gz'))).toString());
+  assert.equal(back.deployments[1].positions.legs[0].symbol, 'X');
+  assert.equal((await readdir(path.join(dir, 'alex'))).length, 6); // nothing removed
+  const off = new PositionStore(dir, { persist: false });
+  assert.equal(await off.backupOld(), 0);
+});

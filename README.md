@@ -568,6 +568,9 @@ time zone (India or New York). The files are plain JSON and stay on this PC (`da
 
 - The newest 3 days keep their positions; older days keep only the strategy's P&L and capital, which is
   all the month's ROI needs. The last 70 days are read when the dashboard starts.
+- Days older than the newest 3 are also copied, with their positions, as compressed files to
+  `data/positions-backup/<account>/<date>.json.gz`. This runs once a day and when the dashboard starts; the
+  originals are never touched or deleted. To read one back, un-gzip it.
 - On start the dashboard shows the newest saved copy straight away, so a page is never empty while the first refresh runs.
 - If Tradetron can't be reached (no internet, or the site is down), the account shows the last saved copy with a
   **Saved copy** mark, a banner says so, and the saved files are not overwritten. It tries again by itself and

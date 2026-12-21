@@ -1,5 +1,6 @@
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { writeFileAtomic } from './notifications.js';
 
 /**
@@ -11,6 +12,9 @@ import { writeFileAtomic } from './notifications.js';
  * its positions), so that
  *   - the dashboard opens with the last saved copy when Tradetron can't be reached, and
  *   - a month's P&L, and so its ROI, can be added up from the days saved.
+ *
+ * Days older than the newest few are also copied, compressed, to data/positions-backup/<account id>/<date>.json.gz
+ * (see backupOld). The originals stay where they are; nothing is ever deleted.
  *
  * A day is the date in the deployment's own market (India: Asia/Kolkata, US: America/New_York), so
  * an Indian trading day, which runs past midnight in New York, stays one day.
@@ -44,8 +48,10 @@ export function isTradingDay(sessions, date) {
 }
 
 export class PositionStore {
-  constructor(dir, { persist = true } = {}) {
+  constructor(dir, { persist = true, backupDir = path.join(path.dirname(dir), 'positions-backup') } = {}) {
     this.dir = dir;
+    this.backupDir = backupDir;
+    this.backedUpOn = null;
     this.persist = persist;
     this.accounts = new Map(); // account id -> Map(date -> { date, updatedAt, deployments: { id: record } })
     this.writes = Promise.resolve();
@@ -79,6 +85,15 @@ export class PositionStore {
       }
       this.trim(id);
     }
+    this.backupDay();
+  }
+
+  /** At most once a day, in the background. */
+  backupDay() {
+    const today = dateIn('UTC');
+    if (!this.persist || this.backedUpOn === today) return;
+    this.backedUpOn = today;
+    this.writes = this.writes.then(() => this.backupOld()).then((n) => { if (n) console.log(`[positions] backed up ${n} older day(s) to ${this.backupDir}`); }, () => {});
   }
 
   /** Only the newest days keep their positions in memory: older ones are only needed for their P&L. */
@@ -89,6 +104,44 @@ export class PositionStore {
       const rec = days.get(date);
       for (const d of Object.values(rec.deployments)) delete d.positions;
     }
+  }
+
+  /**
+   * Copies every saved day older than the newest FULL_DAYS ones, with its positions, to the backup folder as .json.gz.
+   * A day already backed up is left alone, the originals are never touched, and nothing here throws.
+   * Returns how many days were copied this time.
+   */
+  async backupOld() {
+    if (!this.persist) return 0;
+    let copied = 0;
+    let ids;
+    try {
+      ids = await readdir(this.dir);
+    } catch {
+      return 0;
+    }
+    for (const id of ids) {
+      try {
+        const dates = (await readdir(path.join(this.dir, id))).map((n) => FILE.exec(n)?.[1]).filter(Boolean).sort();
+        for (const date of dates.slice(0, Math.max(0, dates.length - FULL_DAYS))) {
+          try {
+            const target = path.join(this.backupDir, id, `${date}.json.gz`);
+            if (await stat(target).then(() => true, () => false)) continue;
+            const text = await readFile(path.join(this.dir, id, `${date}.json`), 'utf8');
+            JSON.parse(text); // never back up a half-written file
+            await mkdir(path.dirname(target), { recursive: true });
+            await writeFile(`${target}.tmp`, gzipSync(text));
+            await rename(`${target}.tmp`, target);
+            copied += 1;
+          } catch (err) {
+            console.error(`[positions] backup of ${id} ${date} skipped: ${err.message}`);
+          }
+        }
+      } catch (err) {
+        console.error(`[positions] backup of ${id} skipped: ${err.message}`);
+      }
+    }
+    return copied;
   }
 
   /** Days made up for the demo: they count towards a month's P&L but are never shown as a saved copy, nor written. */
@@ -137,6 +190,7 @@ export class PositionStore {
     }
     this.trim(accountId);
     if (!this.persist || !touched.size) return this.writes;
+    this.backupDay();
     // writes go one after the other, so two cycles never write the same file at once
     const jobs = [...touched].map((date) => ({ date, text: JSON.stringify(days.get(date)) }));
     this.writes = this.writes.then(async () => {
