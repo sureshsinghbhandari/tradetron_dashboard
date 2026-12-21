@@ -33,6 +33,7 @@ const ui = {
   openOnly: saved.openOnly ?? false,
   view: ['positions', 'notifications', 'strategies'].includes(saved.view) ? saved.view : 'accounts',
   stratSort: saved.stratSort?.key ? saved.stratSort : { key: 'account', dir: 1 },
+  stratAccount: '', // '' = every account
   stratMarket: ['IN', 'US'].includes(saved.stratMarket) ? saved.stratMarket : 'all',
   notif: { account: '', deployment: '', range: '24h', type: '', ...(saved.notif || {}) },
   notifFormat: saved.notifFormat === 'json' ? 'json' : 'csv',
@@ -580,7 +581,7 @@ function render() {
   const viewSig = ui.view === 'notifications'
     ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
     : ui.view === 'strategies'
-      ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket])
+      ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket, ui.stratAccount])
       : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchClosed], [...ui.posClosed], ui.view === 'positions' ? [posDate, posHistState, posHist?.date, posHist?.generatedAt, posDates.length] : null]);
   renderIf('view', viewSig, () => renderView(model));
   fitAccountMeta();
@@ -1050,7 +1051,9 @@ function strategiesViewHtml() {
   }
   const counts = { all: all.length, IN: all.filter((r) => r.market === 'IN').length, US: all.filter((r) => r.market === 'US').length };
   const hit = (r) => !text || `${r.a.name} ${r.a.id} ${r.d.name} ${r.d.id}`.toLowerCase().includes(text);
-  let rows = all.filter((r) => (ui.stratMarket === 'all' || r.market === ui.stratMarket) && hit(r));
+  if (ui.stratAccount && !state.accounts.some((a) => a.id === ui.stratAccount)) ui.stratAccount = '';
+  const forAccount = (r) => !ui.stratAccount || r.a.id === ui.stratAccount;
+  let rows = all.filter((r) => (ui.stratMarket === 'all' || r.market === ui.stratMarket) && forAccount(r) && hit(r));
 
   // sort: grey (not listed) rows after the listed ones of their group; empty values last either way.
   // Money in rupees and dollars can't be compared, so those columns sort each currency on its own.
@@ -1147,6 +1150,7 @@ function strategiesViewHtml() {
 
   const seg = (value, label) =>
     `<button class="tab" type="button" data-action="strat-market" data-value="${value}" aria-pressed="${ui.stratMarket === value}">${label} <span class="count">${int(counts[value])}</span></button>`;
+  const acctPick = `<label class="sort-pick"><span class="muted">Account</span><select data-action="strat-account" aria-label="Show strategies of one account"><option value="">All accounts</option>${state.accounts.map((a) => `<option value="${esc(a.id)}"${a.id === ui.stratAccount ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>`;
   const shownAccounts = new Set(rows.map((r) => r.a.id)).size;
   const note = rows.length
     ? `${int(rows.length)} strateg${rows.length === 1 ? 'y' : 'ies'} in ${int(shownAccounts)} account${shownAccounts === 1 ? '' : 's'}.`
@@ -1155,6 +1159,7 @@ function strategiesViewHtml() {
   return `<div class="card" style="padding:14px 16px">
     <div class="strat-head">
       <div class="tabs market-switch" role="group" aria-label="Show strategies of">${seg('all', 'Both')}${seg('IN', 'India')}${seg('US', 'US')}</div>
+      ${acctPick}
       <p class="caption" style="margin:0">${note}${mixed} <span class="sort-hint">Click a column title to sort.</span>${rows.some((r) => !r.listed) ? " Grey rows: strategies seen before under the other region, which Tradetron doesn't list for that login now." : ''}</p>
     </div>
     <div class="table-wrap"><table class="grid strategies-table cards">
@@ -2008,6 +2013,12 @@ function bindControls() {
     render();
   };
   $('#btnExpandAll').addEventListener('click', () => foldAll(true));
+  $('#view').addEventListener('change', (e) => {
+    if (e.target.dataset?.action === 'strat-account') {
+      ui.stratAccount = e.target.value;
+      render();
+    }
+  });
   $('#posDate').addEventListener('change', (e) => setPosDate(e.target.value));
   $('#posPrev').addEventListener('click', () => stepPosDate(-1));
   $('#posNext').addEventListener('click', () => stepPosDate(1));
