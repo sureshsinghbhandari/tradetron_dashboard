@@ -138,18 +138,28 @@ export class KotakProvider {
     this.master = null; // { day, rows }
   }
 
-  /** The address to call. From baseUrlFrom it is re-read every minute, since a new login can change it. */
+  /**
+   * The address to call. From baseUrlFrom it is re-read every minute, since a new login can change it; when that
+   * cannot answer (the trading app is off or has no session) the typed-in baseUrl is the fallback.
+   */
   async baseUrl() {
-    if (this.fixedBase) return this.fixedBase;
-    if (!this.baseFrom) throw new Error('Kotak: no baseUrl or baseUrlFrom set');
+    if (!this.baseFrom) {
+      if (this.fixedBase) return this.fixedBase;
+      throw new Error('Kotak: no baseUrl or baseUrlFrom set');
+    }
     if (this.cachedBase && Date.now() - this.baseAt < 60_000) return this.cachedBase;
-    const u = new URL(this.baseFrom);
-    if (!['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) throw new Error('Kotak: baseUrlFrom must be a local address');
-    const json = await getJson(this.fetch, this.baseFrom, {}, 'Kotak base address');
-    if (!json?.baseUrl) throw new Error('Kotak: the trading app has no live Kotak session yet, so there is no address to use');
-    this.cachedBase = String(json.baseUrl).replace(/\/+$/, '');
-    this.baseAt = Date.now();
-    return this.cachedBase;
+    try {
+      const u = new URL(this.baseFrom);
+      if (!['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) throw new Error('Kotak: baseUrlFrom must be a local address');
+      const json = await getJson(this.fetch, this.baseFrom, {}, 'Kotak base address');
+      if (!json?.baseUrl) throw new Error('Kotak: the trading app has no live Kotak session yet, so there is no address to use');
+      this.cachedBase = String(json.baseUrl).replace(/\/+$/, '');
+      this.baseAt = Date.now();
+      return this.cachedBase;
+    } catch (err) {
+      if (this.fixedBase) return this.fixedBase;
+      throw err;
+    }
   }
 
   headers() {

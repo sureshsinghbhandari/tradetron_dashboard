@@ -68,6 +68,18 @@ test('Kotak: the address comes from the trading app, which is never logged in to
   await assert.rejects(remote.quote(['NIFTY']), /local address/);
 });
 
+test('Kotak: the typed-in address is the fallback when the trading app cannot say', async () => {
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    if (url === 'http://127.0.0.1:3000/x') return json({ baseUrl: null });
+    return json([{ exchange_token: 'Nifty 50', ltp: '100' }]);
+  };
+  const k = new KotakProvider({ consumerKey: 'ck', baseUrl: 'https://fixed.example', baseUrlFrom: 'http://127.0.0.1:3000/x' }, fetchImpl);
+  assert.equal((await k.quote(['NIFTY'])).get('NIFTY').price, 100);
+  assert.ok(urls.some((u) => u.startsWith('https://fixed.example/script-details/')));
+});
+
 test('the service reads only what is asked for, at most once per gap, and drops what is no longer asked', async () => {
   let now = 1_000_000;
   let reads = 0;
