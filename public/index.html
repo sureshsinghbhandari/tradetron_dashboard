@@ -82,7 +82,10 @@
             <button role="tab" class="tab" data-view="strategies" type="button">Strategies</button>
           </div>
           <div class="filters">
-            <button id="btnToggleAll" class="btn ghost toggle-all" type="button" aria-controls="view" hidden>Expand all</button>
+            <span id="foldBtns" class="fold-btns" hidden>
+              <button id="btnExpandAll" class="btn ghost toggle-all" type="button" aria-controls="view"><span class="caret" aria-hidden="true">▸</span>Expand all</button>
+              <button id="btnCollapseAll" class="btn ghost toggle-all" type="button" aria-controls="view"><span class="caret open" aria-hidden="true">▸</span>Collapse all</button>
+            </span>
             <button id="btnCsv" class="btn ghost" type="button" data-action="csv" title="Save the positions shown (with the filter applied) as a spreadsheet file" hidden>Download CSV</button>
             <label class="sort-pick" id="sortWrap" hidden><span class="muted">Sort</span>
               <select id="accountSort" aria-label="Sort accounts">

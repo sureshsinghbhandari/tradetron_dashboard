@@ -885,21 +885,19 @@ function renderView(m) {
   // the strategies table covers both markets, so the "no deployments in this market" note doesn't apply
   el.innerHTML = (ui.view === 'strategies' ? '' : empty || '') + html;
   $('#optOpenOnlyWrap').hidden = ui.view === 'notifications' || ui.view === 'strategies';
-  const toggleAll = $('#btnToggleAll');
   const grouped = ui.view === 'accounts' || ui.view === 'positions';
   const ids = ui.view === 'positions' ? shownPosAccounts : shownAccounts;
   const isOpen = ui.view === 'positions' ? (id) => ui.search.trim() !== '' || !ui.posClosed.has(id) : accountOpen;
-  toggleAll.hidden = !grouped || !ids.length;
-  const allOpen = ids.length > 0 && ids.every(isOpen);
+  $('#foldBtns').hidden = !grouped || !ids.length;
+  // each button is off when there is nothing for it to do
+  $('#btnExpandAll').disabled = ids.length > 0 && ids.every(isOpen);
+  $('#btnCollapseAll').disabled = ids.length > 0 && !ids.some(isOpen);
   $('#btnCsv').hidden = ui.view !== 'positions' || !shownPosAccounts.length;
   $('#sortWrap').hidden = !grouped;
   const sortBox = $('#accountSort');
   if (sortBox.value !== ui.accountSort) sortBox.value = ui.accountSort;
   const roiOption = sortBox.querySelector('option[value="roi"]');
   if (roiOption.textContent !== `${monthName} ROI`) roiOption.textContent = `${monthName} ROI`;
-  toggleAll.dataset.mode = allOpen ? 'collapse' : 'expand';
-  toggleAll.innerHTML = `<span class="caret ${allOpen ? 'open' : ''}" aria-hidden="true">▸</span>${allOpen ? 'Collapse all' : 'Expand all'}`;
-  toggleAll.setAttribute('aria-expanded', String(allOpen));
   $('#search').placeholder =
     ui.view === 'notifications' ? 'Filter messages' : ui.view === 'strategies' ? 'Filter by account or strategy' : 'Filter by account, strategy or symbol';
   if (focused != null && $('#notifFilename')) {
@@ -1908,9 +1906,8 @@ function bindControls() {
     persistUi();
     render();
   });
-  $('#btnToggleAll').addEventListener('click', () => {
+  const foldAll = (open) => {
     const ids = (lastModel?.accounts || []).map((a) => a.id);
-    const open = $('#btnToggleAll').dataset.mode === 'expand';
     if (ui.view === 'positions') {
       for (const id of shownPosAccounts) open ? ui.posClosed.delete(id) : ui.posClosed.add(id);
       persistUi();
@@ -1925,7 +1922,9 @@ function bindControls() {
     }
     persistUi();
     render();
-  });
+  };
+  $('#btnExpandAll').addEventListener('click', () => foldAll(true));
+  $('#btnCollapseAll').addEventListener('click', () => foldAll(false));
   $('#btnTheme').addEventListener('click', () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;

@@ -230,6 +230,9 @@ a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items
 .toggle-all { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 .toggle-all .caret { width: 16px; height: 16px; font-size: 11px; }
 .toggle-all[hidden] { display: none; }
+.toggle-all:disabled { opacity: .45; cursor: default; }
+.fold-btns { display: inline-flex; gap: 4px; }
+.fold-btns[hidden] { display: none; }
 /* name and status, then the update line on the same row when it fits (else app.js hides it) */
 .account-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; }
 .account-name { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
