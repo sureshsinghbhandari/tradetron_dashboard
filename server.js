@@ -123,6 +123,15 @@ if (auth.enabled) {
 } else {
   console.log(`Local API: ${where}/api/accounts and ${where}/api/notifications (try them at ${where}/docs)`);
 }
+if (config.localNoLogin) {
+  if (publicServer) {
+    console.warn('localNoLogin is ignored: this copy answers on the network, so everyone must sign in.');
+  } else if (!auth.enabled) {
+    console.warn('localNoLogin has no effect: sign-in is off already.');
+  } else {
+    console.warn(`localNoLogin is ON: ${where} opens with no sign-in and shows every account, to this PC only. Anything arriving through a proxy or tunnel still has to sign in.`);
+  }
+}
 if (config.localNoAuth) {
   if (publicServer) {
     console.warn('localNoAuth is ignored: this copy answers on the network, so every call needs a sign-in.');

@@ -17,10 +17,11 @@ const PW = { alex: 'alex-test-pw', sam: 'sam-test-pw' };
  * A demo dashboard where alex has Personal, US and Old account, sam has Family and HUF, served on a
  * free port. Returns helpers that call it like a browser would.
  */
-async function start({ users = true, localNoAuth = false, hosted = false, publicServer = false } = {}) {
+async function start({ users = true, localNoAuth = false, localNoLogin = false, hosted = false, publicServer = false } = {}) {
   const market = new DemoMarket();
   const config = await loadConfig({ demo: true });
   config.localNoAuth = localNoAuth;
+  config.localNoLogin = localNoLogin;
   config.hosted = hosted;
   config.accounts = market.accountList({ users });
   config.users = [...new Set(config.accounts.flatMap((a) => a.usernames))].sort();
@@ -341,4 +342,33 @@ test('a password set while the dashboard runs works at once and signs that perso
   assert.equal(await server.checkPassword('alex', 'first-pw'), false);
   assert.equal(await server.checkPassword('alex', 'second-pw'), true);
   assert.doesNotMatch(await readFile(files.passwordsFile, 'utf8'), /second-pw/);
+});
+
+test('localNoLogin: on this PC the page and API open with no sign-in, for every account; a server or a proxied request still signs in', async (t) => {
+  const off = await start();
+  t.after(off.close);
+  assert.equal((await off.call('/')).status, 404, 'the default: no page without a sign-in');
+
+  const s = await start({ localNoLogin: true });
+  t.after(s.close);
+  const all = s.dashboard.workers.map((w) => w.account.id).sort();
+  const page = await s.call('/');
+  assert.equal(page.status, 200);
+  assert.doesNotMatch(page.text, /id="loginForm"|login\.js/);
+  assert.deepEqual((await s.call('/api/accounts')).json.data.accounts.map((a) => a.id).sort(), all);
+  assert.deepEqual(names((await s.call('/api/state')).json), s.dashboard.workers.map((w) => w.account.name).sort());
+
+  // a request that came through a proxy or tunnel is not "this PC": it signs in as ever
+  for (const h of [{ 'X-Forwarded-For': '203.0.113.9' }, { 'X-Forwarded-Host': 'x.example' }, { Forwarded: 'for=203.0.113.9' }]) {
+    assert.equal((await s.call('/', { headers: h })).status, 404);
+    assert.equal((await s.call('/api/accounts', { headers: h })).status, 401);
+  }
+
+  // a server ignores it, however it knows it is one
+  for (const opts of [{ hosted: true }, { publicServer: true }]) {
+    const srv = await start({ localNoLogin: true, ...opts });
+    t.after(srv.close);
+    assert.equal((await srv.call('/')).status, 404);
+    assert.equal((await srv.call('/api/accounts')).status, 401);
+  }
 });

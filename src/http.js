@@ -177,9 +177,11 @@ const forwardedProto = (req) => String(req.headers['x-forwarded-proto'] || '').s
  * launchExplorer: false in tests, so "Open exports folder" opens nothing.
  */
 export function createHandler({ dashboard, config, auth, host, port, launchExplorer = true, publicServer = false }) {
-  const signIn = auth.enabled;
-
   return async (req, res) => {
+    // localNoLogin (accounts.json): on this PC the pages and API open with no sign-in at all, for every account.
+    // Never on a server, and never when the request came through a proxy or tunnel, which add these headers.
+    const viaProxy = ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'forwarded', 'x-real-ip'].some((h) => req.headers[h] != null);
+    const signIn = auth.enabled && !(config.localNoLogin === true && !publicServer && !config.hosted && !viaProxy);
     const url = new URL(req.url, 'http://localhost');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');

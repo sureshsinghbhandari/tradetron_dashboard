@@ -30,6 +30,9 @@ export const DEFAULTS = {
   // a username and password, and see every account. The pages under /u/<username>/ still need
   // sign-in, and a server (Vercel, Docker, HOST=0.0.0.0) ignores this. See README.
   localNoAuth: false,
+  // true: run on this PC, the pages open at once, with every account and no sign-in. Never on a server
+  // (Vercel, Docker, HOST=0.0.0.0) nor for a request that came through a proxy or tunnel. See README.
+  localNoLogin: false,
   // An open page nobody uses for this long stops refreshing until it is used again. 0: never.
   idlePauseMinutes: 5,
   // Deployments with no open positions only get their positions re-read this often.
@@ -245,6 +248,10 @@ function finish(raw, file) {
   config.localNoAuth = raw.localNoAuth === true;
   if (raw.localNoAuth != null && typeof raw.localNoAuth !== 'boolean') {
     problems.push(`localNoAuth "${raw.localNoAuth}" must be true or false, without quotes. Leaving it off.`);
+  }
+  config.localNoLogin = raw.localNoLogin === true;
+  if (raw.localNoLogin != null && typeof raw.localNoLogin !== 'boolean') {
+    problems.push(`localNoLogin "${raw.localNoLogin}" must be true or false, without quotes. Leaving it off.`);
   }
   const idle = Number(raw.idlePauseMinutes ?? DEFAULTS.idlePauseMinutes);
   if (!(idle >= 0)) problems.push(`idlePauseMinutes "${raw.idlePauseMinutes}" is not a number of minutes. Using ${DEFAULTS.idlePauseMinutes}.`);
