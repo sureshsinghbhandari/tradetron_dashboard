@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { writeFileAtomic } from './notifications.js';
 
 /**
@@ -21,6 +21,7 @@ import { writeFileAtomic } from './notifications.js';
  */
 
 const FILE = /^(\d{4}-\d{2}-\d{2})\.json$/;
+const BACKUP_FILE = /^(\d{4}-\d{2}-\d{2})\.json\.gz$/;
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const round2 = (n) => Math.round(n * 100) / 100;
 /** How many days back are read on start: the month so far and the one before. */
@@ -46,6 +47,9 @@ export function isTradingDay(sessions, date) {
   const day = WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()];
   return sessions.some((s) => (s.days || WEEKDAYS).includes(day));
 }
+
+/** A day to show on the date picker: a real one, or a demo one that carries positions. */
+const shown = (rec) => !rec.seeded || Object.values(rec.deployments).some((d) => d.positions);
 
 export class PositionStore {
   constructor(dir, { persist = true, backupDir = path.join(path.dirname(dir), 'positions-backup') } = {}) {
@@ -102,8 +106,52 @@ export class PositionStore {
     const dates = [...days.keys()].sort().reverse();
     for (const date of dates.slice(FULL_DAYS)) {
       const rec = days.get(date);
+      if (rec.seeded) continue; // the demo's pretend days live only in memory: nothing to save by trimming
       for (const d of Object.values(rec.deployments)) delete d.positions;
     }
+  }
+
+  /** Every date saved for these accounts, newest first: in memory, on disk and in the backup folder. */
+  async dates(accountIds) {
+    const found = new Set();
+    for (const id of accountIds) {
+      for (const [date, rec] of this.accounts.get(id) || []) if (shown(rec)) found.add(date);
+      if (!this.persist) continue;
+      for (const [dir, re] of [[this.dir, FILE], [this.backupDir, BACKUP_FILE]]) {
+        try {
+          for (const n of await readdir(path.join(dir, id))) {
+            const d = re.exec(n)?.[1];
+            if (d) found.add(d);
+          }
+        } catch {
+          // no such folder
+        }
+      }
+    }
+    return [...found].sort().reverse();
+  }
+
+  /**
+   * What an account looked like on a date, with its positions: { date, updatedAt, deployments }. Older days are read from
+   * disk (or the backup), since memory keeps only the newest days' positions. null when nothing is saved for it.
+   */
+  async day(accountId, date) {
+    if (!FILE.test(`${date}.json`)) return null;
+    if (this.persist) {
+      for (const read of [
+        async () => JSON.parse(await readFile(path.join(this.dir, accountId, `${date}.json`), 'utf8')),
+        async () => JSON.parse(gunzipSync(await readFile(path.join(this.backupDir, accountId, `${date}.json.gz`))).toString('utf8')),
+      ]) {
+        try {
+          const rec = await read();
+          if (rec && typeof rec.deployments === 'object') return { date, updatedAt: rec.updatedAt || null, deployments: rec.deployments };
+        } catch {
+          // not there, or damaged: try the next place
+        }
+      }
+    }
+    const mem = this.accounts.get(accountId)?.get(date);
+    return mem && shown(mem) ? mem : null;
   }
 
   /**

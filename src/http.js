@@ -303,7 +303,8 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         const exportDir = signIn && who ? path.join(config.exportDir, who) : config.exportDir;
         // nothing is fetched while no page is open: a page asking is what refreshes its accounts
         // (an address under /api/accounts/<id>/ is about that account only: only that one is refreshed)
-        if (config.onDemand) {
+        // (reading saved positions asks Tradetron for nothing, so it refreshes nothing)
+        if (config.onDemand && !pathname.startsWith('/api/positions')) {
           const only = /^\/api\/accounts\/([^/]+)\//.exec(pathname);
           await scope.refreshDue({ accountId: only ? decodeURIComponent(only[1]) : null });
         }
@@ -380,6 +381,15 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         return sendJson(res, 202, { queued: 1, account: accountId, deployment: depId });
       }
       return fail(res, 405, 'Use GET for /state and POST for /refresh.');
+    }
+    // positions saved on this computer, for the page's date picker
+    if (pathname === '/api/positions/dates' && req.method === 'GET') {
+      return sendJson(res, 200, { dates: await dash.savedPositionDates() });
+    }
+    if (pathname === '/api/positions' && req.method === 'GET') {
+      const date = url.searchParams.get('date') || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(res, 400, 'Pass date=YYYY-MM-DD.');
+      return sendJson(res, 200, await dash.savedPositions(date));
     }
     if (pathname === '/api/history' && req.method === 'GET') {
       return sendJson(res, 200, dash.getHistory());

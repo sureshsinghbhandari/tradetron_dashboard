@@ -248,6 +248,15 @@ export class DemoMarket {
           if (!isTradingDay([{}], date)) continue; // weekends
           entries.push({ date, trading: true, dep: { id: String(d.id), pnl: round((r() - 0.42) * (d.capital || 100000) * 0.012) } });
         }
+        // the last few days also have positions, so the All positions date picker has something to show
+        for (const e of entries.slice(-4)) {
+          const legs = (d.legs || []).map(({ symbol, exchange, side, qty, entry, exit }) => {
+            const out = Math.round(entry * (0.55 + r() * 0.7) * 100) / 100;
+            const pnl = Math.round((side === 'SELL' ? entry - out : out - entry) * qty * 100) / 100;
+            return { symbol, exchange, side, qty, lots: null, entryPrice: entry, exitPrice: exit ?? out, ltp: null, pnl, status: 'closed', entryTime: null, exitTime: null };
+          });
+          e.dep = { ...e.dep, name: d.name, type: d.type, status: 'Exited', currency: d.currency, capital: d.capital, broker: d.broker || null, positions: { fetchedAt: `${e.date}T10:00:00.000Z`, error: null, legs, recognised: true, hidden: false, locked: false, asOf: null } };
+        }
         store.seed(acc.id, entries);
       }
     }

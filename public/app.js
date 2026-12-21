@@ -79,6 +79,13 @@ let state = null;
 let autoPaper = false;
 let autoMarket = 'US';
 let lastModel = null;
+/* All positions of an earlier day: what this computer saved that day (Tradetron no longer lists closed positions of a past day). */
+let posDate = null; // the picked day, or null for live
+let posDates = []; // the days with something saved, newest first
+let posHist = null; // { date, accounts } as loaded for posDate
+let posHistState = 'idle'; // idle | loading | error
+let posModel = null; // the model the All positions view shows now
+let posDatesAt = 0; // when posDates was last asked for
 
 const MARKETS = {
   IN: { label: 'India', currency: 'INR' },
@@ -462,6 +469,44 @@ async function refreshAccount(accountId, depId, button) {
   }
 }
 
+async function loadPosDates() {
+  try {
+    posDates = (await getJSON('api/positions/dates')).dates || [];
+  } catch {
+    posDates = [];
+  }
+  memo.delete('view');
+  render();
+}
+
+async function setPosDate(date) {
+  posDate = date || null;
+  posHist = null;
+  posHistState = posDate ? 'loading' : 'idle';
+  memo.delete('view');
+  render();
+  if (!posDate) return;
+  try {
+    const data = await getJSON(`api/positions?date=${encodeURIComponent(posDate)}`);
+    if (posDate !== data.date) return; // another day was picked meanwhile
+    posHist = data;
+    posHistState = 'idle';
+  } catch {
+    posHistState = 'error';
+  }
+  memo.delete('view');
+  render();
+}
+
+/** The saved day before (step < 0) or after (step > 0) the one shown, from the days that have something saved. */
+function stepPosDate(step) {
+  const days = [...posDates].sort(); // oldest first
+  if (!days.length) return;
+  const at = posDate ? days.findIndex((d) => d >= posDate) : days.length;
+  const i = step < 0 ? (at < 0 ? days.length : at) - 1 : (days[at] === posDate ? at + 1 : at);
+  if (days[i]) setPosDate(days[i]);
+}
+
 /* ------------------------------------------------------------------ render */
 
 function renderIf(key, signature, fn) {
@@ -536,7 +581,7 @@ function render() {
     ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
     : ui.view === 'strategies'
       ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket])
-      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchClosed], [...ui.posClosed]]);
+      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchClosed], [...ui.posClosed], ui.view === 'positions' ? [posDate, posHistState, posHist?.date, posHist?.generatedAt, posDates.length] : null]);
   renderIf('view', viewSig, () => renderView(model));
   fitAccountMeta();
   updateClock();
@@ -872,18 +917,56 @@ function filterDeployment(d, q) {
   return { d, legs: shown, autoOpen: !nameHit && legHits.length > 0 };
 }
 
+/** The note above an earlier day's positions. */
+function posHistoryBanner(saved) {
+  const day = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const back = '<button type="button" class="linkish" data-action="pos-live">Back to live</button>';
+  if (posHistState === 'loading') return `<div class="banner info"><span class="icon">i</span><div>Loading the positions saved on ${esc(day(posDate))}…</div></div>`;
+  if (posHistState === 'error') return `<div class="banner warning"><span class="icon">▲</span><div>Could not load the positions saved on ${esc(day(posDate))}. ${back}</div></div>`;
+  if (!saved?.accounts.length) {
+    const near = posDates.filter((d) => d !== posDate).slice(0, 3).map(day).join(', ');
+    return `<div class="banner info"><span class="icon">i</span><div>No positions were saved on <strong>${esc(day(posDate))}</strong>.${near ? ` Days that have some: ${esc(near)}… (use the arrows).` : ''} ${back}</div></div>`;
+  }
+  return `<div class="banner info"><span class="icon">i</span><div>Showing the positions saved on <strong>${esc(day(posDate))}</strong>: the last values this dashboard read that day, closed positions included. Tradetron no longer lists a past day's positions. ${back}</div></div>`;
+}
+
+/** Keeps the date picker's value, limits and buttons in step with what is shown. */
+function syncPosDate() {
+  const input = $('#posDate');
+  const days = [...posDates].sort();
+  if (document.activeElement !== input) input.value = posDate || '';
+  input.min = days[0] || '';
+  input.max = days.at(-1) || '';
+  $('#posLive').hidden = !posDate;
+  $('#posPrev').disabled = !days.length || (posDate ? posDate <= days[0] : false);
+  $('#posNext').disabled = !posDate || posDate >= (days.at(-1) || '');
+  input.title = days.length ? `Pick a day to see the positions saved then, also closed ones. Saved: ${days[0]} to ${days.at(-1)}` : 'No earlier day is saved yet';
+}
+
 function renderView(m) {
   document.querySelectorAll('.tab[data-view]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.view === ui.view)));
   const el = $('#view');
-  const empty = emptyMarketHtml(m);
+  // All positions of an earlier day: the model of what was saved then; the rest of the page stays live
+  const history = ui.view === 'positions' && posDate;
+  const saved = history && posHist?.date === posDate ? posHist : null;
+  posModel = saved ? buildModel({ ...state, accounts: saved.accounts }) : m;
+  const empty = history ? '' : emptyMarketHtml(m);
   const focused = document.activeElement?.id === 'notifFilename' ? document.activeElement.selectionStart : null;
   const html =
-    ui.view === 'positions' ? positionsViewHtml(m)
+    ui.view === 'positions' ? history && !saved ? '' : positionsViewHtml(posModel)
     : ui.view === 'notifications' ? notificationsViewHtml(m)
     : ui.view === 'strategies' ? strategiesViewHtml()
     : accountsViewHtml(m);
   // the strategies table covers both markets, so the "no deployments in this market" note doesn't apply
-  el.innerHTML = (ui.view === 'strategies' ? '' : empty || '') + html;
+  el.innerHTML = (ui.view === 'strategies' ? '' : empty || '') + (history ? posHistoryBanner(saved) : '') + html;
+  $('#posDateWrap').hidden = ui.view !== 'positions';
+  if (ui.view === 'positions') {
+    syncPosDate();
+    if (Date.now() - posDatesAt > 120_000) {
+      posDatesAt = Date.now();
+      loadPosDates();
+    }
+  }
   $('#optOpenOnlyWrap').hidden = ui.view === 'notifications' || ui.view === 'strategies';
   const grouped = ui.view === 'accounts' || ui.view === 'positions';
   const ids = ui.view === 'positions' ? shownPosAccounts : shownAccounts;
@@ -1396,7 +1479,7 @@ function positionsViewHtml(m) {
           ${a.fromSaved ? pill('warning', 'Saved copy') : ''}
           <span class="meta">${plural(strategies.length, 'strategy', 'strategies')} · ${plural(count, 'position')}</span>
           <span class="grow"></span>
-          <span class="grp-fig"><span class="meta">Today</span> <span class="amt ${tone(a.pnl[cur])}">${money(a.pnl[cur], cur, { sign: true })}</span></span>
+          <span class="grp-fig"><span class="meta">${posDate ? dayName(posDate) : 'Today'}</span> <span class="amt ${tone(a.pnl[cur])}">${money(a.pnl[cur], cur, { sign: true })}</span></span>
           ${mroi != null ? `<span class="grp-fig" title="${esc(monthNote(a, cur))}"><span class="meta">${monthName} ROI</span> <span class="${tone(mroi)}">${pct(mroi)}</span></span>` : ''}
         </div></td></tr>`;
       if (folded) return head;
@@ -1426,8 +1509,9 @@ function positionsViewHtml(m) {
 
 /** The positions shown, with the current filter, as a spreadsheet file. */
 function downloadPositionsCsv() {
-  if (!lastModel) return;
-  const { groups } = positionGroups(lastModel);
+  const shown = posModel || lastModel;
+  if (!shown) return;
+  const { groups } = positionGroups(shown);
   const cell = (v) => {
     if (v == null) return '';
     let s = String(v);
@@ -1924,6 +2008,10 @@ function bindControls() {
     render();
   };
   $('#btnExpandAll').addEventListener('click', () => foldAll(true));
+  $('#posDate').addEventListener('change', (e) => setPosDate(e.target.value));
+  $('#posPrev').addEventListener('click', () => stepPosDate(-1));
+  $('#posNext').addEventListener('click', () => stepPosDate(1));
+  $('#posLive').addEventListener('click', () => setPosDate(null));
   $('#btnCollapseAll').addEventListener('click', () => foldAll(false));
   $('#btnTheme').addEventListener('click', () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -2047,6 +2135,7 @@ function handleAction(target, ev) {
     return;
   }
   if (action === 'csv') return downloadPositionsCsv();
+  if (action === 'pos-live') return setPosDate(null);
   if (action === 'toggle-dep') {
     const key = target.dataset.key;
     ui.expanded.has(key) ? ui.expanded.delete(key) : ui.expanded.add(key);

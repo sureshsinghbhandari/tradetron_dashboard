@@ -145,6 +145,10 @@ a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items
 .strat-row .grp { padding-left: 30px; }
 .live { font-weight: 600; }
 .l-mark .live::before { content: "●"; color: var(--good, #1a9f4b); font-size: 8px; margin-right: 4px; vertical-align: middle; }
+.pos-date { display: inline-flex; align-items: center; gap: 4px; }
+.pos-date[hidden], .pos-date [hidden] { display: none; }
+.pos-date input[type="date"] { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.pos-date .btn.small { padding: 2px 9px; }
 .sort-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .sort-pick select { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); }
 .sort-pick[hidden], #btnCsv[hidden] { display: none; }

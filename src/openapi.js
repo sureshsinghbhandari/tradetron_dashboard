@@ -303,6 +303,23 @@ export function openApiSpec({ origin, signIn = false, localNoAuth = false } = {}
           responses: { 202: { description: 'Queued', content: json({ type: 'object' }) }, 404: { description: 'No such account or strategy' } },
         },
       },
+      '/api/positions/dates': {
+        get: {
+          tags: ['Dashboard'],
+          summary: 'The dates for which positions are saved on this computer (newest first)',
+          operationId: 'getPositionDates',
+          responses: { 200: { description: 'Dates (not in the envelope)', content: json({ type: 'object', properties: { dates: { type: 'array', items: { type: 'string' } } } }) } },
+        },
+      },
+      '/api/positions': {
+        get: {
+          tags: ['Dashboard'],
+          summary: "The positions saved on a date, with each strategy's last values of that day (Tradetron no longer lists closed positions of an earlier day)",
+          operationId: 'getSavedPositions',
+          parameters: [{ name: 'date', in: 'query', required: true, schema: { type: 'string', example: '2026-12-14' }, description: 'YYYY-MM-DD' }],
+          responses: { 200: { description: 'Accounts with their saved strategies and positions (not in the envelope)', content: json({ type: 'object' }) }, 400: { description: 'No valid date' } },
+        },
+      },
       '/api/history': {
         get: {
           tags: ['Dashboard'],

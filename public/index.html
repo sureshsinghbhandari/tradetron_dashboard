@@ -87,6 +87,12 @@
               <button id="btnCollapseAll" class="btn ghost toggle-all" type="button" aria-controls="view"><span class="caret open" aria-hidden="true">▸</span>Collapse all</button>
             </span>
             <button id="btnCsv" class="btn ghost" type="button" data-action="csv" title="Save the positions shown (with the filter applied) as a spreadsheet file" hidden>Download CSV</button>
+            <span class="pos-date" id="posDateWrap" hidden>
+              <button id="posPrev" class="btn ghost small" type="button" title="The saved day before" aria-label="The saved day before">‹</button>
+              <input id="posDate" type="date" aria-label="Show the positions saved on this day" title="Pick a day to see the positions saved then, also closed ones">
+              <button id="posNext" class="btn ghost small" type="button" title="The saved day after" aria-label="The saved day after">›</button>
+              <button id="posLive" class="btn small" type="button" hidden>Back to live</button>
+            </span>
             <label class="sort-pick" id="sortWrap" hidden><span class="muted">Sort</span>
               <select id="accountSort" aria-label="Sort accounts">
                 <option value="order">Account order</option>

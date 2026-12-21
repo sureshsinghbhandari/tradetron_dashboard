@@ -1163,6 +1163,30 @@ export class Dashboard {
     return true;
   }
 
+  /** The dates for which positions are saved on this computer (this view's accounts), newest first. */
+  savedPositionDates() {
+    return this.positions.dates(this.workers.map((w) => w.account.id));
+  }
+
+  /**
+   * The positions saved on a date, for the accounts of this view, shaped like the accounts of getState() so the page can show
+   * them as it shows today's. Tradetron lists no closed position of an earlier day, so this is the only copy of them.
+   * Each strategy has the last values this dashboard read that day.
+   */
+  async savedPositions(date) {
+    const accounts = [];
+    for (const w of this.workers) {
+      const rec = await this.positions.day(w.account.id, date);
+      if (!rec) continue;
+      const deployments = Object.values(rec.deployments)
+        .filter((d) => d.positions)
+        .map(({ trading: _t, firstPnl: _f, savedDate: _s, positions, ...d }) => ({ ...d, month: null, positions: { ...positions, saved: false } }));
+      if (!deployments.length) continue;
+      accounts.push({ id: w.account.id, name: w.account.name, order: w.account.order ?? null, market: w.account.market || null, status: 'ok', error: null, warning: null, lastUpdated: rec.updatedAt, savedDate: date, deployments });
+    }
+    return { date, generatedAt: new Date().toISOString(), accounts };
+  }
+
   getRaw(accountId, deploymentId) {
     const w = this.findWorker(accountId);
     if (!w) return null;

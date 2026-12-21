@@ -574,6 +574,11 @@ time zone (India or New York). The files are plain JSON and stay on this PC (`da
 - Days older than the newest 3 are also copied, with their positions, as compressed files to
   `data/positions-backup/<account>/<date>.json.gz`. This runs once a day and when the dashboard starts; the
   originals are never touched or deleted. To read one back, un-gzip it.
+- **All positions has a date picker** (and arrows to step through the saved days). Pick a day to see the positions
+  saved then, closed ones included: the last values the dashboard read that day. Tradetron lists no position of a past
+  day, so this is the only copy. It reads the day files above (and the backup) and asks Tradetron for nothing; the
+  rest of the page stays live, and **Back to live** returns. The same data: `GET /api/positions/dates` and
+  `GET /api/positions?date=YYYY-MM-DD` (only the accounts of the person whose page it is).
 - On start the dashboard shows the newest saved copy straight away, so a page is never empty while the first refresh runs.
 - If Tradetron can't be reached (no internet, or the site is down), the account shows the last saved copy with a
   **Saved copy** mark, a banner says so, and the saved files are not overwritten. It tries again by itself and
