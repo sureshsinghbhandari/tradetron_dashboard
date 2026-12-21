@@ -213,6 +213,10 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         pathname = m[2];
       }
       const base = pageUser ? `/u/${pageUser}` : '';
+      // localNoAuth (accounts.json): on this PC only, a call to /api/... with no sign-in at all sees every
+      // account. Not under /u/<username>/ (that is someone's page), and never on a server, whatever the
+      // setting says. Credentials that are sent still count: they see their own accounts, a wrong one is refused.
+      const noAuthHere = signIn && !pageUser && config.localNoAuth === true && !publicServer && !config.hosted;
 
       // ---- who is asking: the page's sign-in cookie, or a script's username and password (Basic)
       let who = null;
@@ -241,7 +245,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         return sendJson(res, 200, dashboard.getStatus({ signIn }));
       }
       if (pathname === '/api/openapi.json' && req.method === 'GET') {
-        return sendJson(res, 200, openApiSpec({ origin: `http://${req.headers.host || `localhost:${port}`}${base}`, signIn }));
+        return sendJson(res, 200, openApiSpec({ origin: `http://${req.headers.host || `localhost:${port}`}${base}`, signIn, localNoAuth: noAuthHere }));
       }
       if (pathname === '/api/login' && req.method === 'POST') {
         if (!signIn) return fail(res, 400, 'Sign-in is off: no account in accounts.json has a "username".');
@@ -287,12 +291,13 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       if (req.method === 'GET' && pathname === '/docs/') return serveStatic(res, 'docs/index.html');
 
       if (pathname.startsWith('/api/')) {
-        if (signIn && !who) {
+        if (signIn && !who && !noAuthHere) {
           return fail(res, 401, pageUser ? 'Signed out. Reload the page to sign in again.' : 'Sign in: send your dashboard username and password (HTTP Basic), or use your own page.');
         }
         // with sign-in on, everything below sees only this person's accounts and export folder
-        const scope = signIn ? dashboard.forUser(who) : dashboard;
-        const exportDir = signIn ? path.join(config.exportDir, who) : config.exportDir;
+        // (with localNoAuth and no sign-in: every account, and the exports folder itself)
+        const scope = signIn && who ? dashboard.forUser(who) : dashboard;
+        const exportDir = signIn && who ? path.join(config.exportDir, who) : config.exportDir;
         // nothing is fetched while no page is open: a page asking is what refreshes its accounts
         if (config.onDemand) await scope.refreshDue();
         return await api(req, res, pathname, url, scope, exportDir);

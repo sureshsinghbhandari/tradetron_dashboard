@@ -26,6 +26,10 @@ export const DEFAULTS = {
   // false: accounts refresh only while someone has their page open (or a script asks the local API),
   // so a closed dashboard uses no API calls. true: refresh all the time the dashboard runs.
   refreshWhenClosed: false,
+  // With sign-in on (accounts have a "username"): true lets programs on this PC call /api/... without
+  // a username and password, and see every account. The pages under /u/<username>/ still need
+  // sign-in, and a server (Vercel, Docker, HOST=0.0.0.0) ignores this. See README.
+  localNoAuth: false,
   // An open page nobody uses for this long stops refreshing until it is used again. 0: never.
   idlePauseMinutes: 5,
   // Deployments with no open positions only get their positions re-read this often.
@@ -236,6 +240,11 @@ function finish(raw, file) {
     for (const a of config.accounts) {
       if (!a.usernames.length) problems.push(`"${a.name}": no "username", so nobody sees it. Add "username": "${config.users[0]}" (or whose it is).`);
     }
+  }
+  // only a real true turns it on ("true" or 1 in the file would be a slip, not a decision)
+  config.localNoAuth = raw.localNoAuth === true;
+  if (raw.localNoAuth != null && typeof raw.localNoAuth !== 'boolean') {
+    problems.push(`localNoAuth "${raw.localNoAuth}" must be true or false, without quotes. Leaving it off.`);
   }
   const idle = Number(raw.idlePauseMinutes ?? DEFAULTS.idlePauseMinutes);
   if (!(idle >= 0)) problems.push(`idlePauseMinutes "${raw.idlePauseMinutes}" is not a number of minutes. Using ${DEFAULTS.idlePauseMinutes}.`);

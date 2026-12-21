@@ -119,7 +119,16 @@ if (auth.enabled) {
     const how = publicServer ? 'add it to TT_PASSWORDS_JSON' : 'start-dashboard.bat, choose 3';
     console.log(`  ${where}/u/${u}/  (${n} account${n === 1 ? '' : 's'}${auth.hasPassword(u) ? '' : `, no password yet: ${how}`})`);
   }
-  console.log(`Local API: send your username and password (HTTP Basic). Try it at ${where}/u/<username>/docs/`);
+  console.log(`Local API: send your username and password (HTTP Basic). Try it at ${where}/docs/ (click Authorize) or ${where}/u/<username>/docs/`);
 } else {
   console.log(`Local API: ${where}/api/accounts and ${where}/api/notifications (try them at ${where}/docs)`);
+}
+if (config.localNoAuth) {
+  if (publicServer) {
+    console.warn('localNoAuth is ignored: this copy answers on the network, so every call needs a sign-in.');
+  } else if (!auth.enabled) {
+    console.warn('localNoAuth has no effect: sign-in is off, so the local API is already open to this PC.');
+  } else {
+    console.warn(`localNoAuth is ON: any program on this PC can read every account at ${where}/api/... without a password. The pages under /u/<username>/ still need sign-in.`);
+  }
 }

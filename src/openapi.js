@@ -83,7 +83,7 @@ const websiteExample = {
   ],
 };
 
-export function openApiSpec({ origin, signIn = false } = {}) {
+export function openApiSpec({ origin, signIn = false, localNoAuth = false } = {}) {
   const spec = {
     openapi: '3.1.0',
     info: {
@@ -98,7 +98,15 @@ export function openApiSpec({ origin, signIn = false } = {}) {
         '',
         'Answers use the envelope `{"success": true, "data": ...}` or `{"success": false, "error": "..."}`.',
         'POST bodies must be JSON (`Content-Type: application/json`).',
-        ...(signIn
+        ...(signIn && localNoAuth
+          ? [
+              '',
+              '**Sign-in is on, and `localNoAuth` is set in accounts.json.** On this PC the calls on this page need no',
+              'username or password and see **every account**. Send a username and password (**Authorize** above, or',
+              '`curl -u alex ...`) to see only that person\'s accounts. A person\'s own page (`/u/<username>/docs/`)',
+              'still uses their sign-in.',
+            ]
+          : signIn
           ? [
               '',
               '**Sign-in is on.** Every call sees only the accounts of the person asking. This description and the',

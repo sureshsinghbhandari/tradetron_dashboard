@@ -10,6 +10,7 @@
   "idlePauseMinutes": 5,
   "closedDeploymentRefreshMinutes": 15,
   "dailyCallBudget": 9000,
+  "localNoAuth": false,
   "marketHours": [
     { "name": "India (NSE)", "timezone": "Asia/Kolkata", "days": ["Mon", "Tue", "Wed", "Thu", "Fri"], "start": "09:00", "end": "15:45" },
     { "name": "US (NYSE)", "timezone": "America/New_York", "days": ["Mon", "Tue", "Wed", "Thu", "Fri"], "start": "09:30", "end": "16:15" }

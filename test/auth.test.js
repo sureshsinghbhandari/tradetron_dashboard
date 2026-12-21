@@ -17,9 +17,11 @@ const PW = { alex: 'alex-test-pw', sam: 'sam-test-pw' };
  * A demo dashboard where alex has Personal, US and Old account, sam has Family and HUF, served on a
  * free port. Returns helpers that call it like a browser would.
  */
-async function start({ users = true } = {}) {
+async function start({ users = true, localNoAuth = false, hosted = false, publicServer = false } = {}) {
   const market = new DemoMarket();
   const config = await loadConfig({ demo: true });
+  config.localNoAuth = localNoAuth;
+  config.hosted = hosted;
   config.accounts = market.accountList({ users });
   config.users = [...new Set(config.accounts.flatMap((a) => a.usernames))].sort();
   config.exportDir = await mkdtemp(path.join(os.tmpdir(), 'ttdash-exports-'));
@@ -37,7 +39,7 @@ async function start({ users = true } = {}) {
   await Promise.all(dashboard.workers.map((w) => w.cycle().catch(() => {})));
   const auth = new Auth({ users: config.users, persist: false });
   for (const [u, p] of Object.entries(PW)) if (config.users.includes(u)) await auth.setPassword(u, p);
-  const server = http.createServer(createHandler({ dashboard, config, auth, host: '127.0.0.1', port: 0, launchExplorer: false }));
+  const server = http.createServer(createHandler({ dashboard, config, auth, host: '127.0.0.1', port: 0, launchExplorer: false, publicServer }));
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
 
@@ -231,6 +233,72 @@ test('scripts sign in with HTTP Basic and see only their own accounts', async (t
   assert.doesNotMatch(JSON.stringify(st), /alex|sam|Zerodha|pnl/i);
   assert.doesNotMatch((await s.call('/api/accounts')).text, /alex|sam/, 'the refusal names nobody');
   assert.equal((await s.call('/u/alex/api/openapi.json')).json.servers[0].url.endsWith('/u/alex'), true);
+});
+
+test('localNoAuth: on this PC the API answers without a sign-in, for every account; off, on a server, or with credentials it does not', async (t) => {
+  // off (the default): nothing without a sign-in
+  const off = await start();
+  t.after(off.close);
+  assert.equal((await off.call('/api/accounts')).status, 401);
+  assert.doesNotMatch((await off.call('/api/openapi.json')).json.info.description, /localNoAuth/);
+
+  const s = await start({ localNoAuth: true });
+  t.after(s.close);
+  const all = s.dashboard.workers.map((w) => w.account.id).sort();
+  // every account, with no username or password
+  const accounts = await s.call('/api/accounts');
+  assert.equal(accounts.status, 200);
+  assert.deepEqual(accounts.json.data.accounts.map((a) => a.id).sort(), all);
+  assert.deepEqual(names((await s.call('/api/state')).json), s.dashboard.workers.map((w) => w.account.name).sort());
+  assert.equal((await s.call('/api/history')).status, 200);
+  assert.equal((await s.call('/api/notifications?limit=1')).status, 200);
+  // what it writes goes to the exports folder itself, not to a person's folder
+  const saved = await s.call('/api/notifications/save', { method: 'POST', body: { filters: {}, format: 'json', filename: 'no-auth' } });
+  assert.equal(saved.status, 201);
+  assert.equal(path.dirname(saved.json.data.path), s.config.exportDir);
+  // the description says so
+  assert.match((await s.call('/api/openapi.json')).json.info.description, /localNoAuth/);
+
+  // credentials still count: sam sees sam's accounts only, a wrong password is refused, not waved through
+  const sam = await s.call('/api/accounts', { basic: `sam:${PW.sam}` });
+  assert.deepEqual(sam.json.data.accounts.map((a) => a.id).sort(), ['demo-2', 'demo-3']);
+  assert.equal((await s.call('/api/accounts', { basic: 'sam:wrong' })).status, 401);
+  // a person's own page and its API are still theirs alone, and there is still no page at /
+  assert.equal((await s.call('/u/alex/api/accounts')).status, 401);
+  assert.equal((await s.call('/u/alex/api/state', { cookie: 'ttdash_alex=forged' })).status, 401);
+  assert.equal((await s.call('/')).status, 404);
+  assert.doesNotMatch((await s.call('/u/alex/api/openapi.json')).json.info.description, /localNoAuth/, "alex's own page does not claim it");
+
+  // a server ignores it, whichever way it knows it is one
+  for (const opts of [{ hosted: true }, { publicServer: true }]) {
+    const srv = await start({ localNoAuth: true, ...opts });
+    t.after(srv.close);
+    assert.equal((await srv.call('/api/accounts')).status, 401, `ignored on a server: ${JSON.stringify(opts)}`);
+    assert.equal((await srv.call('/api/state')).status, 401);
+  }
+});
+
+test('localNoAuth in accounts.json: only a real true turns it on', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'ttdash-noauth-'));
+  const file = path.join(dir, 'accounts.json');
+  const read = async (value) => {
+    await writeFile(file, JSON.stringify({ accounts: [{ name: 'Mine', apiKey: 'ttk_1', username: 'alex' }], ...(value === undefined ? {} : { localNoAuth: value }) }));
+    return loadConfig();
+  };
+  process.env.TT_CONFIG = file;
+  try {
+    assert.equal((await read()).localNoAuth, false, 'off unless asked for');
+    assert.equal((await read(true)).localNoAuth, true);
+    assert.equal((await read(false)).localNoAuth, false);
+    for (const slip of ['true', 'yes', 1]) {
+      const c = await read(slip);
+      assert.equal(c.localNoAuth, false, `${JSON.stringify(slip)} is not a true`);
+      assert.match(c.configWarnings.join('\n'), /localNoAuth .* must be true or false/);
+    }
+  } finally {
+    delete process.env.TT_CONFIG;
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("each person's exports go to their own folder", async (t) => {

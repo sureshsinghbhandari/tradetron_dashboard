@@ -215,6 +215,7 @@ npm run demo
 | `refreshSeconds` | `30` | How often each account refreshes while the market is open. An account with many strategies may take longer: each key gets 11 calls a minute (`callsPerMinute`) |
 | `offHoursRefreshSeconds` | `900` | The same while the market is closed (15 minutes). It goes by the market of the account's strategies: one with India and US strategies is fast while either is open, but positions of the closed market are then still read only this often, unless their P&L moves. A long wait ends when the market opens, and **Refresh now** works any time. Holidays count as open days |
 | `refreshWhenClosed` | `false` | `false`: an account refreshes only while its page is open in a browser (see `idlePauseMinutes`) or a script asks the local API. With sign-in on, only the accounts of the person whose page is open. `true`: refresh all the time the dashboard runs. On Vercel it is always `false` |
+| `localNoAuth` | `false` | Only with sign-in on. `true` lets programs on this PC call `/api/...` without a username and password and see **every account** (see "Several people", below). Must be `true` without quotes. Ignored on Vercel, Docker and `HOST=0.0.0.0` |
 | `idlePauseMinutes` | `5` | An open page that nobody uses for this many minutes (no click, key, scroll, tap or mouse movement) stops refreshing and says so, to save API calls. Using it again refreshes it at once. `0`: never pause. No effect with `"refreshWhenClosed": true` |
 | `marketHours` | Mon-Fri NSE 09:00-15:45 IST and NYSE 09:30-16:15 New York | A list of sessions: when each market is open. India or US is taken from the time zone. Widen an `end` (e.g. `"23:30"`) for MCX |
 | `timezone` | this computer's | Where "today" starts for the history samples kept in `.cache/` |
@@ -342,7 +343,24 @@ python examples/notifications_client.py --user alex --accounts
 The Python client takes the password from the `TT_DASH_PASSWORD` environment variable, or asks for it.
 The API docs open on this PC without signing in, at `http://localhost:4300/docs/` (or `/u/<username>/docs/`,
 where the calls use your page's sign-in). The docs and `/api/openapi.json` name nobody; to try a call from
-`/docs/`, click **Authorize** and enter your username and password. The calls themselves always need them.
+`/docs/`, click **Authorize** and enter your username and password. The calls themselves need them, unless
+you turn on `localNoAuth`:
+
+**Local API without a password (`localNoAuth`).** For scripts and the Swagger page on this PC, add
+`"localNoAuth": true` to `accounts.json` (and restart). Then:
+
+- A call to `/api/...` with **no** username and password answers for **every account**, from this PC only,
+  and exports go to `exports/` itself. The console says `localNoAuth is ON` when it starts.
+- Calls that do send a username and password work as before: they see only that person's accounts, and a
+  wrong password is still refused.
+- The pages under `/u/<username>/`, and their API calls, still need sign-in. There is still no page at `/`.
+- It does nothing on a server: Vercel, Docker and `HOST=0.0.0.0` ignore it (the console says so).
+- Like every call, these refresh the accounts they read (within the API limits), so a script that reads
+  everything wakes every account.
+
+Mind what it means: any program running on this PC, and any person who can use it, can then read every
+account's P&L, positions and notifications without a password. Leave it off if the other person uses this
+PC too, and don't point a tunnel (ngrok and the like) at the dashboard while it is on.
 
 To try it with made-up data: `npm run demo -- --users`. The demo accounts belong to `alex` and `sam`,
 whose demo password is `demo-password`.
