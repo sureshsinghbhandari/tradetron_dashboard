@@ -30,6 +30,12 @@ export function parseOption(symbol) {
   const s = String(symbol || '').trim();
   const occ = /^([A-Z.]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/.exec(s.replace(/\s+/g, ''));
   if (occ) return { underlying: occ[1], expiry: iso(2000 + +occ[2], +occ[3], +occ[4]), strike: +occ[6] / 1000, type: occ[5] };
+  // Tradetron's own names: OPTIDX_NIFTY_29DEC2026_PE_25700, OPTIDX_SPX_21DEC2026_CE_7345
+  const tt = /^OPT[A-Z]*_([A-Za-z0-9&.-]+)_(\d{1,2})([A-Za-z]{3})(\d{4})_(CE|PE)_(\d+(?:\.\d+)?)$/.exec(s);
+  if (tt) {
+    const expiry = parseDate(`${tt[2]}${tt[3]}${tt[4]}`);
+    if (expiry) return { underlying: tt[1].toUpperCase(), expiry, strike: +tt[6], type: tt[5] === 'CE' ? 'C' : 'P' };
+  }
   const toks = s.split(/\s+/);
   if (toks.length < 4) return null;
   const type = { C: 'C', CE: 'C', CALL: 'C', P: 'P', PE: 'P', PUT: 'P' }[toks[toks.length - 1].toUpperCase()];
@@ -37,6 +43,15 @@ export function parseOption(symbol) {
   const expiry = toks.slice(1, -2).map(parseDate).find(Boolean);
   if (!type || !Number.isFinite(strike) || !expiry || !/^[A-Za-z0-9&.-]+$/.test(toks[0])) return null;
   return { underlying: toks[0].toUpperCase(), expiry, strike, type };
+}
+
+// Index options that Tradier lists under a second root for weekly / daily expiries: SPX monthly is SPX, the rest SPXW.
+// Both are asked for; Tradier answers only the one that exists.
+const TRADIER_ALT_ROOT = { SPX: 'SPXW', NDX: 'NDXP', RUT: 'RUTW' };
+export function occSymbols(o) {
+  const base = occSymbol(o);
+  const alt = TRADIER_ALT_ROOT[o.underlying];
+  return alt ? [base, alt + base.slice(o.underlying.length)] : [base];
 }
 
 export const occSymbol = (o) =>
@@ -77,8 +92,8 @@ export class TradierProvider {
     const wanted = new Map(); // tradier symbol -> [the symbols asked for]
     for (const s of symbols) {
       const o = parseOption(s);
-      const key = o ? occSymbol(o) : /^[A-Z.]{1,6}$/.test(s) ? s : null;
-      if (key) wanted.set(key, [...(wanted.get(key) || []), s]);
+      const keys = o ? occSymbols(o) : /^[A-Z.]{1,6}$/.test(s) ? [s] : [];
+      for (const key of keys) wanted.set(key, [...(wanted.get(key) || []), s]);
     }
     const out = new Map();
     const keys = [...wanted.keys()];

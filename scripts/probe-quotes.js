@@ -15,7 +15,8 @@ if (!service) {
 const samples = process.argv.slice(2);
 for (const [cur, p] of Object.entries(service.providers)) {
   if (!p) continue;
-  const list = samples.filter((s) => (cur === 'USD') === !/^(NIFTY|BANKNIFTY|FINNIFTY|MIDCPNIFTY|SENSEX)\b/i.test(s));
+  const indian = (s) => /^(NIFTY|BANKNIFTY|FINNIFTY|MIDCPNIFTY|SENSEX)$/i.test(parseOption(s)?.underlying || s.split(/\s+/)[0]);
+  const list = samples.filter((s) => (cur === 'USD') === !indian(s));
   const asks = list.length ? list : cur === 'USD' ? ['SPY'] : ['NIFTY', 'BANKNIFTY'];
   try {
     const got = await p.quote(asks);

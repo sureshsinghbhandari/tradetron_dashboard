@@ -100,3 +100,19 @@ test('the service reads only what is asked for, at most once per gap, and drops 
   await failing.want('USD', ['SPY']);
   assert.equal(failing.status().USD.error, 'Tradier: HTTP 500');
 });
+
+test("Tradetron's own leg names are understood, and SPX options are asked for under both Tradier roots", async () => {
+  assert.deepEqual(parseOption('OPTIDX_SPX_21DEC2026_CE_7345'), { underlying: 'SPX', expiry: '2026-12-21', strike: 7345, type: 'C' });
+  assert.deepEqual(parseOption('OPTIDX_NIFTY_29DEC2026_PE_25700'), { underlying: 'NIFTY', expiry: '2026-12-29', strike: 25700, type: 'P' });
+  assert.equal(parseOption('OPTIDX_SPX_21DEC2026_XX_7345'), null);
+  let asked = '';
+  const fetchImpl = async (url, init) => {
+    asked = String(init.body);
+    return json({ quotes: { quote: { symbol: 'SPXW261221C07345000', last: 10.1, bid: 10, ask: 10.1 }, unmatched_symbols: { symbol: ['SPX261221C07345000'] } } });
+  };
+  const t = new TradierProvider({ token: 't' }, fetchImpl);
+  const got = await t.quote(['OPTIDX_SPX_21DEC2026_CE_7345']);
+  assert.equal(got.get('OPTIDX_SPX_21DEC2026_CE_7345').price, 10.1);
+  assert.match(asked, /SPX261221C07345000/);
+  assert.match(asked, /SPXW261221C07345000/);
+});
