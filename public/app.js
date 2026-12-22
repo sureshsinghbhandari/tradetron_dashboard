@@ -1608,12 +1608,25 @@ function downloadPositionsCsv() {
     if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; // a spreadsheet would run it as a formula
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const lines = [['Account', 'Strategy', 'Type', 'Symbol', 'Side', 'Qty', 'Entry price', 'LTP or exit price', 'P&L', 'Currency', 'Leg status', 'Positions as of']];
+  // One row per order (ENTRY / EXIT) of each position, the position's own columns repeated; a position with no orders is one row with the order columns empty.
+  const stamp = (iso) => {
+    if (!iso || Number.isNaN(Date.parse(iso))) return '';
+    const d = new Date(iso), p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  };
+  const lines = [['Account', 'Strategy', 'Type', 'Symbol', 'Side', 'Qty', 'Entry price', 'LTP or exit price', 'P&L', 'Currency', 'Leg status', 'Positions as of', 'Time', 'Condition', 'Order side', 'Order qty', 'Order price', 'Amount', 'Net after', 'Times and prices worked out']];
   for (const { a, strategies } of groups) {
     for (const { d, legs } of strategies) {
       for (const l of legs) {
         const mark = l.status === 'closed' ? l.exitPrice ?? l.ltp : l.ltp ?? l.exitPrice;
-        lines.push([a.name, d.name, d.type, l.symbol, l.side, l.qty, l.entryPrice, mark, l.pnl, d.currency, l.status, d.positions.asOf || d.positions.fetchedAt]);
+        const base = [a.name, d.name, d.type, l.symbol, l.side, l.qty, legEntry(l), mark, l.pnl, d.currency, l.status, d.positions.asOf || d.positions.fetchedAt];
+        const orders = legOrders(l);
+        if (!orders.length) { lines.push([...base, '', '', '', '', '', '', '', '']); continue; }
+        let net = 0;
+        for (const o of orders) {
+          net += (o.side === 'BUY' ? 1 : -1) * o.qty;
+          lines.push([...base, stamp(o.at), o.cond, o.side, o.qty, o.price, o.price != null ? Math.round(o.price * o.qty * 100) / 100 : '', net, legWorkedOut(l) ? 'yes' : 'no']);
+        }
       }
     }
   }
