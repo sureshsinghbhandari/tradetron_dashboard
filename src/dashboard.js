@@ -259,10 +259,11 @@ class AccountWorker {
     });
   }
 
-  requestRefresh(deploymentId) {
+  /** listOnly: read the list of strategies (new ones get their positions anyway), not every strategy's positions too. */
+  requestRefresh(deploymentId, { listOnly = false } = {}) {
     if (deploymentId) this.forced.add(String(deploymentId));
     else {
-      this.forceAll = true;
+      if (!listOnly) this.forceAll = true;
       this.forceList = true;
     }
     // Manual refreshes start a cycle at most every 10s; the rate limiter still applies.
@@ -1157,7 +1158,12 @@ export class Dashboard {
 
   requestRefresh(accountId, deploymentId) {
     const targets = accountId ? [this.findWorker(accountId)].filter(Boolean) : this.workers;
-    for (const w of targets) w.requestRefresh(deploymentId);
+    // All accounts at once would be one burst of calls from this computer, which Tradetron answers with rate limits: spread them out.
+    const spread = !accountId && !deploymentId && targets.length > 3 ? this.config.refreshSpreadMs ?? 1500 : 0;
+    targets.forEach((w, i) => {
+      if (spread && i) setTimeout(() => w.requestRefresh(deploymentId, { listOnly: true }), i * spread).unref?.();
+      else w.requestRefresh(deploymentId, { listOnly: Boolean(spread) });
+    });
     return targets.length;
   }
 
