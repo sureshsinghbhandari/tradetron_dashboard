@@ -1597,43 +1597,90 @@ function positionsViewHtml(m) {
   </table></div></div>`;
 }
 
-/** The positions shown, with the current filter, as a spreadsheet file. */
-function downloadPositionsCsv() {
+/* ---------- Excel file (.xlsx): a zip of a few XML files, written here so nothing has to be installed */
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes) { let c = 0xffffffff; for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+
+/** files: [{name, text}] -> a zip (stored, not compressed) as a Blob. */
+function zipBlob(files) {
+  const enc = new TextEncoder();
+  const parts = [], central = [];
+  let offset = 0;
+  const u16 = (v) => [v & 255, (v >>> 8) & 255];
+  const u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  for (const f of files) {
+    const name = enc.encode(f.name), data = enc.encode(f.text), crc = crc32(data);
+    const common = [...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)];
+    parts.push(new Uint8Array([0x50, 0x4b, 3, 4, ...common]), name, data);
+    central.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...common, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)]), name);
+    offset += 30 + name.length + data.length;
+  }
+  const cdSize = central.reduce((n, p) => n + p.length, 0);
+  const end = new Uint8Array([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(offset), 0, 0]);
+  return new Blob([...parts, ...central, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+const xmlEsc = (v) => String(v).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+const colName = (i) => String.fromCharCode(65 + i);
+
+/** cells: rows of {v, kind} where kind is 'text' | 'num' | 'price' | 'date'. Column widths follow the longest text in each column. */
+function xlsxBlob(header, rows, sheetName) {
+  const datetime = (ms) => ms / 86400000 + 25569 - new Date(ms).getTimezoneOffset() / 1440; // Excel's day number, in local time
+  const shownLen = { text: (v) => String(v).length, num: (v) => String(v).length, price: (v) => v.toFixed(2).length, date: () => 19 };
+  const widths = header.map((h) => h.length + 4); // room for the filter arrow
+  const sheetRows = [`<row r="1">${header.map((h, i) => `<c r="${colName(i)}1" s="1" t="inlineStr"><is><t>${xmlEsc(h)}</t></is></c>`).join('')}</row>`];
+  rows.forEach((row, ri) => {
+    const r = ri + 2;
+    const cells = row.map((cell, i) => {
+      if (cell == null || cell.v == null || cell.v === '') return '';
+      const ref = colName(i) + r;
+      widths[i] = Math.max(widths[i], shownLen[cell.kind](cell.v) + 2);
+      if (cell.kind === 'text') return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(cell.v)}</t></is></c>`;
+      if (cell.kind === 'date') return `<c r="${ref}" s="2"><v>${datetime(cell.v)}</v></c>`;
+      return `<c r="${ref}"${cell.kind === 'price' ? ' s="3"' : ''}><v>${cell.v}</v></c>`;
+    });
+    sheetRows.push(`<row r="${r}">${cells.join('')}</row>`);
+  });
+  const last = colName(header.length - 1) + (rows.length + 1);
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.min(w, 120)}" customWidth="1"/>`).join('')}</cols><sheetData>${sheetRows.join('')}</sheetData><autoFilter ref="A1:${last}"/></worksheet>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\-mm\-dd\ hh:mm:ss"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const hdr = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return zipBlob([
+    { name: '[Content_Types].xml', text: `${hdr}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+    { name: '_rels/.rels', text: `${hdr}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: 'xl/workbook.xml', text: `${hdr}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xmlEsc(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', text: `${hdr}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: 'xl/styles.xml', text: styles },
+    { name: 'xl/worksheets/sheet1.xml', text: sheet },
+  ]);
+}
+
+/** The positions shown, with the current filter, as an Excel file: one row per ENTRY / EXIT order. */
+function downloadPositionsExcel() {
   const shown = posModel || lastModel;
   if (!shown) return;
   const { groups } = positionGroups(shown);
-  const cell = (v) => {
-    if (v == null) return '';
-    let s = String(v);
-    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; // a spreadsheet would run it as a formula
-    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  // One row per order (ENTRY / EXIT) of each position, the position's own columns repeated; a position with no orders is one row with the order columns empty.
-  const stamp = (iso) => {
-    if (!iso || Number.isNaN(Date.parse(iso))) return '';
-    const d = new Date(iso), p = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-  };
-  const lines = [['Account', 'Strategy', 'Type', 'Symbol', 'Side', 'Qty', 'Entry price', 'LTP or exit price', 'P&L', 'Currency', 'Leg status', 'Positions as of', 'Time', 'Condition', 'Order side', 'Order qty', 'Order price', 'Amount', 'Net after', 'Times and prices worked out']];
+  const ms = (iso) => (iso && !Number.isNaN(Date.parse(iso)) ? Date.parse(iso) : null);
+  const t = (v) => ({ v, kind: 'text' });
+  const header = ['Account', 'Strategy', 'Symbol', 'Condition', 'Order side', 'Order qty', 'Order price', 'Amount', 'Time', 'Currency', 'Leg status', 'Positions as of'];
+  const rows = [];
   for (const { a, strategies } of groups) {
     for (const { d, legs } of strategies) {
       for (const l of legs) {
-        const mark = l.status === 'closed' ? l.exitPrice ?? l.ltp : l.ltp ?? l.exitPrice;
-        const base = [a.name, d.name, d.type, l.symbol, l.side, l.qty, legEntry(l), mark, l.pnl, d.currency, l.status, d.positions.asOf || d.positions.fetchedAt];
+        const tail = [t(d.currency), t(l.status), { v: ms(d.positions.asOf || d.positions.fetchedAt), kind: 'date' }];
+        const head = [t(a.name), t(d.name), t(l.symbol)];
         const orders = legOrders(l);
-        if (!orders.length) { lines.push([...base, '', '', '', '', '', '', '', '']); continue; }
-        let net = 0;
+        if (!orders.length) { rows.push([...head, null, null, null, null, null, null, ...tail]); continue; }
         for (const o of orders) {
-          net += (o.side === 'BUY' ? 1 : -1) * o.qty;
-          lines.push([...base, stamp(o.at), o.cond, o.side, o.qty, o.price, o.price != null ? Math.round(o.price * o.qty * 100) / 100 : '', net, legWorkedOut(l) ? 'yes' : 'no']);
+          rows.push([...head, t(o.cond), t(o.side), { v: o.qty, kind: 'num' }, { v: o.price, kind: 'price' },
+            { v: o.price != null ? Math.round(o.price * o.qty * 100) / 100 : null, kind: 'price' }, { v: ms(o.at), kind: 'date' }, ...tail]);
         }
       }
     }
   }
-  const text = lines.map((r) => r.map(cell).join(',')).join('\r\n');
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' }));
-  link.download = `positions-${MARKETS[currentMarket()].label}-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.href = URL.createObjectURL(xlsxBlob(header, rows, 'Positions'));
+  link.download = `positions-${MARKETS[currentMarket()].label}-${new Date().toISOString().slice(0, 10)}.xlsx`;
   document.body.append(link);
   link.click();
   link.remove();
@@ -2244,7 +2291,7 @@ function handleAction(target, ev) {
     render();
     return;
   }
-  if (action === 'csv') return downloadPositionsCsv();
+  if (action === 'csv') return downloadPositionsExcel();
   if (action === 'pos-live') return setPosDate(null);
   if (action === 'toggle-dep') {
     const key = target.dataset.key;
