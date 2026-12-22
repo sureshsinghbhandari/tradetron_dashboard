@@ -299,8 +299,6 @@ table.grid tfoot td { font-weight: 600; border-top: 1px solid var(--baseline); b
 .legs table.grid th, .legs table.grid td { padding: 6px 10px; }
 .legs-foot { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 12px; color: var(--ink-2); padding: 8px 10px; border-top: 1px solid var(--grid); }
 .legs .empty-row { padding: 14px 10px; color: var(--ink-2); font-size: 13px; }
-.side-buy { color: var(--accent); font-weight: 600; }
-.side-sell { color: var(--ink); font-weight: 600; }
 .closed-leg td { color: var(--ink-2); }
 .exch { color: var(--ink-2); font-size: 11px; margin-left: 6px; }
 .dim { color: var(--ink-2); }
@@ -439,3 +437,7 @@ tr.orders-row > td { background: var(--surface-2, rgba(127,127,127,.06)); paddin
 .orders .cond.entry { background: rgba(99, 91, 255, .12); border-color: rgba(99, 91, 255, .45); }
 .orders .strong { font-weight: 700; }
 tr.orders-row .caption { margin: 6px 0 0; }
+
+/* BUY green, SELL red, as on the broker order log */
+.side-buy { color: var(--pos-text); font-weight: 600; }
+.side-sell { color: var(--neg-text); font-weight: 600; }
