@@ -140,3 +140,30 @@ test('API: one account\'s state, one account\'s refresh, one strategy\'s refresh
   assert.ok(s.w.forceAll && s.w.forceList, 'the whole account, with its list');
   assert.equal((await s.call('/u/alex/api/accounts/a/refresh', 'GET')).status, 405);
 });
+
+test('a refresh whose list could not be read is asked again, not lost', async () => {
+  const { w, calls, dash } = await make();
+  await w.step(); // list read on start
+  assert.equal(calls.list, 1);
+
+  // Tradetron fails the list once (a rate limit) just after the user clicked Refresh accounts
+  const client = w.client;
+  const ok = client.get;
+  let fail = true;
+  client.get = async (url, o) => {
+    if (fail && url.startsWith('/me/deployments?')) {
+      fail = false;
+      throw Object.assign(new Error('HTTP 429'), { status: 429, retryAfter: 1 });
+    }
+    return ok(url, o);
+  };
+  dash.requestRefresh(null, null);
+  await w.step();
+  assert.equal(w.status, 'rate_limited');
+  assert.equal(w.forceList, true, 'the request survives the failure');
+
+  w.limiter.pausedUntil = 0;
+  await w.step();
+  assert.equal(calls.list, 2, 'the list is read at the next cycle, though it is not a scheduled moment');
+  assert.equal(w.forceList, false);
+});

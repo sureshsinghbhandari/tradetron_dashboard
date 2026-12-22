@@ -419,15 +419,46 @@ async function poll() {
   pollIn(POLL_MS);
 }
 
+/**
+ * After "Refresh accounts": the button counts the accounts whose list of strategies has been read again since the click,
+ * and says so when some could not be read (their tile shows the reason), instead of leaving a stale tile unexplained.
+ */
+let refreshWatch = null;
+function watchRefresh(button) {
+  const since = Date.now() - 1000;
+  const label = button.dataset.label ?? button.textContent;
+  button.dataset.label = label;
+  const w = (refreshWatch = { since, button, label, until: Date.now() + 15 * 60_000 });
+  const tick = () => {
+    if (refreshWatch !== w) return;
+    const accts = state.accounts.filter((a) => a.status !== 'no_key');
+    const done = accts.filter((a) => a.listAt && Date.parse(a.listAt) >= since).length;
+    const failed = accts.filter((a) => !(a.listAt && Date.parse(a.listAt) >= since) && ['error', 'rate_limited', 'budget'].includes(a.status)).length;
+    if (done + failed >= accts.length || Date.now() > w.until) {
+      button.disabled = false;
+      button.textContent = label;
+      button.title = failed ? `${failed} account${failed === 1 ? '' : 's'} could not be read: see the tile for the reason. A rate limit is tried again by itself.` : button.title;
+      refreshWatch = null;
+      return;
+    }
+    button.disabled = true;
+    button.textContent = `Refreshing ${done}/${accts.length}`;
+    setTimeout(tick, 1500);
+  };
+  tick();
+}
+
 async function requestRefresh(body, button) {
   if (button) {
     button.disabled = true;
     button.dataset.label ??= button.textContent;
     button.textContent = 'Requested';
-    setTimeout(() => {
-      button.disabled = false;
-      button.textContent = button.dataset.label;
-    }, 2500);
+    if (!body.accountId) watchRefresh(button);
+    else
+      setTimeout(() => {
+        button.disabled = false;
+        button.textContent = button.dataset.label;
+      }, 2500);
   }
   try {
     await fetch('api/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

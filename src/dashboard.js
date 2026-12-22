@@ -391,8 +391,17 @@ class AccountWorker {
     this.forced.clear();
 
     const listed = this.listDue(Date.now(), forceList);
-    if (listed) await this.readList();
-    else this.touch();
+    if (listed) {
+      try {
+        await this.readList();
+      } catch (err) {
+        // a list that could not be read (rate limit, network) is still wanted: ask again, don't wait for the next scheduled read
+        if (forceList || !this.listAtMs) this.forceList = true;
+        this.forceAll ||= forceAll;
+        for (const id of forced) this.forced.add(id);
+        throw err;
+      }
+    } else this.touch();
     await this.readPositions(forceAll, forced, listed);
     if (this.notificationsDue(Date.now(), forceAll)) {
       await this.fetchNotifications();
