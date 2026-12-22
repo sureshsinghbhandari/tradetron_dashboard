@@ -1672,7 +1672,7 @@ function downloadPositionsExcel() {
         const orders = legOrders(l);
         if (!orders.length) { rows.push([...head, null, null, null, null, null, null, ...tail]); continue; }
         for (const o of orders) {
-          rows.push([...head, t(o.cond), t(o.side), { v: o.qty, kind: 'num' }, { v: o.price, kind: 'price' },
+          rows.push([...head, t(o.cond), t(o.side), { v: o.side === 'SELL' ? -o.qty : o.qty, kind: 'num' }, { v: o.price, kind: 'price' },
             { v: o.price != null ? Math.round(o.price * o.qty * 100) / 100 : null, kind: 'price' }, { v: ms(o.at), kind: 'date' }, ...tail]);
         }
       }
