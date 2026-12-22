@@ -426,6 +426,9 @@ table.grid tfoot td { font-weight: 600; border-top: 1px solid var(--baseline); b
 /* positions with orders: a caret opens the entry and exit lines */
 .legs-table tr.has-orders, .positions-table tr.has-orders { cursor: pointer; }
 .l-sym .caret { margin-right: 6px; color: var(--muted); }
+/* a position without orders keeps the caret's room, so every symbol lines up (only in a table that has some) */
+.l-sym .caret.spacer { visibility: hidden; }
+table:not(:has(tr.has-orders)) .l-sym .caret.spacer { display: none; }
 .l-time .exch { display: block; }
 .worked { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; cursor: help; }
 tr.orders-row > td { background: var(--surface-2, rgba(127,127,127,.06)); padding: 6px 14px 10px 28px; }

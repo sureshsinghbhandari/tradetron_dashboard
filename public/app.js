@@ -1408,7 +1408,7 @@ function legRowsHtml(l, cur, cols, key, span) {
   const open = many && ui.legOpen.has(key);
   const cells = legCells(l, cur, cols);
   const attrs = many ? ` data-action="toggle-leg" data-key="${esc(key)}" tabindex="0" role="button" aria-expanded="${open}"` : '';
-  const row = `<tr class="${l.status === 'closed' ? 'closed-leg' : ''}${many ? ' has-orders' : ''}"${attrs}>${many ? cells.replace(/(<td class="l-sym"[^>]*>)/, `$1<span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span>`) : cells}</tr>`;
+  const row = `<tr class="${l.status === 'closed' ? 'closed-leg' : ''}${many ? ' has-orders' : ''}"${attrs}>${cells.replace(/(<td class="l-sym"[^>]*>)/, `$1<span class="caret ${many ? (open ? 'open' : '') : 'spacer'}" aria-hidden="true">${many ? '▸' : ''}</span>`)}</tr>`;
   if (!open) return row;
   let net = 0;
   const lines = orders.map((o) => {
