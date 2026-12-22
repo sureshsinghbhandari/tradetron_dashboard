@@ -1422,8 +1422,6 @@ function legRowsHtml(l, cur, cols, key, span) {
 const LOCKED_NOTE =
   'Tradetron shares the positions of India strategies only while the login is set to India. Status, capital and P&amp;L are up to date. Leave the login set to India and positions of both regions show here.';
 
-const plainTh = (k, label, cls = '') => `<th class="${cls}">${label}</th>`;
-
 function legsPanelHtml(a, d, legs) {
   const p = d.positions;
   const refresh = `<button class="btn small" type="button" data-action="refresh-dep" data-account="${esc(a.id)}" data-dep="${esc(d.id)}">Refresh positions</button>`;
@@ -1447,9 +1445,10 @@ function legsPanelHtml(a, d, legs) {
   } else if (legs.length) {
     const cols = legColumns(legs);
     const legSum = legs.every((l) => l.pnl != null) ? legs.reduce((s, l) => s + l.pnl, 0) : null;
-    const rows = legs.map((l) => legRowsHtml(l, d.currency, cols, `${a.id}:${d.id}:${l.symbol}`, colsBeforePnl(cols) + 2)).join('');
+    const sort = legSort();
+    const rows = [...legs].sort(legOrder(sort)).map((l) => legRowsHtml(l, d.currency, cols, `${a.id}:${d.id}:${l.symbol}`, colsBeforePnl(cols) + 2)).join('');
     parts.push(`<div class="table-wrap"><table class="grid legs-table cards">
-      <thead><tr>${legHeadCells(cols, plainTh)}</tr></thead>
+      <thead><tr>${legHeadCells(cols, sortableTh(sort))}</tr></thead>
       <tbody>${rows}</tbody>
       ${legSum != null ? `<tfoot><tr><td colspan="${colsBeforePnl(cols)}">Sum of legs shown</td><td class="num amt ${tone(legSum)}">${money(legSum, d.currency, { sign: true, decimals: 2 })}</td><td></td></tr></tfoot>` : ''}
     </table></div>`);
@@ -1487,14 +1486,13 @@ const LEG_SORTERS = {
   status: (l) => l.status,
 };
 
-let shownPosAccounts = [];
+/** The column the positions go by: the one clicked, else P&L, biggest first. */
+const legSort = () => (LEG_SORTERS[ui.sort.key] ? ui.sort : { key: 'pnl', dir: -1 });
 
-/** The positions to show: [{ a: account, strategies: [{ d: deployment, legs }] }], and what is missing from them. */
-function positionGroups(m) {
-  const q = ui.search.trim().toLowerCase();
-  const sort = LEG_SORTERS[ui.sort.key] ? ui.sort : { key: 'pnl', dir: -1 };
+/** Comparer of two positions for the sort given. Empty values go last either way. */
+function legOrder(sort) {
   const get = LEG_SORTERS[sort.key];
-  const order = (x, y) => {
+  return (x, y) => {
     const a = get(x);
     const b = get(y);
     if (a == null && b == null) return 0;
@@ -1502,6 +1500,22 @@ function positionGroups(m) {
     if (b == null) return -1;
     return (a < b ? -1 : a > b ? 1 : 0) * sort.dir;
   };
+}
+
+/** A column title that sorts when clicked (the click is handled for any th[data-sort]). */
+const sortableTh = (sort) => (k, label, cls = '') => {
+  const active = sort.key === k;
+  const arrow = active ? `<span class="arrow" aria-hidden="true">${sort.dir > 0 ? '▲' : '▼'}</span>` : '';
+  return `<th class="${cls}" data-sort="${k}" aria-sort="${active ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}">${label}${arrow}</th>`;
+};
+
+let shownPosAccounts = [];
+
+/** The positions to show: [{ a: account, strategies: [{ d: deployment, legs }] }], and what is missing from them. */
+function positionGroups(m) {
+  const q = ui.search.trim().toLowerCase();
+  const sort = legSort();
+  const order = legOrder(sort);
   const notes = { waiting: 0, hidden: 0, locked: 0 };
   const groups = [];
   for (const a of sortAccounts(m.accounts.slice(), m.primary)) {
@@ -1539,11 +1553,7 @@ function positionsViewHtml(m) {
     return `<div class="card">${note ? `<div style="padding:12px 18px 0">${note}</div>` : ''}<div class="empty" style="min-height:100px">${q || ui.openOnly ? 'No positions match the filter.' : 'No positions reported.'}</div></div>`;
   }
 
-  const th = (k, label, cls = '') => {
-    const active = sort.key === k;
-    const arrow = active ? `<span class="arrow" aria-hidden="true">${sort.dir > 0 ? '▲' : '▼'}</span>` : '';
-    return `<th class="${cls}" data-sort="${k}" aria-sort="${active ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}">${label}${arrow}</th>`;
-  };
+  const th = sortableTh(sort);
   const cols = legColumns(rows.map((r) => r.l));
   const span = colsBeforePnl(cols) + 2;
 
