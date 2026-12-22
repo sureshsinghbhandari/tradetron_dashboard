@@ -33,7 +33,7 @@ const ui = {
   openOnly: saved.openOnly ?? false,
   view: ['positions', 'notifications', 'strategies'].includes(saved.view) ? saved.view : 'accounts',
   stratSort: saved.stratSort?.key ? saved.stratSort : { key: 'account', dir: 1 },
-  stratAccount: '', // '' = every account
+  stratAccount: '', // '' = every account; else the account's id, or text matched against account names
   stratMarket: ['IN', 'US'].includes(saved.stratMarket) ? saved.stratMarket : 'all',
   notif: { account: '', deployment: '', range: '24h', type: '', ...(saved.notif || {}) },
   notifFormat: saved.notifFormat === 'json' ? 'json' : 'csv',
@@ -1051,8 +1051,9 @@ function strategiesViewHtml() {
   }
   const counts = { all: all.length, IN: all.filter((r) => r.market === 'IN').length, US: all.filter((r) => r.market === 'US').length };
   const hit = (r) => !text || `${r.a.name} ${r.a.id} ${r.d.name} ${r.d.id}`.toLowerCase().includes(text);
-  if (ui.stratAccount && !state.accounts.some((a) => a.id === ui.stratAccount)) ui.stratAccount = '';
-  const forAccount = (r) => !ui.stratAccount || r.a.id === ui.stratAccount;
+  const acctText = (state.accounts.find((a) => a.id === ui.stratAccount)?.name ?? ui.stratAccount).trim();
+  const acctLow = acctText.toLowerCase();
+  const forAccount = (r) => !acctLow || r.a.id === ui.stratAccount || r.a.name.toLowerCase().includes(acctLow);
   let rows = all.filter((r) => (ui.stratMarket === 'all' || r.market === ui.stratMarket) && forAccount(r) && hit(r));
 
   // sort: grey (not listed) rows after the listed ones of their group; empty values last either way.
@@ -1150,7 +1151,7 @@ function strategiesViewHtml() {
 
   const seg = (value, label) =>
     `<button class="tab" type="button" data-action="strat-market" data-value="${value}" aria-pressed="${ui.stratMarket === value}">${label} <span class="count">${int(counts[value])}</span></button>`;
-  const acctPick = `<label class="sort-pick"><span class="muted">Account</span><select data-action="strat-account" aria-label="Show strategies of one account"><option value="">All accounts</option>${state.accounts.map((a) => `<option value="${esc(a.id)}"${a.id === ui.stratAccount ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>`;
+  const acctPick = `<label class="sort-pick"><span class="muted">Account</span><input type="search" id="stratAccount" list="stratAccountList" data-action="strat-account" value="${esc(acctText)}" placeholder="All accounts: type to search" autocomplete="off" aria-label="Show strategies of one account: pick or type part of its name" style="width:230px"><datalist id="stratAccountList">${state.accounts.map((a) => `<option value="${esc(a.name)}"></option>`).join('')}</datalist></label>`;
   const shownAccounts = new Set(rows.map((r) => r.a.id)).size;
   const note = rows.length
     ? `${int(rows.length)} strateg${rows.length === 1 ? 'y' : 'ies'} in ${int(shownAccounts)} account${shownAccounts === 1 ? '' : 's'}.`
@@ -2015,7 +2016,8 @@ function bindControls() {
   $('#btnExpandAll').addEventListener('click', () => foldAll(true));
   $('#view').addEventListener('change', (e) => {
     if (e.target.dataset?.action === 'strat-account') {
-      ui.stratAccount = e.target.value;
+      const v = e.target.value.trim();
+      ui.stratAccount = state.accounts.find((a) => a.name.toLowerCase() === v.toLowerCase())?.id ?? v;
       render();
     }
   });
