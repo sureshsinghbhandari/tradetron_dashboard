@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fieldsWithoutPnl, ROOT } from './config.js';
 import { BudgetExhaustedError, RateLimiter } from './limiter.js';
+import { traceLegs } from './legtrace.js';
 import { normalizeDeploymentsPage, normalizePositions } from './normalize.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { DeploymentRegistry, exportName, fileStamp, freePath, localTime, marketOfCurrency, NotificationStore, parseImport, parseTime, renderFile, safeFileName } from './notifications.js';
@@ -468,7 +469,9 @@ class AccountWorker {
       try {
         const body = await this.call(`/me/deployments/${encodeURIComponent(d.id)}/positions`, { us: Boolean(d.otherRegion) });
         this.raw.positions.set(d.id, body);
-        const { legs, recognised, hidden, asOf } = normalizePositions(body);
+        const norm = normalizePositions(body);
+        const { recognised, hidden, asOf } = norm;
+        const legs = traceLegs(this.positions.get(d.id)?.legs, norm.legs); // the orders worked out from what each read shows
         this.positions.set(d.id, { fetchedAt: new Date().toISOString(), fetchedAtMs: Date.now(), error: null, legs, recognised, hidden, asOf });
         if (!listed) this.applyLegs(d, legs, { recognised, hidden });
         this.legsFor.set(d.id, legsKey(d));

@@ -574,6 +574,15 @@ time zone (India or New York). The files are plain JSON and stay on this PC (`da
 - Days older than the newest 3 are also copied, with their positions, as compressed files to
   `data/positions-backup/<account>/<date>.json.gz`. This runs once a day and when the dashboard starts; the
   originals are never touched or deleted. To read one back, un-gzip it.
+- **Time and entry price of a position, and its orders.** Tradetron's positions answer has only the instrument, quantity,
+  P&L, LTP and open or closed: no order times or prices. So the dashboard works them out at every read and keeps them with
+  the day's saved positions (`src/legtrace.js`): the average price of an open position is LTP -/+ P&L / quantity, the
+  first read that finds it open is its ENTRY (more quantity later is another ENTRY, less is an EXIT), and the read that
+  finds it closed is its EXIT, priced from the realised P&L. Prices are as exact as Tradetron's P&L and LTP; times are when
+  *this dashboard* first read the change, so they can be late by a refresh or, for a position already open when the
+  dashboard started, are that start. Such values are underlined with dots. A position with an entry and an exit has a caret:
+  click it to see the ENTRY and EXIT lines with price, amount and net quantity. Positions opened before the dashboard
+  first read them have no orders.
 - **All positions has a date picker** (and arrows to step through the saved days). Pick a day to see the positions
   saved then, closed ones included: the last values the dashboard read that day. Tradetron lists no position of a past
   day, so this is the only copy. It reads the day files above (and the backup) and asks Tradetron for nothing; the

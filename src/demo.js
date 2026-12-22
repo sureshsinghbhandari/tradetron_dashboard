@@ -253,7 +253,12 @@ export class DemoMarket {
           const legs = (d.legs || []).map(({ symbol, exchange, side, qty, entry, exit }) => {
             const out = Math.round(entry * (0.55 + r() * 0.7) * 100) / 100;
             const pnl = Math.round((side === 'SELL' ? entry - out : out - entry) * qty * 100) / 100;
-            return { symbol, exchange, side, qty, lots: null, entryPrice: entry, exitPrice: exit ?? out, ltp: null, pnl, status: 'closed', entryTime: null, exitTime: null };
+            const px = exit ?? out;
+            const orders = [
+              { at: `${e.date}T09:20:${String(Math.floor(r() * 59)).padStart(2, '0')}.000Z`, cond: 'ENTRY', side, qty, price: entry },
+              { at: `${e.date}T15:10:${String(Math.floor(r() * 59)).padStart(2, '0')}.000Z`, cond: 'EXIT', side: side === 'BUY' ? 'SELL' : 'BUY', qty, price: px },
+            ];
+            return { symbol, exchange, side, qty, lots: null, entryPrice: null, exitPrice: px, ltp: null, pnl, status: 'closed', entryTime: null, exitTime: null, trace: { orders, qty: 0, avg: entry, side } };
           });
           e.dep = { ...e.dep, name: d.name, type: d.type, status: 'Exited', currency: d.currency, capital: d.capital, broker: d.broker || null, positions: { fetchedAt: `${e.date}T10:00:00.000Z`, error: null, legs, recognised: true, hidden: false, locked: false, asOf: null } };
         }

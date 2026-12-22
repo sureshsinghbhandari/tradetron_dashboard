@@ -33,6 +33,7 @@ const ui = {
   openOnly: saved.openOnly ?? false,
   view: ['positions', 'notifications', 'strategies'].includes(saved.view) ? saved.view : 'accounts',
   stratSort: saved.stratSort?.key ? saved.stratSort : { key: 'account', dir: 1 },
+  legOpen: new Set(), // positions whose orders are shown
   stratAccount: '', // '' = every account; else the account's id, or text matched against account names
   stratMarket: ['IN', 'US'].includes(saved.stratMarket) ? saved.stratMarket : 'all',
   notif: { account: '', deployment: '', range: '24h', type: '', ...(saved.notif || {}) },
@@ -613,7 +614,7 @@ function render() {
     ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
     : ui.view === 'strategies'
       ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket, ui.stratAccount])
-      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchClosed], [...ui.posClosed], ui.view === 'positions' ? [posDate, posHistState, posHist?.date, posHist?.generatedAt, posDates.length] : null]);
+      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchClosed], [...ui.posClosed], [...ui.legOpen], ui.view === 'positions' ? [posDate, posHistState, posHist?.date, posHist?.generatedAt, posDates.length] : null]);
   renderIf('view', viewSig, () => renderView(model));
   fitAccountMeta();
   updateClock();
@@ -1339,10 +1340,17 @@ function deploymentsTableHtml(a, rows) {
 }
 
 /** Only show the columns Tradetron actually sends values for. */
+/** The orders of a leg: from Tradetron when it gives them, else the ones this dashboard worked out (see src/legtrace.js). */
+const legOrders = (l) => l.trace?.orders || [];
+const legEntry = (l) => (l.entryPrice != null ? l.entryPrice : legOrders(l).find((o) => o.cond === 'ENTRY')?.price ?? null);
+const legEntryAt = (l) => l.entryTime || legOrders(l).find((o) => o.cond === 'ENTRY')?.at || null;
+const legWorkedOut = (l) => l.entryPrice == null && legOrders(l).length > 0;
+
 function legColumns(legs) {
   return {
     side: legs.some((l) => l.side),
-    entry: legs.some((l) => l.entryPrice != null),
+    time: legs.some((l) => legEntryAt(l)),
+    entry: legs.some((l) => legEntry(l) != null),
     exit: legs.some((l) => l.exitPrice != null),
     ltp: legs.some((l) => l.ltp != null),
   };
@@ -1353,6 +1361,7 @@ function legHeadCells(cols, th) {
     th('symbol', 'Symbol'),
     cols.side ? th('side', 'Side') : '',
     th('qty', 'Qty', 'num'),
+    cols.time ? th('time', 'Time') : '',
     cols.entry ? th('entry', 'Entry', 'num') : '',
     cols.ltp || cols.exit ? th('mark', cols.exit ? 'LTP / exit' : 'LTP', 'num') : '',
     th('pnl', 'P&amp;L', 'num'),
@@ -1361,7 +1370,7 @@ function legHeadCells(cols, th) {
 }
 
 /** number of leg columns before the P&L column */
-const colsBeforePnl = (cols) => 2 + (cols.side ? 1 : 0) + (cols.entry ? 1 : 0) + (cols.ltp || cols.exit ? 1 : 0);
+const colsBeforePnl = (cols) => 2 + (cols.side ? 1 : 0) + (cols.time ? 1 : 0) + (cols.entry ? 1 : 0) + (cols.ltp || cols.exit ? 1 : 0);
 
 function legCells(l, cur, cols) {
   const side = l.side ? `<span class="side-${l.side.toLowerCase()}">${l.side}</span>` : '<span class="dim">—</span>';
@@ -1371,10 +1380,40 @@ function legCells(l, cur, cols) {
   return `<td class="l-sym"${pretty !== l.symbol ? ` title="${esc(l.symbol)}"` : ''}>${esc(pretty)}${l.exchange ? `<span class="exch">${esc(l.exchange)}</span>` : ''}</td>
     ${cols.side ? `<td class="l-side">${side}</td>` : ''}
     <td class="num l-qty" data-label="Qty">${int(l.qty)}${l.lots != null ? `<span class="dim"> (${int(l.lots)} lot${l.lots === 1 ? '' : 's'})</span>` : ''}</td>
-    ${cols.entry ? `<td class="num l-entry" data-label="Entry">${price(l.entryPrice)}</td>` : ''}
+    ${cols.time ? `<td class="l-time" data-label="Time">${legTimeHtml(legEntryAt(l), l)}</td>` : ''}
+    ${cols.entry ? `<td class="num l-entry" data-label="Entry">${legWorkedOut(l) ? `<span class="worked" title="${esc(WORKED_OUT)}">${price(legEntry(l))}</span>` : price(legEntry(l))}</td>` : ''}
     ${cols.ltp || cols.exit ? `<td class="num l-mark" data-label="${markLabel}">${l.live ? `<span class="live" title="${esc(`Live from your broker at ${clock(l.live.at)}. Tradetron's own LTP: ${price(mark)}${l.live.bid != null ? ` · bid ${price(l.live.bid)} / ask ${price(l.live.ask)}` : ''}`)}">${price(l.live.price)}</span>` : price(mark)}</td>` : ''}
     <td class="num amt l-pnl ${tone(l.pnl)}">${money(l.pnl, cur, { sign: true, decimals: 2 })}</td>
     <td class="l-status">${l.status === 'open' ? pill('good', 'Open') : l.status === 'closed' ? pill('neutral', 'Closed') : '<span class="dim">—</span>'}</td>`;
+}
+
+const WORKED_OUT = "Tradetron's positions answer has no order times or prices, so these are worked out: the price from the position's LTP and P&L, the time as when this dashboard first read the position.";
+
+/** "23:39:06" with the day under it when it is not today. */
+function legTimeHtml(iso, l) {
+  if (!iso || Number.isNaN(Date.parse(iso))) return '<span class="dim">—</span>';
+  const d = new Date(iso);
+  const day = d.toDateString() === new Date().toDateString() ? '' : `<span class="exch">${d.toLocaleDateString('en', { day: 'numeric', month: 'short' }).toUpperCase()}</span>`;
+  const t = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return l && legWorkedOut(l) ? `<span class="worked" title="${esc(WORKED_OUT)}">${t}</span>${day}` : `${t}${day}`;
+}
+
+/** One position's row, and under it (when it has an entry and an exit or more) its orders, opened by a click. */
+function legRowsHtml(l, cur, cols, key, span) {
+  const orders = legOrders(l);
+  const many = orders.length > 1;
+  const open = many && ui.legOpen.has(key);
+  const cells = legCells(l, cur, cols);
+  const attrs = many ? ` data-action="toggle-leg" data-key="${esc(key)}" tabindex="0" role="button" aria-expanded="${open}"` : '';
+  const row = `<tr class="${l.status === 'closed' ? 'closed-leg' : ''}${many ? ' has-orders' : ''}"${attrs}>${many ? cells.replace(/(<td class="l-sym"[^>]*>)/, `$1<span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span>`) : cells}</tr>`;
+  if (!open) return row;
+  let net = 0;
+  const lines = orders.map((o) => {
+    net += (o.side === 'BUY' ? 1 : -1) * o.qty;
+    const amount = o.price != null ? o.price * o.qty : null;
+    return `<tr><td>${legTimeHtml(o.at)}</td><td><span class="cond ${o.cond === 'ENTRY' ? 'entry' : ''}">${o.cond}</span></td><td><span class="side-${o.side.toLowerCase()}">${o.side}</span></td><td class="num">${int(o.qty)}</td><td class="num">${o.price != null ? price(o.price) : '<span class="dim">—</span>'}</td><td class="num">${amount != null ? money(amount, cur, { decimals: 2 }).replace(/^[^\d-]+/, '') : '<span class="dim">—</span>'}</td><td class="num ${net ? 'strong' : 'dim'}">${net > 0 ? '+' : ''}${int(net)}</td></tr>`;
+  });
+  return `${row}<tr class="orders-row"><td colspan="${span}"><table class="orders"><thead><tr><th>Time</th><th>Condition</th><th>Side</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th class="num">Net after</th></tr></thead><tbody>${lines.join('')}</tbody></table><p class="caption">${esc(WORKED_OUT)}</p></td></tr>`;
 }
 
 const LOCKED_NOTE =
@@ -1405,7 +1444,7 @@ function legsPanelHtml(a, d, legs) {
   } else if (legs.length) {
     const cols = legColumns(legs);
     const legSum = legs.every((l) => l.pnl != null) ? legs.reduce((s, l) => s + l.pnl, 0) : null;
-    const rows = legs.map((l) => `<tr class="${l.status === 'closed' ? 'closed-leg' : ''}">${legCells(l, d.currency, cols)}</tr>`).join('');
+    const rows = legs.map((l) => legRowsHtml(l, d.currency, cols, `${a.id}:${d.id}:${l.symbol}`, colsBeforePnl(cols) + 2)).join('');
     parts.push(`<div class="table-wrap"><table class="grid legs-table cards">
       <thead><tr>${legHeadCells(cols, plainTh)}</tr></thead>
       <tbody>${rows}</tbody>
@@ -1438,7 +1477,8 @@ const LEG_SORTERS = {
   symbol: (l) => String(l.symbol).toLowerCase(),
   side: (l) => l.side || '',
   qty: (l) => l.qty,
-  entry: (l) => l.entryPrice,
+  entry: (l) => legEntry(l),
+  time: (l) => legEntryAt(l) || '',
   mark: (l) => (l.status === 'closed' ? l.exitPrice ?? l.ltp : l.ltp ?? l.exitPrice),
   pnl: (l) => l.pnl,
   status: (l) => l.status,
@@ -1529,7 +1569,7 @@ function positionsViewHtml(m) {
             <span class="grow"></span>
             <span class="amt ${tone(d.pnl)}" title="Today's P&amp;L of the strategy, as Tradetron reports it">${money(d.pnl, d.currency, { sign: true })}</span>
           </div></td></tr>
-          ${legs.map((l) => `<tr class="${l.status === 'closed' ? 'closed-leg' : ''}">${legCells(l, d.currency, cols)}</tr>`).join('')}`)
+          ${legs.map((l) => legRowsHtml(l, d.currency, cols, `${a.id}:${d.id}:${l.symbol}`, span)).join('')}`)
         .join('');
       return head + inner;
     })
@@ -2214,6 +2254,11 @@ function handleAction(target, ev) {
   if (action === 'notif-export-all') return exportAllNotifications(target);
   if (action === 'notif-copy-api') return copyNotificationsApi();
   if (action === 'open-exports') return openExportsFolder(target);
+  if (action === 'toggle-leg') {
+    const key = target.dataset.key;
+    if (!ui.legOpen.delete(key)) ui.legOpen.add(key);
+    return render();
+  }
   if (action === 'strat-market') {
     ui.stratMarket = target.dataset.value;
     persistUi();
