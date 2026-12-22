@@ -1346,6 +1346,9 @@ const legEntry = (l) => (l.entryPrice != null ? l.entryPrice : legOrders(l).find
 const legEntryAt = (l) => l.entryTime || legOrders(l).find((o) => o.cond === 'ENTRY')?.at || null;
 const legWorkedOut = (l) => l.entryPrice == null && legOrders(l).length > 0;
 
+/** A sell leg's quantity is shown negative (−100), as brokers show a net position. */
+const signedQty = (l) => (l.side === 'SELL' && l.qty ? `\u2212${int(l.qty)}` : int(l.qty));
+
 function legColumns(legs) {
   return {
     side: legs.some((l) => l.side),
@@ -1379,7 +1382,7 @@ function legCells(l, cur, cols) {
   const markLabel = l.status === 'closed' && l.exitPrice != null ? 'Exit' : 'LTP';
   return `<td class="l-sym"${pretty !== l.symbol ? ` title="${esc(l.symbol)}"` : ''}>${esc(pretty)}${l.exchange ? `<span class="exch">${esc(l.exchange)}</span>` : ''}</td>
     ${cols.side ? `<td class="l-side">${side}</td>` : ''}
-    <td class="num l-qty" data-label="Qty">${int(l.qty)}${l.lots != null ? `<span class="dim"> (${int(l.lots)} lot${l.lots === 1 ? '' : 's'})</span>` : ''}</td>
+    <td class="num l-qty" data-label="Qty">${signedQty(l)}${l.lots != null ? `<span class="dim"> (${int(l.lots)} lot${l.lots === 1 ? '' : 's'})</span>` : ''}</td>
     ${cols.time ? `<td class="l-time" data-label="Time">${legTimeHtml(legEntryAt(l), l)}</td>` : ''}
     ${cols.entry ? `<td class="num l-entry" data-label="Entry">${legWorkedOut(l) ? `<span class="worked" title="${esc(WORKED_OUT)}">${price(legEntry(l))}</span>` : price(legEntry(l))}</td>` : ''}
     ${cols.ltp || cols.exit ? `<td class="num l-mark" data-label="${markLabel}">${l.live ? `<span class="live" title="${esc(`Live from your broker at ${clock(l.live.at)}. Tradetron's own LTP: ${price(mark)}${l.live.bid != null ? ` · bid ${price(l.live.bid)} / ask ${price(l.live.ask)}` : ''}`)}">${price(l.live.price)}</span>` : price(mark)}</td>` : ''}
@@ -1476,7 +1479,7 @@ function sortAccounts(list, cur) {
 const LEG_SORTERS = {
   symbol: (l) => String(l.symbol).toLowerCase(),
   side: (l) => l.side || '',
-  qty: (l) => l.qty,
+  qty: (l) => (l.side === 'SELL' ? -l.qty : l.qty),
   entry: (l) => legEntry(l),
   time: (l) => legEntryAt(l) || '',
   mark: (l) => (l.status === 'closed' ? l.exitPrice ?? l.ltp : l.ltp ?? l.exitPrice),
