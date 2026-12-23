@@ -135,7 +135,9 @@ The new account should say "key works", "P&L access OK" and "notifications OK".
 
 **4. Update the website** (only if you use [Vercel](#running-it-on-the-internet-vercel)):
 
-1. Copy the whole file to the clipboard, in a form that pastes safely:
+1. Copy the whole file to the clipboard, in a form that pastes safely: click **Copy for Vercel** in the launcher, or run
+   `start-dashboard.bat` and choose **4**. It copies and also shows the text, and offers `passwords.json` next.
+   Or by hand:
 
    ```powershell
    [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\MyGithub\Tradetron Dashboard\accounts.json")) | Set-Clipboard

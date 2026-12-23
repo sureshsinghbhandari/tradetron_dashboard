@@ -5,6 +5,7 @@ rem                                   1  Build and restart: check the code, stop
 rem                                   2  Just start: start it, or open it if it is already running
 rem   start-dashboard.bat restart   option 1 without asking
 rem   start-dashboard.bat start     option 2 without asking
+rem   start-dashboard.bat vercel    option 4 without asking: copy accounts.json for the Vercel setting
 rem   Add "demo" for made-up demo data, e.g.  start-dashboard.bat demo restart
 rem   Run "set TT_NO_BROWSER=1" first to start without opening the browser.
 rem Close this window (or press Ctrl+C) to stop the dashboard.
@@ -25,6 +26,7 @@ for %%a in (%*) do (
   if /i "%%~a"=="demo" set "MODE=--demo"
   if /i "%%~a"=="restart" set "ACTION=restart"
   if /i "%%~a"=="start" set "ACTION=start"
+  if /i "%%~a"=="vercel" set "ACTION=vercel"
 )
 if not defined MODE if not exist "accounts.json" (
   echo accounts.json was not found, so the demo is starting instead.
@@ -50,11 +52,20 @@ echo.
 echo   1  Build and restart   check the code, stop the running dashboard, start the latest version
 echo   2  Just start          start it, or open it if it is already running
 echo   3  Set a password      for one person's page, when accounts have a "username"
+echo   4  Copy for Vercel     copy accounts.json to the clipboard, ready to paste into the Vercel setting
 echo.
-choice /c 123 /n /m "Press 1, 2 or 3: "
+choice /c 1234 /n /m "Press 1, 2, 3 or 4: "
+if errorlevel 4 goto do_vercel
 if errorlevel 3 goto do_password
 if errorlevel 2 goto do_start
 goto do_restart
+
+:do_vercel
+echo.
+node scripts\vercel-copy.js
+echo.
+pause
+exit /b 0
 
 :do_password
 echo.

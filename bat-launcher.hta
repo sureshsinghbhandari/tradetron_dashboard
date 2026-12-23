@@ -104,6 +104,7 @@
     <div class="row" style="margin-top:6px">
       <button onclick="editAccounts()">Edit accounts.json</button>
       <button id="btnCheck" onclick="checkKeys()">Check keys</button>
+      <button onclick="copyForVercel()" title="Copy accounts.json to the clipboard in the form Vercel's TT_ACCOUNTS_JSON setting takes, and show it">Copy for Vercel</button>
       <button onclick="openFolder()">Open folder</button>
       <button onclick="createShortcut()">Desktop shortcut</button>
     </div>
@@ -461,6 +462,20 @@ function checkKeys() {
   var envFlag = fso.FileExists(appDir + '\\.env') ? '--env-file=.env ' : '';
   var cmd = 'title Tradetron key check && node ' + envFlag + 'scripts\\check-accounts.js' +
     ' & echo. & echo Press any key to close this window. & pause >nul';
+  shell.Run('cmd /s /c "' + cmd + '"', 1, false);
+}
+
+function copyForVercel() {
+  if (!nodeOk) {
+    alert('Node.js 22.9 or newer is needed.');
+    return;
+  }
+  if (!fso.FileExists(accountsFile)) {
+    alert('Create accounts.json first (Edit accounts.json).');
+    return;
+  }
+  shell.CurrentDirectory = appDir;
+  var cmd = 'title Copy for Vercel && node scripts\\vercel-copy.js & echo. & echo Press any key to close this window. & pause >nul';
   shell.Run('cmd /s /c "' + cmd + '"', 1, false);
 }
 
