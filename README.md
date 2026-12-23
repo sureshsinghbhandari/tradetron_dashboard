@@ -571,6 +571,7 @@ Every refresh writes what Tradetron reported (strategies and all their positions
 `data/positions/<account>/<YYYY-MM-DD>.json`, one file per account per trading day, dated in the market's own
 time zone (India or New York). The files are plain JSON and stay on this PC (`data/` is in `.gitignore`).
 
+- **When Tradetron sends nothing.** If a read gives no positions (the login is set to the other region, or there is no session) or fails, the positions read earlier the same day stay on screen, with a note, and are saved again as they were. As soon as an answer has positions, it replaces them. A new day starts empty: yesterday's are not shown as today's (pick the day in All positions to see them).
 - The newest 3 days keep their positions; older days keep only the strategy's P&L and capital, which is
   all the month's ROI needs. The last 70 days are read when the dashboard starts.
 - Days older than the newest 3 are also copied, with their positions, as compressed files to

@@ -1516,7 +1516,7 @@ function positionGroups(m) {
   const q = ui.search.trim().toLowerCase();
   const sort = legSort();
   const order = legOrder(sort);
-  const notes = { waiting: 0, hidden: 0, locked: 0 };
+  const notes = { waiting: 0, hidden: 0, locked: 0, kept: 0 };
   const groups = [];
   for (const a of sortAccounts(m.accounts.slice(), m.primary)) {
     const strategies = [];
@@ -1525,7 +1525,8 @@ function positionGroups(m) {
         notes.waiting += 1;
         continue;
       }
-      if (d.positions.locked && d.openPositions) notes.locked += 1;
+      if (d.positions.kept) notes.kept += 1;
+      else if (d.positions.locked && d.openPositions) notes.locked += 1;
       if (d.positions.hidden) notes.hidden += 1;
       const f = filterDeployment(d, q);
       if (f && f.legs.length) strategies.push({ d, legs: [...f.legs].sort(order) });
@@ -1544,6 +1545,7 @@ function positionsViewHtml(m) {
   const rows = groups.flatMap((g) => g.strategies.flatMap((s) => s.legs.map((l) => ({ d: s.d, l }))));
   const text = [
     notes.waiting ? `Positions for ${notes.waiting} deployment${notes.waiting === 1 ? ' are' : 's are'} still loading.` : '',
+    notes.kept ? `${notes.kept === 1 ? 'One deployment shows' : `${notes.kept} deployments show`} the positions last read earlier today: Tradetron sends none right now (a login set to the other region, or no session). They update when it does.` : '',
     notes.hidden ? `Tradetron hides positions for ${notes.hidden} deployment${notes.hidden === 1 ? '' : 's'}.` : '',
     notes.locked ? `Open positions of ${notes.locked} India deployment${notes.locked === 1 ? ' are' : 's are'} not listed: ${notes.locked === 1 ? 'its login is' : 'their logins are'} set to US on Tradetron.` : '',
   ].filter(Boolean).join(' ');

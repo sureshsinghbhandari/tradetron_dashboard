@@ -104,7 +104,7 @@ function isSessionOpen(s, now) {
 }
 
 /** The part of a read positions answer that is shown and saved. */
-const positionsOf = (p) => ({ fetchedAt: p.fetchedAt, error: p.error, legs: p.legs, recognised: p.recognised, hidden: Boolean(p.hidden), locked: Boolean(p.locked), asOf: p.asOf || null });
+const positionsOf = (p) => ({ fetchedAt: p.fetchedAt, error: p.error, legs: p.legs, recognised: p.recognised, hidden: Boolean(p.hidden), locked: Boolean(p.locked), kept: Boolean(p.kept), asOf: p.asOf || null });
 
 const legsKey = (d) => `${d.pnl}|${d.openPositions}`;
 
@@ -335,6 +335,14 @@ class AccountWorker {
     }
   }
 
+  /** The positions read earlier today for a deployment (in memory, or saved on disk), or null: yesterday's are not today's. */
+  sameDayLegs(d) {
+    const p = this.positions.get(d.id);
+    if (!p?.legs?.length || !p.fetchedAt) return null;
+    const zone = this.zoneOf(d);
+    return dateIn(zone, Date.parse(p.fetchedAt)) === dateIn(zone, Date.now()) ? { ...p, saved: p.saved } : null;
+  }
+
   /** Can't be read now: Tradetron gives the positions of India strategies only to a login set to India. */
   positionsLocked(d) {
     return Boolean(d.otherRegion) && marketOfCurrency(d.currency, this.account.market || null) !== 'US';
@@ -463,7 +471,9 @@ class AccountWorker {
         continue;
       }
       if (this.positionsLocked(d)) {
-        this.positions.set(d.id, { fetchedAt: null, fetchedAtMs: Date.now(), error: null, legs: [], recognised: true, locked: true });
+        // Tradetron will not say now: show what was read earlier today, if anything, instead of nothing
+        const kept = this.sameDayLegs(d);
+        this.positions.set(d.id, kept ? { ...kept, fetchedAtMs: Date.now(), error: null, locked: true, kept: true } : { fetchedAt: null, fetchedAtMs: Date.now(), error: null, legs: [], recognised: true, locked: true });
         continue;
       }
       try {
@@ -471,6 +481,14 @@ class AccountWorker {
         this.raw.positions.set(d.id, body);
         const norm = normalizePositions(body);
         const { recognised, hidden, asOf } = norm;
+        const earlier = norm.legs.length ? null : this.sameDayLegs(d);
+        if (earlier) {
+          // an empty answer (the login is set to the other region, or Tradetron is between sessions): keep what was read earlier today
+          this.positions.set(d.id, { ...earlier, fetchedAtMs: Date.now(), error: null, hidden, kept: true });
+          this.legsFor.set(d.id, legsKey(d));
+          this.onUpdate(this);
+          continue;
+        }
         const legs = traceLegs(this.positions.get(d.id)?.legs, norm.legs); // the orders worked out from what each read shows
         this.positions.set(d.id, { fetchedAt: new Date().toISOString(), fetchedAtMs: Date.now(), error: null, legs, recognised, hidden, asOf });
         if (!listed) this.applyLegs(d, legs, { recognised, hidden });

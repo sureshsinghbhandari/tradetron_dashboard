@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Dashboard } from '../src/dashboard.js';
+import { loadConfig } from '../src/config.js';
+
+const dep = (id, extra) => ({ deployment_id: id, name: `Strategy ${id}`, status: 'Active', currency_code: 'INR', pnl: 1, capital: 100, open_positions: 1, total_positions: 1, own: true, ...extra });
+
+/** One account; `t.answer` is what the positions call returns, `t.region` the login's region. */
+async function setup(t) {
+  const client = {
+    get: async (url) => {
+      const path = url.split('?')[0];
+      const page = (deployments) => ({ success: true, data: { last_page: 1, deployments } });
+      if (path === '/me/deployments') return page(t.region === 'IN' ? t.created.map(({ own, ...d }) => d) : []);
+      if (path === '/creator/deployments') return page(t.created);
+      if (/\/positions$/.test(path)) return { success: true, data: { positions: t.answer } };
+      return { success: true, data: { notifications: [] } };
+    },
+  };
+  const config = await loadConfig({ demo: true });
+  config.accounts = [{ id: 'a', name: 'A', apiKey: 'ttk_test', usernames: [] }];
+  const dash = new Dashboard(config, { clientFactory: () => client, persist: false });
+  const w = dash.workers[0];
+  const again = async () => {
+    for (const p of w.positions.values()) p.fetchedAtMs = 0; // due again, without forgetting what is held
+    await w.cycle();
+    return dash.getState().accounts[0].deployments[0].positions;
+  };
+  return { again, w };
+}
+const leg = { symbol: 'NIFTY 24000 CE', qty: 50, side: 'BUY', status: 'open', pnl: 5 };
+
+test('an empty answer after positions were read today keeps those positions, and new ones replace them', async () => {
+  const t = { region: 'IN', created: [dep(1)], answer: [leg] };
+  const { again } = await setup(t);
+  let p = await again();
+  assert.equal(p.legs.length, 1);
+  assert.equal(p.kept, false);
+
+  t.answer = []; // Tradetron says nothing now
+  p = await again();
+  assert.equal(p.legs.length, 1, 'the earlier positions are still shown');
+  assert.equal(p.kept, true);
+
+  t.answer = [{ ...leg, pnl: 9 }, { ...leg, symbol: 'NIFTY 24100 CE', pnl: 2 }]; // new data: it wins
+  p = await again();
+  assert.deepEqual(p.legs.map((l) => l.pnl), [9, 2]);
+  assert.equal(p.kept, false);
+});
+
+test("positions that cannot be read because the login is set to the other region keep today's earlier ones", async () => {
+  const t = { region: 'IN', created: [dep(1, { })], answer: [leg] };
+  const { again } = await setup(t);
+  assert.equal((await again()).legs.length, 1);
+  t.region = 'US'; // the login is switched to US on Tradetron: its India strategies are only in the creator list now
+  const p = await again();
+  assert.equal(p.locked, true);
+  assert.equal(p.legs.length, 1);
+  assert.equal(p.kept, true);
+});
