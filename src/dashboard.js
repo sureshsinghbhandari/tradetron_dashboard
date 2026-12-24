@@ -106,6 +106,9 @@ function isSessionOpen(s, now) {
 /** The part of a read positions answer that is shown and saved. */
 const positionsOf = (p) => ({ fetchedAt: p.fetchedAt, error: p.error, legs: p.legs, recognised: p.recognised, hidden: Boolean(p.hidden), locked: Boolean(p.locked), kept: Boolean(p.kept), asOf: p.asOf || null });
 
+/** How often to read the list again while some positions are locked (see listDue). */
+const LOCKED_RECHECK_MS = 3 * 60_000;
+
 const legsKey = (d) => `${d.pnl}|${d.openPositions}`;
 
 const KIND_LABELS = { auto: 'Live Auto', offline: 'Live Offline', paper: 'Paper' };
@@ -354,6 +357,9 @@ class AccountWorker {
    */
   listDue(now, force = false) {
     if (force || !this.listAtMs || this.config.listRefresh === 'always') return true;
+    // Positions marked unreadable ("the login is set to US") depend on a setting that can change any minute, and only a new list shows it:
+    // look again every few minutes while their market is open, so a login put back to India is noticed without a manual refresh.
+    if (now - this.listAtMs >= LOCKED_RECHECK_MS && [...this.deployments.values()].some((d) => this.positionsLocked(d) && isMarketOpen(this.sessionsFor(d), new Date(now)))) return true;
     const slots = listSlots(this.sessions(), new Date(now), { before: this.config.listBeforeOpenMinutes, after: this.config.listAfterOpenMinutes });
     return slots.some((t) => t > this.listAtMs && t <= now);
   }

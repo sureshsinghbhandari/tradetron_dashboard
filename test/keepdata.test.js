@@ -70,3 +70,23 @@ test("today's P&L: a list that says 0 is corrected by the positions once today's
   assert.equal(await run(true), 3);
   assert.equal(await run(false), 0);
 });
+
+test('locked positions: the list is read again every few minutes while their market is open, so a login put back to India is noticed', async () => {
+  const t = { region: 'US', created: [dep(1)], answer: [leg] }; // India strategy, login set to US: locked
+  const { w } = await setup(t);
+  w.config.listRefresh = 'scheduled';
+  await w.cycle();
+  assert.equal(w.positionsLocked(w.deployments.get('1')), true);
+  const allDay = [{ timezone: 'Asia/Kolkata', days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], start: '00:00', end: '23:59' }];
+  w.sessionsFor = () => allDay;
+  assert.equal(w.listDue(Date.now()), false, 'just read');
+  w.listAtMs = Date.now() - 4 * 60_000;
+  assert.equal(w.listDue(Date.now()), true, 'four minutes later, while locked and open');
+  w.sessionsFor = () => [{ ...allDay[0], days: [] }]; // market closed
+  assert.equal(w.listDue(Date.now()), false, 'not while the market is closed');
+  t.region = 'IN'; // the login goes back to India
+  w.sessionsFor = () => allDay;
+  await w.cycle();
+  assert.equal(w.positionsLocked(w.deployments.get('1')), false);
+  assert.equal(w.positions.get('1').legs.length, 1, 'and its positions are read');
+});
