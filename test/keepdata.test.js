@@ -58,3 +58,15 @@ test("positions that cannot be read because the login is set to the other region
   assert.equal(p.legs.length, 1);
   assert.equal(p.kept, true);
 });
+
+test("today's P&L: a list that says 0 is corrected by the positions once today's session has begun, not before (yesterday's legs)", async () => {
+  const legs = [{ ...leg, pnl: 5 }, { ...leg, symbol: 'NIFTY 24100 CE', status: 'closed', qty: 0, pnl: -2 }];
+  const run = async (started) => {
+    const { w } = await setup({ region: 'IN', created: [dep(1, { pnl: 0, open_positions: 0, total_positions: 0 })], answer: legs });
+    w.sessionStartedToday = () => started;
+    await w.cycle(); // the first cycle reads the list and the positions together
+    return w.deployments.get('1').pnl;
+  };
+  assert.equal(await run(true), 3);
+  assert.equal(await run(false), 0);
+});

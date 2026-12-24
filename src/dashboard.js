@@ -362,13 +362,25 @@ class AccountWorker {
    * Between lists a strategy's P&L and open legs come from its positions: the sum of its legs, when the answer holds all of
    * them (a partial one would give a wrong total, so the listed figure stays). Status and capital stay as listed.
    */
-  applyLegs(d, legs, { recognised, hidden }) {
+  applyLegs(d, legs, { recognised, hidden, listed = false }) {
     if (!recognised || hidden || !legs.length || legs.some((l) => l.pnl == null)) return;
+    // In the cycle that also read the list, the list's figure stands, except a 0 that the legs contradict: after a session Tradetron
+    // reports today's P&L of a strategy as 0 while its positions still hold the day's. Only once today's session has begun, so that
+    // yesterday's legs, which Tradetron keeps until the next session, are never taken for today's.
+    if (listed && ((d.pnl != null && d.pnl !== 0) || !this.sessionStartedToday(d))) return;
     if (d.totalPositions != null && legs.length < d.totalPositions) return;
     d.pnl = Math.round(legs.reduce((sum, l) => sum + l.pnl, 0) * 100) / 100;
     d.openPositions = legs.filter((l) => l.status === 'open').length;
     if (d.totalPositions == null || legs.length > d.totalPositions) d.totalPositions = legs.length;
     d.pnlFromLegs = true;
+  }
+
+  /** Has a session of this deployment's market begun today (in its own time zone)? */
+  sessionStartedToday(d, now = Date.now()) {
+    return this.sessionsFor(d).some((s) => {
+      const { weekday, minutes } = localClock(s.timezone, now);
+      return s.days.includes(weekday) && minutes >= toMinutes(s.start);
+    });
   }
 
   positionsDue(d, now, forceAll, forced) {
@@ -491,7 +503,7 @@ class AccountWorker {
         }
         const legs = traceLegs(this.positions.get(d.id)?.legs, norm.legs); // the orders worked out from what each read shows
         this.positions.set(d.id, { fetchedAt: new Date().toISOString(), fetchedAtMs: Date.now(), error: null, legs, recognised, hidden, asOf });
-        if (!listed) this.applyLegs(d, legs, { recognised, hidden });
+        this.applyLegs(d, legs, { recognised, hidden, listed });
         this.legsFor.set(d.id, legsKey(d));
         this.dirty = true;
       } catch (err) {
