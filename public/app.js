@@ -44,11 +44,11 @@ const ui = {
   accountSort: ['pnl', 'roi', 'name'].includes(saved.accountSort) ? saved.accountSort : 'order',
   // All positions: the accounts whose group is folded
   posClosed: new Set(saved.posClosed || []),
-  // By account: tiles start collapsed; these are the ones opened (by a click or Expand all)
-  openAccounts: new Set(saved.openAccounts || []),
+  // By account: every page load starts with all tiles (and the strategies in them) collapsed; these are the ones opened since (by a click or Expand all)
+  openAccounts: new Set(),
   // while filtering, tiles with a match open by themselves; these are the ones closed by a click
   searchClosed: new Set(),
-  expanded: new Set(saved.expanded || []),
+  expanded: new Set(),
   search: '',
   sections: Object.fromEntries(Object.entries(SECTION_DEFAULTS).map(([k, open]) => [k, savedSections[k] ?? open])),
 };
@@ -70,8 +70,6 @@ function persistUi() {
       posClosed: [...ui.posClosed],
       stratSort: ui.stratSort,
       stratMarket: ui.stratMarket,
-      openAccounts: [...ui.openAccounts],
-      expanded: [...ui.expanded],
       sectionChoices: Object.fromEntries(Object.entries(ui.sections).filter(([k, open]) => open !== SECTION_DEFAULTS[k])),
     }),
   );
