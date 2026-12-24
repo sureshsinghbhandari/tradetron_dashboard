@@ -1290,10 +1290,13 @@ function accountsViewHtml(m) {
         </div>
         <dl class="metrics">
           <div><dt>Today P&amp;L</dt><dd class="amt ${tone(a.pnl[cur])}">${money(a.pnl[cur], cur, { sign: true })}</dd></div>
-          <div title="${esc(monthNote(a, cur))}"><dt>${monthName} ROI</dt><dd class="${tone(monthRoi(a, cur))}">${monthRoi(a, cur) == null ? '<span class="dim">—</span>' : pct(monthRoi(a, cur))}</dd></div>
-          ${a.allPnl[cur] != null ? `<div><dt>Overall P&amp;L</dt><dd class="amt ${tone(a.allPnl[cur])}">${money(a.allPnl[cur], cur, { sign: true })}</dd></div>` : ''}
+          <div title="${esc(monthNote(a, cur))}"><dt>${monthName} P&amp;L</dt><dd class="amt ${tone(a.monthPnl[cur])}">${a.monthPnl[cur] == null ? '<span class="dim">—</span>' : money(a.monthPnl[cur], cur, { sign: true })}</dd></div>
+          <div><dt>Overall P&amp;L</dt><dd class="amt ${tone(a.allPnl[cur])}">${a.allPnl[cur] == null ? '<span class="dim">—</span>' : money(a.allPnl[cur], cur, { sign: true })}</dd></div>
           <div><dt>Capital</dt><dd class="amt">${money(a.capital[cur], cur)}</dd></div>
-          ${solo ? (() => { const r = solo.d.pnl != null && solo.d.capital ? solo.d.pnl / solo.d.capital : null; return `<div><dt>Today return</dt><dd class="${tone(r)}">${r == null ? '<span class="dim">—</span>' : pct(r)}</dd></div>`; })() : `<div><dt>Running</dt><dd>${a.running} / ${a.inc.length}</dd></div>`}
+          ${(() => { const r = solo ? (solo.d.pnl != null && solo.d.capital ? solo.d.pnl / solo.d.capital : null) : ratio(a.pnl[cur], a.capital[cur]); return `<div><dt>Today return</dt><dd class="${tone(r)}">${r == null ? '<span class="dim">—</span>' : pct(r)}</dd></div>`; })()}
+          <div title="${esc(monthNote(a, cur))}"><dt>${monthName} ROI</dt><dd class="${tone(monthRoi(a, cur))}">${monthRoi(a, cur) == null ? '<span class="dim">—</span>' : pct(monthRoi(a, cur))}</dd></div>
+          ${(() => { const r = ratio(a.allPnl[cur], a.capital[cur]); return `<div title="Overall P&amp;L ÷ capital"><dt>Overall ROI</dt><dd class="${tone(r)}">${r == null ? '<span class="dim">—</span>' : pct(r)}</dd></div>`; })()}
+          ${solo ? '' : `<div><dt>Running</dt><dd>${a.running} / ${a.inc.length}</dd></div>`}
           <div><dt>Open legs</dt><dd>${solo && solo.d.totalPositions != null ? `${int(solo.d.openPositions)}<span class="dim"> / ${int(solo.d.totalPositions)}</span>` : int(a.open)}</dd></div>
         </dl>
       </div>

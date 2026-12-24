@@ -317,8 +317,8 @@ table.grid tfoot td { font-weight: 600; border-top: 1px solid var(--baseline); b
 @media (max-width: 700px) {
   .app { padding: 14px 12px 32px; }
   .account-head { grid-template-columns: auto 1fr; padding: 10px 12px; gap: 6px 8px; }
-  /* phones: the five numbers on one row, and no API call count, so a closed tile stays short */
-  .metrics { grid-column: 1 / -1; display: grid; grid-auto-flow: column; justify-content: space-between; gap: 0 8px; }
+  /* phones: the figures in a grid of four a row, and no API call count, so a closed tile stays short */
+  .metrics { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 8px; justify-content: stretch; }
   .metrics div { text-align: left; }
   .metrics dt { font-size: 11px; white-space: nowrap; }
   .metrics dd { font-size: 14px; white-space: nowrap; }
@@ -401,8 +401,8 @@ table.grid tfoot td { font-weight: 600; border-top: 1px solid var(--baseline); b
 @media (max-width: 360px) {
   .positions .tab { padding: 6px 4px; font-size: 12px; }
 }
-@media (max-width: 360px) {
-  .metrics { grid-auto-flow: row; grid-template-columns: repeat(3, auto); gap: 4px 8px; }
+@media (max-width: 420px) {
+  .metrics { grid-template-columns: repeat(3, 1fr); }
 }
 @media (forced-colors: active) {
   .chart .bar-pos, .chart .bar-neg { fill: CanvasText; }
