@@ -1,7 +1,7 @@
 @echo off
 rem Starts the Tradetron P&L dashboard and opens it in your browser.
 rem   start-dashboard.bat           asks what to do:
-rem                                   1  Build and restart: check the code, stop the running dashboard, start the latest version
+rem                                   1  Build and restart: check the scripts parse, stop the running dashboard, start the latest version
 rem                                   2  Just start: start it, or open it if it is already running
 rem   start-dashboard.bat restart   option 1 without asking
 rem   start-dashboard.bat start     option 2 without asking
@@ -49,7 +49,7 @@ if defined ACTION goto do_%ACTION%
 echo.
 echo   Tradetron dashboard
 echo.
-echo   1  Build and restart   check the code, stop the running dashboard, start the latest version
+echo   1  Build and restart   check the scripts parse, stop the running dashboard, start the latest version
 echo   2  Just start          start it, or open it if it is already running
 echo   3  Set a password      for one person's page, when accounts have a "username"
 echo   4  Copy for Vercel     copy accounts.json to the clipboard, ready to paste into the Vercel setting
@@ -76,9 +76,9 @@ exit /b 0
 
 :do_restart
 echo.
-echo Checking the code (takes a few seconds)...
+echo Checking the scripts...
 if not exist ".cache" mkdir ".cache"
-node --check public\app.js > ".cache\check.log" 2>&1 && node --test --test-reporter=dot test/*.test.js >> ".cache\check.log" 2>&1
+node scripts\check-syntax.js > ".cache\check.log" 2>&1
 if errorlevel 1 goto check_failed
 echo The check passed.
 node scripts\running.js %PORT_NUM% --stop

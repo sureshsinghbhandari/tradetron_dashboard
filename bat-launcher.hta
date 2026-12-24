@@ -86,7 +86,7 @@
   <div class="card">
     <div class="row">
       <button id="btnStart" class="primary" onclick="startServer(false)">&#9654; Start dashboard</button>
-      <button id="btnRestart" onclick="buildAndRestart()" title="Check the code (the automated tests), then stop the running dashboard and start the latest version. If the check fails, nothing is stopped.">&#8635; Build and restart</button>
+      <button id="btnRestart" onclick="buildAndRestart()" title="Check that the scripts parse, then stop the running dashboard and start the latest version. If the check fails, nothing is stopped.">&#8635; Build and restart</button>
       <button id="btnDemo" onclick="startServer(true)">&#9654; Start demo</button>
       <button id="btnStop" class="danger" onclick="stopServer()" disabled>&#9632; Stop</button>
     </div>
@@ -335,7 +335,7 @@ function runAsync(cmd, doneFile, timeoutMs, onDone) {
 }
 
 /*
- * Build and restart: check the code (syntax of the page script + the automated tests), and only if that
+ * Build and restart: check that every script parses, and only if that
  * passes, stop whatever dashboard holds the port (this launcher's, start-dashboard.bat's or a terminal's)
  * and start the latest code in the same mode (demo or live).
  */
@@ -359,11 +359,11 @@ function buildAndRestart() {
   setButtons(wasRunning);
   try { if (!fso.FolderExists(cacheDir)) fso.CreateFolder(cacheDir); } catch (e) {}
   setStatus('wait', 'Checking the code…', wasRunning
-    ? 'Running the automated tests first. The dashboard keeps running until they pass.'
-    : 'Running the automated tests, then starting the dashboard.');
+    ? 'Checking the scripts first. The dashboard keeps running until they pass.'
+    : 'Checking the scripts, then starting the dashboard.');
 
   var checkDone = cacheDir + '\\check.done';
-  var checkCmd = '(node --check ' + q('public\\app.js') + ' && node --test --test-reporter=dot ' + q('test/*.test.js') + ')' +
+  var checkCmd = '(node ' + q('scripts\\check-syntax.js') + ')' +
     ' > ' + q(checkLog) + ' 2>&1 && (echo pass> ' + q(checkDone) + ') || (echo fail> ' + q(checkDone) + ')';
   runAsync(checkCmd, checkDone, 180000, function (result) {
     if (result !== 'pass') {

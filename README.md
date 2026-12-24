@@ -175,7 +175,7 @@ To copy `passwords.json`, run the same line as in step 4 with that file name.
 **Easiest: double-click `bat-launcher.hta`.** It opens a small launcher window with:
 
 - **Start dashboard** (your accounts) or **Start demo** (made-up data). The browser opens when the server is ready.
-- **Build and restart**, for after you update the code: it runs the automated tests first and only then stops the
+- **Build and restart**, for after you update the code: it checks that every script parses first and only then stops the
   running dashboard (whoever started it) and starts the latest version, in the same live or demo mode. If the
   check fails, the running dashboard keeps going and the launcher shows what failed.
 - **Stop**, and a status light showing whether the dashboard is running, how many accounts it sees and whether any need attention
@@ -189,7 +189,7 @@ While no page is open it fetches nothing from Tradetron (see `refreshWhenClosed`
 
 If your PC blocks `.hta` files, or after updating the code, double-click **`start-dashboard.bat`**. It asks:
 
-- **1 Build and restart**: checks the code (the automated tests), stops the dashboard that is already running
+- **1 Build and restart**: checks the scripts parse, stops the dashboard that is already running
   (one started by the launcher too) and starts the latest version. If the check fails, nothing is stopped.
 - **2 Just start**: starts the dashboard, or opens it in the browser if it is already running.
 
@@ -624,5 +624,4 @@ scripts/running.js   used by start-dashboard.bat: is the dashboard running, stop
 src/openapi.js       the description of the local API, served at /api/openapi.json
 public/docs/         the Swagger page at /docs (Swagger UI 5.36.0, Apache-2.0, see LICENSE.txt there)
 scripts/probe.js     dumps raw API answers for one account
-test/                unit tests: npm test
 ```
