@@ -356,8 +356,8 @@ table.grid tfoot td { font-weight: 600; border-top: 1px solid var(--baseline); b
   .d-name { order: 2; flex: 1 1 calc(100% - 130px); min-width: 0; font-weight: 500; }
   .d-pnl { order: 2; margin-left: auto; font-size: 14px; font-weight: 600; }
   .d-status { order: 4; }
-  .d-legs { order: 5; } .d-cap { order: 6; } .d-roi { order: 7; } .d-all { order: 8; }
-  .d-legs, .d-cap, .d-roi, .d-all { font-size: 12px; }
+  .d-legs { order: 5; } .d-mpnl { order: 6; } .d-all { order: 6; } .d-cap { order: 7; } .d-roi { order: 7; } .d-mroi { order: 8; } .d-aroi { order: 8; }
+  .d-legs, .d-cap, .d-roi, .d-all, .d-mpnl, .d-mroi, .d-aroi { font-size: 12px; }
   table.cards > tbody > tr.legs-row { display: block; padding: 0 0 8px; }
   table.cards > tbody > tr.legs-row > td { padding: 0; }
 

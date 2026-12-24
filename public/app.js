@@ -1307,13 +1307,15 @@ function accountsViewHtml(m) {
 }
 
 function deploymentsTableHtml(a, rows) {
-  const showAll = rows.some(({ d }) => d.allPnl != null);
-  const cols = 8 + (showAll ? 1 : 0);
+  const cols = 11;
   const body = rows
     .map(({ d, legs, autoOpen }) => {
       const open = ui.expanded.has(d.key) || autoOpen;
       const roi = d.pnl != null && d.capital ? d.pnl / d.capital : null;
       const mroi = ratio(d.monthPnl, d.capital);
+      const aroi = ratio(d.allPnl, d.capital);
+      const monthTip = d.month ? ` title="${esc(`${monthName} P&L ${money(d.monthPnl, d.currency, { sign: true })} over ${d.month.days} trading day${d.month.days === 1 ? '' : 's'} saved since ${dayName(d.month.since)}`)}"` : '';
+      const dash = '<span class="dim">—</span>';
       const typeBadge = d.type ? `<span class="badge ${d.isPaper ? 'paper' : ''}">${esc(d.type)}</span>` : '';
       const broker = d.broker ? `<div class="dim" style="font-size:12px">${esc(d.broker)}</div>` : '';
       const legsCell = d.totalPositions != null ? `${int(d.openPositions)}<span class="dim"> / ${int(d.totalPositions)}</span>` : int(d.openPositions);
@@ -1322,17 +1324,19 @@ function deploymentsTableHtml(a, rows) {
           <td class="d-name">${esc(d.name)}${typeBadge}${broker}</td>
           <td class="d-status">${d.status ? pill(statusTone(d.status), d.status) : '<span class="dim">—</span>'}</td>
           <td class="num d-legs" data-label="Open legs">${legsCell}</td>
-          <td class="num amt d-cap" data-label="Capital">${money(d.capital, d.currency)}</td>
           <td class="num amt d-pnl ${tone(d.pnl)}">${money(d.pnl, d.currency, { sign: true })}</td>
+          <td class="num amt d-mpnl ${tone(d.monthPnl)}" data-label="${monthName} P&L"${monthTip}>${d.monthPnl == null ? dash : money(d.monthPnl, d.currency, { sign: true })}</td>
+          <td class="num amt d-all ${tone(d.allPnl)}" data-label="Overall">${d.allPnl == null ? dash : money(d.allPnl, d.currency, { sign: true })}</td>
+          <td class="num amt d-cap" data-label="Capital">${money(d.capital, d.currency)}</td>
           <td class="num d-roi ${tone(roi)}" data-label="Return">${pct(roi)}</td>
-          <td class="num d-mroi ${tone(mroi)}" data-label="${monthName} ROI"${d.month ? ` title="${esc(`${monthName} P&L ${money(d.monthPnl, d.currency, { sign: true })} over ${d.month.days} trading day${d.month.days === 1 ? '' : 's'} saved since ${dayName(d.month.since)}`)}"` : ''}>${mroi == null ? '<span class="dim">—</span>' : pct(mroi)}</td>
-          ${showAll ? `<td class="num amt d-all ${tone(d.allPnl)}" data-label="Overall">${money(d.allPnl, d.currency, { sign: true })}</td>` : ''}
+          <td class="num d-mroi ${tone(mroi)}" data-label="${monthName} ROI"${monthTip}>${mroi == null ? dash : pct(mroi)}</td>
+          <td class="num d-aroi ${tone(aroi)}" data-label="Overall ROI" title="Overall P&amp;L ÷ capital">${aroi == null ? dash : pct(aroi)}</td>
         </tr>
         ${open ? `<tr class="legs-row"><td colspan="${cols}">${legsPanelHtml(a, d, legs)}</td></tr>` : ''}`;
     })
     .join('');
   return `<div class="table-wrap"><table class="grid deployments cards">
-    <thead><tr><th></th><th>Strategy</th><th>Status</th><th class="num" title="open / total positions">Open legs</th><th class="num">Capital</th><th class="num">Today P&amp;L</th><th class="num">Today return</th><th class="num" title="The month's P&amp;L so far ÷ capital, added up from the days this dashboard has saved">${monthName} ROI</th>${showAll ? '<th class="num" title="all_pnl as reported by Tradetron">Overall P&amp;L</th>' : ''}</tr></thead>
+    <thead><tr><th></th><th>Strategy</th><th>Status</th><th class="num" title="open / total positions">Open legs</th><th class="num">Today P&amp;L</th><th class="num" title="The month's P&amp;L so far, added up from the days this dashboard has saved">${monthName} P&amp;L</th><th class="num" title="all_pnl as reported by Tradetron">Overall P&amp;L</th><th class="num">Capital</th><th class="num">Today return</th><th class="num" title="The month's P&amp;L so far ÷ capital, added up from the days this dashboard has saved">${monthName} ROI</th><th class="num" title="Overall P&amp;L ÷ capital">Overall ROI</th></tr></thead>
     <tbody>${body}</tbody>
   </table></div>`;
 }
