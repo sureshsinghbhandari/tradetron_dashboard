@@ -1,14 +1,13 @@
 /**
  * A second, optional connection to Tradetron for one account, through its MCP server: what the Developer
- * API does not give. The person signs in once on Tradetron's own page ("Connect" on the account), and then
- * the dashboard reads
+ * API does not give. The person signs in on Tradetron's own page ("Connect account"), the dashboard reads
  *   - each strategy's order records and engine log of the last 24 hours: the real orders of a position, and
  *   - Tradetron's own daily P&L of past days, which replaces what the dashboard saved for them, and
  *   - its reports export, for the orders of days before (all positions with their price and time).
  *
  * Only on this PC, only for accounts with "connect": true in accounts.json, and only the two reading tools
  * below and the export are ever called. The sign-in itself could do more (the server also offers tools that change
- * strategies), so data/connections.json is as secret as accounts.json.
+ * strategies), so it is held only until one read has succeeded, then revoked and forgotten; what was read stays.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -267,10 +266,11 @@ export class Connect {
   status(accountId) {
     const s = this.state(accountId);
     return {
-      connected: Boolean(this.saved[accountId]),
+      connected: Boolean(this.saved[accountId]?.refreshToken), // a sign-in is held: a read is under way or to be retried
+      fetchedAt: this.saved[accountId]?.fetchedAt || null,
       syncing: Boolean(s.syncing),
       lastSync: s.lastSync ? new Date(s.lastSync).toISOString() : null,
-      note: s.note,
+      note: s.note || this.saved[accountId]?.note || null,
       error: s.error,
     };
   }
@@ -366,6 +366,20 @@ export class Connect {
     await this.persist();
   }
 
+  /** Everything has been read: the sign-in is revoked and forgotten. What was read stays. */
+  async release(accountId, note) {
+    const saved = this.saved[accountId];
+    if (!saved?.refreshToken) return;
+    this.saved[accountId] = { fetchedAt: new Date().toISOString(), note };
+    await this.persist();
+    await fetch(SIGN_OUT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: saved.clientId, refresh_token: saved.refreshToken }),
+      signal: AbortSignal.timeout(15_000),
+    }).catch((err) => console.error(`[connect] ${accountId}: sign-out: ${err.message}`));
+  }
+
   async token(accountId) {
     const saved = this.saved[accountId];
     let tokens;
@@ -387,10 +401,11 @@ export class Connect {
   /** Reads orders (and, once a day or when asked, past P&L). One run at a time per account; errors land in status(). */
   sync(accountId, { pnl = false } = {}) {
     const s = this.state(accountId);
-    if (!this.saved[accountId]) return Promise.resolve();
+    if (!this.saved[accountId]?.refreshToken) return Promise.resolve();
     s.syncing ||= this.run(accountId, s, pnl)
       .then(() => {
         s.error = null;
+        return this.release(accountId, s.note);
       })
       .catch((err) => {
         s.error = err.message;
