@@ -481,7 +481,8 @@ export class Connect {
       const view = { ...base, positions: { ...positions, legs, asOf: positions.asOf || `${date}T12:00:00.000Z` } };
       out.set(info.id, this.withOrders(accountId, view, info.zone));
     }
-    return [...out.values()];
+    // Tradetron's report of the day wins over the P&L the dashboard saved
+    return [...out.values()].map((d) => (ledger[d.id]?.[3] === 2 ? { ...d, pnl: ledger[d.id][0] } : d));
   }
 
   /** The positions of one deployment with Tradetron's own orders in place of the worked-out ones, where known. */
