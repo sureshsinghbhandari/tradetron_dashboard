@@ -91,6 +91,9 @@ async function mcpSession(token) {
   };
 }
 
+/** Tradetron's page that signs the browser out, so another account can sign in (it asks to confirm). */
+export const SIGN_OUT = `${AUTH}/protocol/openid-connect/logout`;
+
 /* ---------------------------------------------------------------- orders */
 
 /** "… Strategy 123, Repair Once (98481010) Taking position NIFTY 50" */

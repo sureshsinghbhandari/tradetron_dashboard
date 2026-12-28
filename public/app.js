@@ -1263,11 +1263,14 @@ function connectHtml(a) {
 
 async function connectAction(accountId, action, button) {
   // the tab is opened with the click itself, or the browser would block it
-  const tab = action === 'start' ? window.open('about:blank', '_blank') : null;
+  // (Disconnect goes on to Tradetron's sign-out page, so the next account can sign in)
+  const opens = action === 'start' || action === 'disconnect';
+  const tab = opens ? window.open('about:blank', '_blank') : null;
   button.disabled = true;
   try {
     const answer = await postJSON(`api/connect/${encodeURIComponent(accountId)}/${action}`, {});
-    if (action === 'start') (tab || window).location.href = answer.url;
+    if (tab) tab.location.href = answer.url;
+    else if (opens) window.location.href = answer.url;
   } catch (err) {
     tab?.close();
     alert(err.message);

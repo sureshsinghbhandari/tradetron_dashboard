@@ -2,6 +2,7 @@
  * The dashboard's web server: the page, the local API and, when accounts.json gives accounts a
  * "username", one signed-in page per person at /u/<username>/ that sees only that person's accounts.
  */
+import { SIGN_OUT } from './connect.js';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -410,7 +411,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       if (connecting[2] === 'start') return ok(res, { url: await dash.connect.begin(id) });
       if (connecting[2] === 'disconnect') await dash.connect.disconnect(id);
       else await dash.connect.sync(id, { pnl: true });
-      return ok(res, dash.connect.status(id));
+      return ok(res, { ...dash.connect.status(id), ...(connecting[2] === 'disconnect' ? { url: SIGN_OUT } : {}) });
     }
     if (pathname === '/api/reports' && req.method === 'GET') {
       return sendJson(res, 200, dash.reportData());
