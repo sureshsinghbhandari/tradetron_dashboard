@@ -673,7 +673,7 @@ The Developer API has no order history. For an account you choose, the dashboard
 1. Add `"connect": true` to that account in `accounts.json` and restart.
 2. Click **Connect** on the account and sign in with that account on Tradetron's page. Your password is never seen by the dashboard.
 
-It then reads the orders of the last 24 hours (every 10 minutes while the market is open) and, once a day, Tradetron's own daily P&L of past days, which replaces what the dashboard saved for them. Orders of days the dashboard was not running can't be recovered. A position's orders show once you open its row.
+It then reads the orders of the last 24 hours (every 10 minutes while the market is open) and, once a day, Tradetron's own daily P&L of past days, which replaces what the dashboard saved for them. The orders of earlier days come from Tradetron's reports export (all of them on the first sync, then once a day) and show under **All positions** when you pick the date; they have no condition names, and a position still open at the end of a day has no P&L there. A position's orders show once you open its row.
 
-This works on your own PC only, never on a server such as Vercel. Only two reading tools are called, but the sign-in itself could also create and edit strategies: keep `data/connections.json` as private as `accounts.json`. **Disconnect** forgets it.
+This works on your own PC only, never on a server such as Vercel. Only two reading tools and the export are called, but the sign-in itself could also create and edit strategies: keep `data/connections.json` as private as `accounts.json`. **Disconnect** forgets it.
 

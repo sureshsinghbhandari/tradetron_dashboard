@@ -974,7 +974,7 @@ function posHistoryBanner(saved) {
     const near = posDates.filter((d) => d !== posDate).slice(0, 3).map(day).join(', ');
     return `<div class="banner info"><span class="icon">i</span><div>No positions were saved on <strong>${esc(day(posDate))}</strong>.${near ? ` Days that have some: ${esc(near)}… (use the arrows).` : ''} ${back}</div></div>`;
   }
-  return `<div class="banner info"><span class="icon">i</span><div>Showing the positions saved on <strong>${esc(day(posDate))}</strong>: the last values this dashboard read that day, closed positions included. Tradetron no longer lists a past day's positions. ${back}</div></div>`;
+  return `<div class="banner info"><span class="icon">i</span><div>Showing the positions saved on <strong>${esc(day(posDate))}</strong>: the last values this dashboard read that day, closed positions included, and for a connected account also the positions in Tradetron's own order records. ${back}</div></div>`;
 }
 
 /** Keeps the date picker's value, limits and buttons in step with what is shown. */

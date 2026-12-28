@@ -1366,8 +1366,13 @@ export class Dashboard {
   }
 
   /** The dates for which positions are saved on this computer (this view's accounts), newest first. */
-  savedPositionDates() {
-    return this.positions.dates(this.workers.map((w) => w.account.id));
+  async savedPositionDates() {
+    const dates = new Set(await this.positions.dates(this.workers.map((w) => w.account.id)));
+    for (const w of this.workers) {
+      if (!w.connect) continue;
+      for (const date of w.connect.dates(w.account.id, this.connectDeployments(w.account.id))) if (date < dateIn(w.zoneOf({}))) dates.add(date);
+    }
+    return [...dates].sort().reverse();
   }
 
   /**
@@ -1379,13 +1384,13 @@ export class Dashboard {
     const accounts = [];
     for (const w of this.workers) {
       const rec = await this.positions.day(w.account.id, date);
-      if (!rec) continue;
-      const deployments = Object.values(rec.deployments)
+      if (!rec && !w.connect) continue;
+      const deployments = Object.values(rec?.deployments || {})
         .filter((d) => d.positions)
         .map(({ trading: _t, firstPnl: _f, savedDate: _s, positions, ...d }) => ({ ...d, month: null, positions: { ...positions, saved: false } }));
-      if (!deployments.length) continue;
-      const shown = w.connect ? deployments.map((d) => w.connect.withOrders(w.account.id, d, w.zoneOf(d))) : deployments;
-      accounts.push({ id: w.account.id, name: w.account.name, order: w.account.order ?? null, market: w.account.market || null, status: 'ok', error: null, warning: null, lastUpdated: rec.updatedAt, savedDate: date, deployments: shown });
+      const shown = w.connect ? w.connect.dayView(w.account.id, date, deployments.map((d) => w.connect.withOrders(w.account.id, d, w.zoneOf(d))), this.connectDeployments(w.account.id)) : deployments;
+      if (!shown.length) continue;
+      accounts.push({ id: w.account.id, name: w.account.name, order: w.account.order ?? null, market: w.account.market || null, status: 'ok', error: null, warning: null, lastUpdated: rec?.updatedAt || null, savedDate: date, deployments: shown });
     }
     return { date, generatedAt: new Date().toISOString(), accounts };
   }

@@ -3,15 +3,18 @@
  * API does not give. The person signs in once on Tradetron's own page ("Connect" on the account), and then
  * the dashboard reads
  *   - each strategy's order records and engine log of the last 24 hours: the real orders of a position, and
- *   - Tradetron's own daily P&L of past days, which replaces what the dashboard saved for them.
+ *   - Tradetron's own daily P&L of past days, which replaces what the dashboard saved for them, and
+ *   - its reports export, for the orders of days before (all positions with their price and time).
  *
  * Only on this PC, only for accounts with "connect": true in accounts.json, and only the two reading tools
- * below are ever called. The sign-in itself could do more (the server also offers tools that change
+ * below and the export are ever called. The sign-in itself could do more (the server also offers tools that change
  * strategies), so data/connections.json is as secret as accounts.json.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { inflateRawSync } from 'node:zlib';
+import { parseTable } from './import-history.js';
 import { writeFileAtomic } from './notifications.js';
 import { dateIn, isTradingDay } from './positions.js';
 
@@ -19,7 +22,9 @@ const MCP = 'https://mcp.tradetron.tech/mcp';
 const AUTH = 'https://auth.tradetron.tech/realms/tradetron-prod';
 const ORDERS_TOOL = 'tt_get_strategy_notifications';
 const PNL_TOOL = 'tt_strategy_performance';
-const ALLOWED = new Set([ORDERS_TOOL, PNL_TOOL]);
+const EXPORT_TOOL = 'tt_export_reports';
+const EXPORT_LINK = 'https://mcp.tradetron.tech/exports/';
+const ALLOWED = new Set([ORDERS_TOOL, PNL_TOOL, EXPORT_TOOL]);
 
 const b64 = (buf) => buf.toString('base64url');
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -137,6 +142,56 @@ export function legOrdersOf(orders) {
     return { at: o.at, cond: cond.toUpperCase(), side: o.qty < 0 ? 'SELL' : 'BUY', qty: Math.abs(o.qty), price: o.price };
   });
 }
+
+/* ---------------------------------------------------------------- the export */
+
+/** One file of a zip, as text; null if it is not in it. */
+export function unzip(buf, wanted) {
+  let end = buf.length - 22;
+  while (end >= 0 && buf.readUInt32LE(end) !== 0x06054b50) end -= 1;
+  if (end < 0) throw new Error('The export is not a zip file.');
+  let at = buf.readUInt32LE(end + 16);
+  for (let i = buf.readUInt16LE(end + 10); i > 0; i--) {
+    const [method, size, nameLength, extra, comment, local] = [buf.readUInt16LE(at + 10), buf.readUInt32LE(at + 20), buf.readUInt16LE(at + 28), buf.readUInt16LE(at + 30), buf.readUInt16LE(at + 32), buf.readUInt32LE(at + 42)];
+    const name = buf.toString('utf8', at + 46, at + 46 + nameLength);
+    if (name === wanted || name.endsWith(`/${wanted}`)) {
+      const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+      const data = buf.subarray(start, start + size);
+      return (method === 8 ? inflateRawSync(data) : data).toString('utf8');
+    }
+    at += 46 + nameLength + extra + comment;
+  }
+  return null;
+}
+
+/** positions.csv of an export: { deployment id: [order] }. A row of quantity 0 filled nothing. */
+export function ordersOfExport(csv) {
+  const [head, ...rows] = parseTable(csv || '');
+  const column = (name) => (head || []).indexOf(name);
+  const [dep, created, instrument, quantity, price, status] = ['deployment_id', 'created', 'Instrument', 'quantity', 'price', 'status'].map(column);
+  if ([dep, created, instrument, quantity, price].includes(-1)) throw new Error('The export is not in the expected form.');
+  const out = {};
+  for (const r of rows) {
+    const t = Date.parse(`${String(r[created]).replace(' ', 'T')}Z`);
+    const qty = Number(r[quantity]);
+    if (!Number.isFinite(t) || !qty || !r[instrument] || /reject|cancel|fail/i.test(r[status] || '')) continue;
+    (out[r[dep]] ??= []).push({ at: new Date(t).toISOString(), instrument: r[instrument], qty, price: Number(r[price]), cond: null });
+  }
+  return out;
+}
+
+/** The export's orders are complete for its days: they replace the ones kept, taking over their conditions. */
+export function withExported(kept, exported) {
+  const rest = [...kept];
+  const out = exported.map((o) => {
+    const i = rest.findIndex((k) => k.instrument === o.instrument && k.qty === o.qty && Math.abs(k.price - o.price) < 0.001 && Math.abs(Date.parse(k.at) - Date.parse(o.at)) <= 60_000);
+    return i < 0 ? o : { ...o, cond: rest.splice(i, 1)[0].cond };
+  });
+  return [...out, ...rest].sort((a, b) => (a.at < b.at ? -1 : 1));
+}
+
+/** "OPTIDX_NIFTY_29DEC2026_CE_25200" as the page's position rows are named. */
+const exchangeOf = (instrument) => (/_(NIFTY|BANKNIFTY|FINNIFTY|MIDCPNIFTY)_/.test(instrument) ? 'NFO' : /_(SENSEX|BANKEX)_/.test(instrument) ? 'BFO' : null);
 
 /* ---------------------------------------------------------------- the connection */
 
@@ -333,13 +388,100 @@ export class Connect {
         problems.push(`past P&L of ${d.id}: ${err.message}`);
       }
     }
+    // the orders of days before, from the export: all of them once, afterwards from the last time on
+    const saved = this.saved[accountId];
+    let older = 0;
+    if (saved && (wantPnl || saved.ordersTo !== dateIn('UTC'))) {
+      try {
+        const to = dateIn('UTC');
+        const days = Object.keys(this.ledger.account(accountId).days).sort();
+        const from = saved.ordersTo ? dateIn('UTC', Date.parse(saved.ordersTo) - 86_400_000) : days[0] || to;
+        const exported = await this.exportOrders(mcp, from, to);
+        for (const [id, list] of Object.entries(exported)) {
+          older += list.length;
+          orders[id] = withExported(orders[id] || [], list);
+        }
+        saved.ordersTo = to;
+        await this.persist();
+      } catch (err) {
+        problems.push(`older orders: ${err.message}`);
+      }
+    }
     this.orders.set(accountId, orders);
     await mkdir(this.ordersDir, { recursive: true });
     await writeFileAtomic(path.join(this.ordersDir, `${accountId}.json`), JSON.stringify(orders));
     if (days) await this.ledger.write(accountId);
     if (readPnl && !problems.length) s.reportedOn = today;
-    s.note = `${found} order${found === 1 ? '' : 's'} in the last 24 hours${readPnl ? `, ${days} past day${days === 1 ? '' : 's'} corrected` : ''}`;
+    s.note = `${found} order${found === 1 ? '' : 's'} in the last 24 hours${older ? `, ${older} from the export` : ''}${readPnl ? `, ${days} past day${days === 1 ? '' : 's'} corrected` : ''}`;
     if (problems.length) throw new Error(problems.slice(0, 3).join('; '));
+  }
+
+  async exportOrders(mcp, from, to) {
+    const answer = await mcp.call(EXPORT_TOOL, { from_date: from, to_date: to });
+    const link = String(answer.data?.download_url || answer.download_url || '');
+    if (!link.startsWith(EXPORT_LINK)) throw new Error('Tradetron gave no download link.');
+    const res = await fetch(link, { signal: AbortSignal.timeout(120_000) });
+    if (!res.ok) throw new Error(`The export could not be downloaded (${res.status}).`);
+    return ordersOfExport(unzip(Buffer.from(await res.arrayBuffer()), 'positions.csv'));
+  }
+
+  /** The dates an account has orders on, in its strategies' time zones. */
+  dates(accountId, deployments) {
+    const found = new Set();
+    for (const d of deployments) for (const o of this.orders.get(accountId)?.[d.id] || []) found.add(dateIn(d.zone, Date.parse(o.at)));
+    return found;
+  }
+
+  /**
+   * A past day's strategies with what the orders tell added: the positions the dashboard saved none of
+   * (also whole strategies, on days it was not running), and Tradetron's orders under the ones it has.
+   */
+  dayView(accountId, date, saved, known) {
+    const out = new Map(saved.map((d) => [String(d.id), d]));
+    const ledger = this.ledger.account(accountId).days[date] || {};
+    for (const info of known) {
+      const mine = (this.orders.get(accountId)?.[info.id] || []).filter((o) => dateIn(info.zone, Date.parse(o.at)) === date);
+      if (!mine.length) continue;
+      const old = out.get(info.id);
+      const legs = [...(old?.positions?.legs || [])];
+      const have = new Set(legs.map((l) => l.symbol));
+      for (const instrument of new Set(mine.map((o) => o.instrument))) {
+        if (have.has(instrument)) continue;
+        const list = mine.filter((o) => o.instrument === instrument);
+        const net = list.reduce((sum, o) => sum + o.qty, 0);
+        legs.push({
+          symbol: instrument,
+          exchange: exchangeOf(instrument),
+          side: net ? (net > 0 ? 'BUY' : 'SELL') : null,
+          qty: Math.abs(net),
+          entryPrice: null,
+          exitPrice: null,
+          ltp: null,
+          // closed: what was bought and sold gives the P&L; still open: unknown without that day's last price
+          pnl: net ? null : Math.round(-list.reduce((sum, o) => sum + o.qty * o.price, 0) * 100) / 100,
+          status: net ? 'open' : 'closed',
+          entryTime: null,
+          exitTime: null,
+        });
+      }
+      const open = legs.filter((l) => l.status === 'open').length;
+      const base = old || {
+        id: info.id,
+        name: info.name,
+        type: info.type,
+        currency: info.currency,
+        isPaper: info.isPaper,
+        capital: ledger[info.id]?.[1] ?? info.capital,
+        pnl: ledger[info.id]?.[0] ?? (legs.every((l) => l.pnl != null) ? Math.round(legs.reduce((sum, l) => sum + l.pnl, 0) * 100) / 100 : null),
+        openPositions: open,
+        totalPositions: legs.length,
+        month: null,
+      };
+      const positions = old?.positions || { fetchedAt: null, error: null, recognised: true, hidden: false, locked: false, kept: false, asOf: null, saved: false };
+      const view = { ...base, positions: { ...positions, legs, asOf: positions.asOf || `${date}T12:00:00.000Z` } };
+      out.set(info.id, this.withOrders(accountId, view, info.zone));
+    }
+    return [...out.values()];
   }
 
   /** The positions of one deployment with Tradetron's own orders in place of the worked-out ones, where known. */
