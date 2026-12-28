@@ -308,7 +308,12 @@ export class Connect {
     })}`;
   }
 
-  /** Tradetron sent the browser back. Keeps the sign-in only if it really is this account's. Returns the account id. */
+  /**
+   * Tradetron sent the browser back. Keeps the sign-in only if it really is this account's. Returns the account id
+   * and signOut, the address the browser goes to next: it ends the browser's Tradetron session, or signing in to
+   * the next account is refused ("already authenticated as different user"). The lasting sign-in asked for
+   * (offline_access) is separate and stays. A refusal carries signOut too, so the right account can be tried.
+   */
   async finish(params) {
     const wanted = this.pending.get(params.get('state') || '');
     if (!wanted) throw fail('This sign-in was not started here, or is too old. Click Connect again.');
@@ -321,12 +326,16 @@ export class Connect {
       redirect_uri: this.redirect,
       code_verifier: wanted.verifier,
     });
-    // End the browser's Tradetron session, or signing in to the next account is refused ("already
-    // authenticated as different user"). The lasting sign-in asked for (offline_access) is separate.
-    if (tokens.id_token) {
-      const signOut = `${AUTH}/protocol/openid-connect/logout?${new URLSearchParams({ id_token_hint: tokens.id_token })}`;
-      await fetch(signOut, { signal: AbortSignal.timeout(15_000) }).catch((err) => console.error(`[connect] sign-out: ${err.message}`));
+    const signOut = tokens.id_token ? `${SIGN_OUT}?${new URLSearchParams({ id_token_hint: tokens.id_token })}` : SIGN_OUT;
+    try {
+      await this.keep(wanted, tokens);
+    } catch (err) {
+      throw Object.assign(err, { signOut });
     }
+    return { accountId: wanted.accountId, signOut };
+  }
+
+  async keep(wanted, tokens) {
     if (!tokens.refresh_token) throw fail('Tradetron gave no lasting sign-in.', 502);
     // Tradetron only answers about your own strategies: a sign-in to another login fails here. Asked about
     // the strategies on the account now: one removed since is unknown to Tradetron, whoever signs in.
@@ -349,7 +358,6 @@ export class Connect {
     await this.persist();
     Object.assign(this.state(wanted.accountId), { error: null, lastSync: 0, reportedOn: null });
     this.sync(wanted.accountId).catch(() => {});
-    return wanted.accountId;
   }
 
   async disconnect(accountId) {

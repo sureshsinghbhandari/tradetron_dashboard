@@ -105,6 +105,14 @@ function filtersToParams(filters) {
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 const boundToLoopback = (h) => LOOPBACK.has(h) || h === '127.0.0.1';
 
+/** What the sign-in tab shows: how it went, then on to Tradetron's sign-out. */
+function signedInPage(note, signOut) {
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const on = signOut ? `<meta http-equiv="refresh" content="${note.startsWith('Not') ? 12 : 3};url=${esc(signOut)}">` : '';
+  const then = signOut ? '<p>Signing this browser out of Tradetron, so you can connect the next account…</p>' : '';
+  return `<!doctype html><meta charset="utf-8">${on}<title>Tradetron sign-in</title><body style="font:16px system-ui;margin:40px;max-width:640px"><p>${esc(note)}</p>${then}`;
+}
+
 /**
  * Only answer requests addressed to this machine by name (blocks DNS-rebinding pages), and
  * only accept POSTs from this dashboard's own page or from scripts (no browser Origin).
@@ -201,13 +209,15 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       // Tradetron sends the browser back here after "Connect"; only a sign-in started here is accepted (see connect.js)
       if (req.method === 'GET' && url.pathname === '/connect/callback' && dashboard.connect) {
         let note = 'Connected. You can close this tab and go back to the dashboard.';
+        let signOut = null;
         try {
-          await dashboard.connect.finish(url.searchParams);
+          signOut = (await dashboard.connect.finish(url.searchParams)).signOut;
         } catch (err) {
           note = `Not connected: ${err.message}`;
+          signOut = err.signOut || null;
         }
-        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
-        return res.end(note);
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+        return res.end(signedInPage(note, signOut));
       }
 
       // ---- whose page: /u/<username>/… (with sign-in on), or the whole dashboard at / (sign-in off)

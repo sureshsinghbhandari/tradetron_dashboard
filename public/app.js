@@ -218,7 +218,7 @@ const SYM = { good: '●', warning: '▲', critical: '✕', neutral: '○' };
 const pill = (toneName, label) => `<span class="pill ${toneName}"><span class="sym" aria-hidden="true">${SYM[toneName]}</span>${esc(label)}</span>`;
 
 const ACCOUNT_STATUS = {
-  ok: ['good', 'Connected'],
+  ok: ['good', 'API OK'], // the API key works; "Account connected" is the sign-in (connectHtml)
   loading: ['neutral', 'Connecting…'],
   error: ['critical', 'Error'],
   rate_limited: ['warning', 'Rate limited'],
@@ -1255,7 +1255,7 @@ function connectHtml(a) {
   if (!c) return '';
   const button = (action, label, title) => `<button class="btn small" type="button" data-action="${action}" data-account="${esc(a.id)}" title="${esc(title)}">${label}</button>`;
   const error = c.error ? `<span class="neg">${esc(c.error)}</span>` : '';
-  const line = (inner) => `<div class="account-connect">${inner}${error}</div>`;
+  const line = (inner) => `<div class="account-connect${c.connected ? ' on' : ''}">${inner}${error}</div>`;
   if (!c.connected) return line(button('connect-start', 'Connect account', "Sign in to Tradetron once: order history and past P&L of every strategy of this account"));
   const state = c.syncing ? 'Account connected · reading all its strategies…' : c.lastSync ? `Account connected · read ${clock(c.lastSync)}` : 'Account connected';
   return line(`<span title="${esc(c.note ? `All strategies: ${c.note}` : '')}">${esc(state)}</span>${button('connect-sync', 'Sync', "Read this account's orders and past P&L now")}${button('connect-off', 'Disconnect', 'Forget this sign-in')}`);
@@ -1325,7 +1325,7 @@ function accountsViewHtml(m) {
       body = `<div class="account-body">${notices}${table}${foot}${hiddenPaper ? `<p class="caption" style="margin-top:8px">${hiddenPaper} paper deployment${hiddenPaper === 1 ? '' : 's'} hidden.</p>` : ''}</div>`;
     }
 
-    return `<article class="card account">
+    return `<article class="card account${a.connect?.connected ? ' signed-in' : ''}">
       <div class="account-head" data-action="toggle-account" data-account="${esc(a.id)}" tabindex="0" role="button" aria-expanded="${!collapsed}">
         <span class="caret ${collapsed ? '' : 'open'}" aria-hidden="true">▸</span>
         <div class="account-title">

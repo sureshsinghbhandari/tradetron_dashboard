@@ -671,7 +671,7 @@ scripts/probe.js     dumps raw API answers for one account
 The Developer API has no order history. For an account you choose, the dashboard can also read it through Tradetron's MCP server:
 
 1. Add `"connect": true` to that account in `accounts.json` and restart.
-2. Click **Connect account** and sign in (once per account, for all its strategies) with that account on Tradetron's page. Your password is never seen by the dashboard. The dashboard then signs that browser session out, so the next account can sign in. (If Tradetron says you are "already authenticated as different user", open `https://auth.tradetron.tech/realms/tradetron-prod/protocol/openid-connect/logout`, sign out, and click **Connect** again.)
+2. Click **Connect account** and sign in (once per account, for all its strategies) with that account on Tradetron's page. Your password is never seen by the dashboard. The sign-in tab then signs itself out of Tradetron, so the next account can sign in. Connected accounts are tinted blue with a blue edge. (If Tradetron says you are "already authenticated as different user", open `https://auth.tradetron.tech/realms/tradetron-prod/protocol/openid-connect/logout`, sign out, and click **Connect** again.)
 
 It then reads the orders of the last 24 hours (every 10 minutes while the market is open) and, once a day, Tradetron's own daily P&L of past days, which replaces what the dashboard saved for them. The orders of earlier days come from Tradetron's reports export (all of them on the first sync, then once a day) and show under **All positions** when you pick the date; they have no condition names, and a position still open at the end of a day has no P&L there. A position's orders show once you open its row.
 
