@@ -1249,18 +1249,22 @@ function accountOpen(id) {
   return searchHits.has(id) ? !ui.searchClosed.has(id) : ui.openAccounts.has(id);
 }
 
+/** Was this account's data fetched today (this computer's day)? */
+const fetchedToday = (c) => Boolean(c?.fetchedAt) && new Date(c.fetchedAt).toDateString() === new Date().toDateString();
+
 /** "Connect": order history and past P&L from Tradetron, for accounts that have "connect": true (this PC only). */
 function connectHtml(a) {
   const c = a.connect;
   if (!c) return '';
   const button = (action, label, title) => `<button class="btn small" type="button" data-action="${action}" data-account="${esc(a.id)}" title="${esc(title)}">${label}</button>`;
   const error = c.error ? `<span class="neg">${esc(c.error)}</span>` : '';
-  const line = (inner) => `<div class="account-connect${c.connected || c.fetchedAt ? ' on' : ''}">${inner}${error}</div>`;
+  const line = (inner) => `<div class="account-connect${c.connected || fetchedToday(c) ? ' on' : ''}">${inner}${error}</div>`;
   if (!c.connected && c.fetchedAt) {
-    return line(`<span title="${esc(c.note ? `All strategies: ${c.note}` : '')}">Data fetched ${esc(stamp(c.fetchedAt))}</span>${button('connect-start', 'Fetch again', "Sign in again to read this account's newer orders")}`);
+    const when = fetchedToday(c) ? `✓ Fetched today ${clock(c.fetchedAt)}` : `Last fetched ${stamp(c.fetchedAt)}`;
+    return line(`<span title="${esc(c.note ? `All strategies: ${c.note}` : '')}">${esc(when)}</span>${button('connect-start', 'Connect account', "Sign in again to read this account's newer orders")}`);
   }
   if (!c.connected) return line(button('connect-start', 'Connect account', "Sign in to Tradetron once: order history and past P&L of every strategy of this account"));
-  const state = c.syncing ? 'Account connected · fetching all its strategies…' : c.error ? 'Account connected · will try again' : 'Account connected';
+  const state = c.syncing ? 'Signed in · fetching all its strategies…' : c.error ? 'Signed in · fetch failed, will try again' : 'Signed in · waiting for its turn to fetch';
   return line(`<span title="${esc(c.note ? `All strategies: ${c.note}` : '')}">${esc(state)}</span>${button('connect-sync', 'Sync', "Read this account's orders and past P&L now")}${button('connect-off', 'Disconnect', 'Forget this sign-in')}`);
 }
 
@@ -1328,7 +1332,7 @@ function accountsViewHtml(m) {
       body = `<div class="account-body">${notices}${table}${foot}${hiddenPaper ? `<p class="caption" style="margin-top:8px">${hiddenPaper} paper deployment${hiddenPaper === 1 ? '' : 's'} hidden.</p>` : ''}</div>`;
     }
 
-    return `<article class="card account${a.connect?.connected || a.connect?.fetchedAt ? ' signed-in' : ''}">
+    return `<article class="card account${a.connect?.connected || fetchedToday(a.connect) ? ' signed-in' : ''}">
       <div class="account-head" data-action="toggle-account" data-account="${esc(a.id)}" tabindex="0" role="button" aria-expanded="${!collapsed}">
         <span class="caret ${collapsed ? '' : 'open'}" aria-hidden="true">▸</span>
         <div class="account-title">
@@ -1489,7 +1493,7 @@ function legsPanelHtml(a, d, legs) {
   if (!p) return `<div class="legs"><div class="empty-row">Loading positions… (requests are spaced to stay inside Tradetron's 12 calls a minute)</div><div class="legs-foot">${refresh}</div></div>`;
 
   const parts = [];
-  if (p.fromOrders) parts.push(`<div class="notice info" style="margin:8px 6px"><span class="icon">i</span><div>Tradetron shares no positions for this strategy right now, so these are built from its order records as last fetched; later orders show after Fetch again. An open one has no live price or P&amp;L.</div></div>`);
+  if (p.fromOrders) parts.push(`<div class="notice info" style="margin:8px 6px"><span class="icon">i</span><div>Tradetron shares no positions for this strategy right now, so these are built from its order records as last fetched; later orders show after you connect the account again. An open one has no live price or P&amp;L.</div></div>`);
   if (p.error) parts.push(`<div class="notice critical" style="margin:8px 6px"><span class="icon">✕</span><div>${esc(p.error)}</div></div>`);
   const shared = (p.legs || []).length;
   if (p.locked) parts.push(`<div class="notice info" style="margin:8px 6px"><span class="icon">i</span><div>${LOCKED_NOTE}</div></div>`);
