@@ -1,5 +1,7 @@
 /* Tradetron multi-account P&L dashboard: browser side. Polls the local server every 5s. */
 
+import { createReports } from './reports.js';
+
 const $ = (sel) => document.querySelector(sel);
 const POLL_MS = 5000;
 // one set of view settings per page, so two people on one browser don't change each other's
@@ -31,7 +33,8 @@ const ui = {
   typeMode: ['auto', 'offline'].includes(saved.typeMode) ? saved.typeMode : 'all',
   privacy: saved.privacy ?? false,
   openOnly: saved.openOnly ?? false,
-  view: ['positions', 'notifications', 'strategies'].includes(saved.view) ? saved.view : 'accounts',
+  view: ['positions', 'notifications', 'strategies', 'reports'].includes(saved.view) ? saved.view : 'accounts',
+  report: { tab: 'daily', group: 'strategy', ...(saved.report || {}) },
   stratSort: saved.stratSort?.key ? saved.stratSort : { key: 'account', dir: 1 },
   legOpen: new Set(), // positions whose orders are shown
   stratAccount: '', // '' = every account; else the account's id, or text matched against account names
@@ -69,6 +72,7 @@ function persistUi() {
       accountSort: ui.accountSort,
       posClosed: [...ui.posClosed],
       stratSort: ui.stratSort,
+      report: ui.report,
       stratMarket: ui.stratMarket,
       sectionChoices: Object.fromEntries(Object.entries(ui.sections).filter(([k, open]) => open !== SECTION_DEFAULTS[k])),
     }),
@@ -608,7 +612,10 @@ function render() {
   if (ui.sections.accounts) renderIf('accountsChart', dataSig + innerWidth, () => renderAccountsChart($('#chartAccounts'), model));
   maybeLoadNotifications();
   loadSeenBefore();
-  const viewSig = ui.view === 'notifications'
+  if (ui.view === 'reports') reports.load();
+  const viewSig = ui.view === 'reports'
+    ? JSON.stringify([ui.view, reports.stamp(), currentMarket(), ui.typeMode, includePaper(), ui.search, innerWidth])
+    : ui.view === 'notifications'
     ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
     : ui.view === 'strategies'
       ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket, ui.stratAccount])
@@ -987,9 +994,11 @@ function renderView(m) {
     ui.view === 'positions' ? history && !saved ? '' : positionsViewHtml(posModel)
     : ui.view === 'notifications' ? notificationsViewHtml(m)
     : ui.view === 'strategies' ? strategiesViewHtml()
+    : ui.view === 'reports' ? reports.html()
     : accountsViewHtml(m);
   // the strategies table covers both markets, so the "no deployments in this market" note doesn't apply
   el.innerHTML = (ui.view === 'strategies' ? '' : empty || '') + (history ? posHistoryBanner(saved) : '') + html;
+  if (ui.view === 'reports') reports.draw();
   $('#posDateWrap').hidden = ui.view !== 'positions';
   if (ui.view === 'positions') {
     syncPosDate();
@@ -998,7 +1007,7 @@ function renderView(m) {
       loadPosDates();
     }
   }
-  $('#optOpenOnlyWrap').hidden = ui.view === 'notifications' || ui.view === 'strategies';
+  $('#optOpenOnlyWrap').hidden = ui.view === 'notifications' || ui.view === 'strategies' || ui.view === 'reports';
   const grouped = ui.view === 'accounts' || ui.view === 'positions';
   const ids = ui.view === 'positions' ? shownPosAccounts : shownAccounts;
   const isOpen = ui.view === 'positions' ? (id) => ui.search.trim() !== '' || !ui.posClosed.has(id) : accountOpen;
@@ -1013,7 +1022,7 @@ function renderView(m) {
   const roiOption = sortBox.querySelector('option[value="roi"]');
   if (roiOption.textContent !== `${monthName} ROI`) roiOption.textContent = `${monthName} ROI`;
   $('#search').placeholder =
-    ui.view === 'notifications' ? 'Filter messages' : ui.view === 'strategies' ? 'Filter by account or strategy' : 'Filter by account, strategy or symbol';
+    ui.view === 'notifications' ? 'Filter messages' : ui.view === 'strategies' || ui.view === 'reports' ? 'Filter by account or strategy' : 'Filter by account, strategy or symbol';
   if (focused != null && $('#notifFilename')) {
     $('#notifFilename').focus();
     $('#notifFilename').setSelectionRange(focused, focused);
@@ -2166,6 +2175,7 @@ function bindControls() {
   };
   $('#btnExpandAll').addEventListener('click', () => foldAll(true));
   $('#view').addEventListener('change', (e) => {
+    reports.onChange(e.target);
     if (e.target.dataset?.action === 'strat-account') {
       const v = e.target.value.trim();
       ui.stratAccount = state.accounts.find((a) => a.name.toLowerCase() === v.toLowerCase())?.id ?? v;
@@ -2265,6 +2275,7 @@ function bindControls() {
 
 function handleAction(target, ev) {
   const action = target.dataset.action;
+  if (reports.onAction(action, target.dataset.value)) return;
   if (action === 'refresh-all') return requestRefresh({}, target);
   if (action === 'refresh-account') {
     ev.stopPropagation();
@@ -2355,6 +2366,11 @@ function handleAction(target, ev) {
   if (action === 'import-close') return $('#importDialog').close();
   if (action === 'import-run') return runImport(target);
 }
+
+const reports = createReports({
+  getJSON, money, moneyCompact, pct, tone, esc, int, xlsxBlob, niceTicks, barPath, showTip, hideTip, tipRow, ui, persistUi, render,
+  currentMarket, depMarket, typeShown, includePaper, MARKETS,
+});
 
 bindControls();
 poll();

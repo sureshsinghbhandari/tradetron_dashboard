@@ -320,6 +320,14 @@ export function openApiSpec({ origin, signIn = false, localNoAuth = false } = {}
           responses: { 200: { description: 'Accounts with their saved strategies and positions (not in the envelope)', content: json({ type: 'object' }) }, 400: { description: 'No valid date' } },
         },
       },
+      '/api/reports': {
+        get: {
+          tags: ['Dashboard'],
+          summary: 'The daily P&L of every saved day, per account and strategy: what the Reports tab is worked out from',
+          operationId: 'getReports',
+          responses: { 200: { description: 'Accounts, their deployments and days as [date, pnl, capital] (not in the envelope)', content: json({ type: 'object' }) } },
+        },
+      },
       '/api/history': {
         get: {
           tags: ['Dashboard'],

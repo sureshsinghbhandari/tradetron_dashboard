@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { Ledger } from './ledger.js';
 import { writeFileAtomic } from './notifications.js';
 
 /**
@@ -59,6 +60,8 @@ export class PositionStore {
     this.persist = persist;
     this.accounts = new Map(); // account id -> Map(date -> { date, updatedAt, deployments: { id: record } })
     this.writes = Promise.resolve();
+    // the daily P&L of every day saved, for the reports
+    this.ledger = new Ledger(path.join(path.dirname(dir), 'ledger'), { persist });
   }
 
   days(accountId) {
@@ -89,7 +92,21 @@ export class PositionStore {
       }
       this.trim(id);
     }
+    for (const id of accountIds) await this.fillLedger(id);
     this.backupDay();
+  }
+
+  /** Reads an account's ledger, and copies in the saved days it does not have yet. */
+  async fillLedger(accountId) {
+    await this.ledger.load(accountId);
+    const have = this.ledger.account(accountId).days;
+    let changed = false;
+    for (const date of (await this.dates([accountId])).reverse()) {
+      if (have[date]) continue;
+      const rec = await this.day(accountId, date);
+      for (const [id, d] of Object.entries(rec?.deployments || {})) changed = this.ledger.put(accountId, date, { ...d, id }, d.trading !== false) || changed;
+    }
+    if (changed) await this.ledger.write(accountId);
   }
 
   /** At most once a day, in the background. */
@@ -199,6 +216,7 @@ export class PositionStore {
       let rec = days.get(date);
       if (!rec) days.set(date, (rec = { date, updatedAt: null, seeded: true, deployments: {} }));
       rec.deployments[dep.id] = { ...dep, trading: Boolean(trading) };
+      this.ledger.put(accountId, date, dep, trading);
     }
   }
 
@@ -227,6 +245,7 @@ export class PositionStore {
   save(accountId, entries, at = Date.now()) {
     const days = this.days(accountId);
     const touched = new Set();
+    let ledgerChanged = false;
     for (const { date, trading, dep } of entries) {
       if (!dep?.id) continue;
       let rec = days.get(date);
@@ -235,7 +254,9 @@ export class PositionStore {
       rec.deployments[dep.id] = { ...dep, trading: Boolean(trading), firstPnl: before ? before.firstPnl : dep.pnl ?? null };
       rec.updatedAt = new Date(at).toISOString();
       touched.add(date);
+      ledgerChanged = this.ledger.put(accountId, date, dep, trading) || ledgerChanged;
     }
+    if (ledgerChanged) this.ledger.write(accountId);
     this.trim(accountId);
     if (!this.persist || !touched.size) return this.writes;
     this.backupDay();
@@ -279,5 +300,6 @@ export class PositionStore {
 
   async flush() {
     await this.writes;
+    await this.ledger.writes;
   }
 }

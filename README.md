@@ -17,6 +17,9 @@ official **Developer API**.
   what is shown as an .xlsx file (one row for each ENTRY and EXIT order, columns as wide as their longest text). **Open only** drops strategies with nothing open, and accounts left with none
 - **India / US switch**: see only your Indian (₹) or US ($) strategies, each with its own totals and charts
 - **All / Live Auto / Live Offline switch**: totals, charts and tables for one kind of strategy only (paper ones count only under All). The Notifications tab follows it too
+- **Reports** view: daily, monthly, quarterly, yearly, custom-period and per-strategy reports with P&L, ROI, win
+  rate, drawdown and charts, by strategy, account or deployment; download the table or the whole daily history as
+  Excel (see [Reports](#reports))
 - **Notifications** view: Tradetron's engine notifications (status changes, orders, errors) for every account, saved locally so they outlast Tradetron's 24-hour window, with download or save as CSV/JSON named after the strategy
 - **Local API** so your own scripts can read notifications by account or deployment (see [Local API](#local-api-for-your-own-scripts))
 - Live and paper deployments kept apart ("Include paper" switch), "Hide amounts" for screen sharing, light and dark themes
@@ -369,6 +372,29 @@ PC too, and don't point a tunnel (ngrok and the like) at the dashboard while it 
 
 To try it with made-up data: `npm run demo -- --users`. The demo accounts belong to `alex` and `sam`,
 whose demo password is `demo-password`.
+
+## Reports
+
+The **Reports** tab is worked out from a small daily ledger the dashboard keeps on this PC:
+
+```
+data/ledger/<account id>.json     each day's P&L and capital of every strategy, kept for good
+data/positions/<account id>/      each day in full, positions included
+```
+
+The ledger is filled from the saved positions, so the days already saved are in it from the first start.
+Back up the `data` folder to keep your history: Tradetron's API gives no daily P&L of past days, so a day the
+dashboard did not save cannot be fetched later, and the reports start at the first saved day.
+
+So that no day is missed, the dashboard running on this PC reads every account once, 20 minutes after its
+market closes, even with no page open. The PC has to be on then (for US strategies that is the middle of the
+night in India). Turn it off with `"endOfDayRead": false` in `accounts.json`.
+
+The reports follow the India / US, Live Auto / Live Offline and Include paper switches, and the filter box.
+A day counts as in the month's P&L: a trading day, and not one that only repeats the day before. ROI and
+drawdown are against the capital on the last day of the period.
+
+On Vercel there is no lasting disk, so the reports there cover only what the running instance has seen.
 
 ## Running it on the internet (Vercel)
 

@@ -109,6 +109,9 @@ const positionsOf = (p) => ({ fetchedAt: p.fetchedAt, error: p.error, legs: p.le
 /** How often to read the list again while some positions are locked (see listDue). */
 const LOCKED_RECHECK_MS = 3 * 60_000;
 
+/** How long after the close the day's last read is made. */
+const CAPTURE_AFTER_MIN = 20;
+
 const legsKey = (d) => `${d.pnl}|${d.openPositions}`;
 
 const KIND_LABELS = { auto: 'Live Auto', offline: 'Live Offline', paper: 'Paper' };
@@ -1048,7 +1051,14 @@ export class Dashboard {
     // open with what was saved last: shown until Tradetron answers, and when it can't be reached
     await this.positions.load(this.workers.map((w) => w.account.id));
     for (const w of this.workers) w.hydrate(this.positions.latest(w.account.id));
-    if (this.config.onDemand) return; // pages start the refreshes (see refreshDue)
+    if (this.config.onDemand) {
+      // pages start the refreshes (see refreshDue); the one read they can't be counted on for is the day's last
+      if (this.config.endOfDayRead && !this.config.hosted && !this.config.demo) {
+        this.captureTimer = setInterval(() => this.captureEndOfDay(), 5 * 60_000);
+        this.captureTimer.unref?.();
+      }
+      return;
+    }
     for (const w of this.workers) {
       w.run().catch((err) => console.error(`[${w.account.name}] worker stopped:`, err));
     }
@@ -1215,6 +1225,55 @@ export class Dashboard {
     if (!w || (deploymentId && !w.deployments.has(String(deploymentId)))) return false;
     w.requestRefresh(deploymentId ? String(deploymentId) : null);
     return true;
+  }
+
+  /** The daily P&L of this view's accounts, every day saved: what the Reports tab is worked out from. */
+  reportData() {
+    return {
+      generatedAt: new Date().toISOString(),
+      accounts: this.workers.map((w) => ({
+        id: w.account.id,
+        name: w.account.name,
+        order: w.account.order ?? null,
+        market: w.account.market || null,
+        deployments: this.positions.ledger.series(w.account.id),
+      })),
+    };
+  }
+
+  /**
+   * On demand, nothing is read while no page is open, so a day nobody looked would be missing from the reports.
+   * A while after each market closes, read once every account that has not been read since (this PC only).
+   */
+  captureDue(now = new Date()) {
+    const due = [];
+    for (const w of this.workers) {
+      if (!w.account.apiKey || w.inflight || w.backoffUntil > now.getTime()) continue; // a rate limit is waited out
+      for (const s of w.sessions()) {
+        const { weekday, minutes } = localClock(s.timezone, now);
+        const late = minutes - toMinutes(s.end) - CAPTURE_AFTER_MIN;
+        if (!s.days.includes(weekday) || late < 0) continue;
+        const closedAt = now.getTime() - (minutes - toMinutes(s.end)) * 60_000;
+        const read = Date.parse(this.positions.days(w.account.id).get(dateIn(s.timezone, now.getTime()))?.updatedAt || w.lastUpdated || 0);
+        if (read >= closedAt) continue;
+        due.push(w);
+        break;
+      }
+    }
+    return due;
+  }
+
+  captureEndOfDay() {
+    const due = this.captureDue();
+    // spread out, as Refresh accounts does, so Tradetron does not see one burst
+    due.forEach((w, i) => {
+      setTimeout(() => {
+        w.forceList = true;
+        w.nextRefreshAt = null;
+        w.refreshIfDue()?.catch((err) => console.error(`[${w.account.name}] end-of-day read failed:`, err.message));
+      }, i * (this.config.refreshSpreadMs ?? 1500)).unref?.();
+    });
+    if (due.length) console.log(`[reports] end-of-day read of ${due.length} account(s)`);
   }
 
   /** The dates for which positions are saved on this computer (this view's accounts), newest first. */

@@ -235,6 +235,23 @@ export class DemoMarket {
     return points;
   }
 
+  /** Made-up daily P&L for the months before this one, so the reports have something to show. */
+  seedReports(ledger, accounts) {
+    const r = rng(777);
+    for (const acc of accounts) {
+      for (const d of this.accounts[acc.demoIndex].deployments) {
+        const today = dateIn(d.currency === 'USD' ? 'America/New_York' : 'Asia/Kolkata');
+        const thisMonth = `${today.slice(0, 7)}-01`;
+        const end = Date.parse(`${thisMonth}T12:00:00Z`);
+        for (let t = end - 420 * 86_400_000; t < end; t += 86_400_000) {
+          const date = new Date(t).toISOString().slice(0, 10);
+          if (!isTradingDay([{}], date)) continue;
+          ledger.put(acc.id, date, { ...d, id: String(d.id), pnl: round((r() - 0.46) * (d.capital || 100000) * 0.014), isPaper: /paper/i.test(d.type) }, true);
+        }
+      }
+    }
+  }
+
   /** Made-up P&L for the earlier trading days of this month, so that the month's ROI has something to show. */
   seedMonth(store, accounts) {
     const r = rng(321);

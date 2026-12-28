@@ -25,6 +25,7 @@ if (demo) {
   });
   dashboard.history.seed(market.seedHistory(config.accounts.map((a) => a.id)));
   market.seedMonth(dashboard.positions, config.accounts);
+  market.seedReports(dashboard.positions.ledger, config.accounts);
   // made-up broker prices, so the live-price display can be tried
   const pretend = { name: 'Demo broker', quote: async (list) => new Map(list.map((x, i) => [x, { price: Math.round((parseOption(x) ? 40 + (i % 7) * 13 + (Date.now() / 7000) % 5 : 24500 + (Date.now() / 3000) % 40) * 100) / 100 }])) };
   dashboard.setQuotes(new QuoteService({ us: pretend, india: pretend, minGapMs: 3000 }));

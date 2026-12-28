@@ -26,6 +26,8 @@ export const DEFAULTS = {
   // false: accounts refresh only while someone has their page open (or a script asks the local API),
   // so a closed dashboard uses no API calls. true: refresh all the time the dashboard runs.
   refreshWhenClosed: false,
+  // on this PC: read every account once after its market closes, also with no page open, so the reports miss no day
+  endOfDayRead: true,
   // With sign-in on (accounts have a "username"): true lets programs on this PC call /api/... without
   // a username and password, and see every account. The pages under /u/<username>/ still need
   // sign-in, and a server (Vercel, Docker, HOST=0.0.0.0) ignores this. See README.
