@@ -328,15 +328,23 @@ export class Connect {
       await fetch(signOut, { signal: AbortSignal.timeout(15_000) }).catch((err) => console.error(`[connect] sign-out: ${err.message}`));
     }
     if (!tokens.refresh_token) throw fail('Tradetron gave no lasting sign-in.', 502);
-    // Tradetron only answers about your own strategies: a sign-in to another login fails here
-    const own = this.deployments(wanted.accountId)[0];
-    if (!own) throw fail('No strategy of this account is known yet. Refresh the account, then Connect.');
+    // Tradetron only answers about your own strategies: a sign-in to another login fails here. Asked about
+    // the strategies on the account now: one removed since is unknown to Tradetron, whoever signs in.
+    const all = this.deployments(wanted.accountId);
+    const current = all.filter((d) => !d.removed);
+    if (!current.length) throw fail('No strategy of this account is known yet. Refresh the account, then Connect.');
     const mcp = await mcpSession(tokens.access_token);
-    try {
-      await mcp.call(PNL_TOOL, { strategy_id: Number(own.id) });
-    } catch (err) {
-      throw fail(`That Tradetron login does not have this account's strategy ${own.id}, so it was not kept. Sign in with this account. (${err.message})`);
+    let refused = null;
+    for (const d of current) {
+      try {
+        await mcp.call(PNL_TOOL, { strategy_id: Number(d.id) });
+        refused = null;
+        break;
+      } catch (err) {
+        refused = { id: d.id, message: err.message };
+      }
     }
+    if (refused) throw fail(`That Tradetron login does not have this account's strategy ${refused.id}, so it was not kept. Sign in with this account. (${refused.message})`);
     this.saved[wanted.accountId] = { clientId: wanted.clientId, refreshToken: tokens.refresh_token, connectedAt: new Date().toISOString() };
     await this.persist();
     Object.assign(this.state(wanted.accountId), { error: null, lastSync: 0, reportedOn: null });
