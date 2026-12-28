@@ -51,8 +51,10 @@ const ui = {
   posStratOpen: new Set(saved.posStratOpen || []),
   // By account: every page load starts with all tiles (and the strategies in them) collapsed; these are the ones opened since (by a click or Expand all)
   openAccounts: new Set(),
-  // while filtering, tiles with a match open by themselves; these are the ones closed by a click
-  searchClosed: new Set(),
+  // while a filter is typed, matches start folded too: what the user opens then, apart from the sets above
+  searchOpen: new Set(),
+  searchPosOpen: new Set(),
+  searchStratOpen: new Set(),
   expanded: new Set(),
   search: '',
   sections: Object.fromEntries(Object.entries(SECTION_DEFAULTS).map(([k, open]) => [k, savedSections[k] ?? open])),
@@ -679,7 +681,7 @@ function render() {
     ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
     : ui.view === 'strategies'
       ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket, ui.stratAccount])
-      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchClosed], [...ui.posOpen], [...ui.posStratOpen], [...ui.legOpen], ui.view === 'positions' ? [posDate, posHistState, posHist?.date, posHist?.generatedAt, posDates.length] : null]);
+      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchOpen], [...ui.searchPosOpen], [...ui.searchStratOpen], [...ui.posOpen], [...ui.posStratOpen], [...ui.legOpen], ui.view === 'positions' ? [posDate, posHistState, posHist?.date, posHist?.generatedAt, posDates.length] : null]);
   renderIf('view', viewSig, () => renderView(model));
   fitAccountMeta();
   updateClock();
@@ -1071,13 +1073,13 @@ function renderView(m) {
   $('#optOpenOnlyWrap').hidden = ui.view === 'notifications' || ui.view === 'strategies' || ui.view === 'reports';
   const grouped = ui.view === 'accounts' || ui.view === 'positions';
   const ids = ui.view === 'positions' ? shownPosAccounts : shownAccounts;
-  const isOpen = ui.view === 'positions' ? (id) => ui.search.trim() !== '' || ui.posOpen.has(id) : accountOpen;
+  const isOpen = ui.view === 'positions' ? (id) => posSets().accounts.has(id) : accountOpen;
   $('#foldBtns').hidden = !grouped || !ids.length;
   // each button is off when there is nothing for it to do
   // in All positions the strategies fold too, so both count
-  const stratsOpen = ui.view !== 'positions' || ui.search.trim() !== '' || shownPosStrats.every((k) => ui.posStratOpen.has(k));
+  const stratsOpen = ui.view !== 'positions' || shownPosStrats.every((k) => posSets().strats.has(k));
   $('#btnExpandAll').disabled = ids.length > 0 && ids.every(isOpen) && stratsOpen;
-  $('#btnCollapseAll').disabled = ids.length > 0 && !ids.some(isOpen) && !(ui.view === 'positions' && shownPosStrats.some((k) => ui.posStratOpen.has(k)));
+  $('#btnCollapseAll').disabled = ids.length > 0 && !ids.some(isOpen) && !(ui.view === 'positions' && shownPosStrats.some((k) => posSets().strats.has(k)));
   $('#btnCsv').hidden = ui.view !== 'positions' || !shownPosAccounts.length;
   $('#sortWrap').hidden = !grouped;
   const sortBox = $('#accountSort');
@@ -1300,7 +1302,7 @@ let searchHits = new Set();
 let shownAccounts = [];
 
 function accountOpen(id) {
-  return searchHits.has(id) ? !ui.searchClosed.has(id) : ui.openAccounts.has(id);
+  return (searchHits.has(id) ? ui.searchOpen : ui.openAccounts).has(id);
 }
 
 /** Was this account's data fetched today (this computer's day)? */
@@ -1633,6 +1635,8 @@ const sortableTh = (sort) => (k, label, cls = '') => {
 
 let shownPosAccounts = [];
 let shownPosStrats = [];
+/** Which accounts and strategies are open in All positions: a filter has its own, so matches start folded. */
+const posSets = () => (ui.search.trim() ? { accounts: ui.searchPosOpen, strats: ui.searchStratOpen } : { accounts: ui.posOpen, strats: ui.posStratOpen });
 
 /** The positions to show: [{ a: account, strategies: [{ d: deployment, legs }] }], and what is missing from them. */
 function positionGroups(m) {
@@ -1686,7 +1690,7 @@ function positionsViewHtml(m) {
   const body = groups
     .map(({ a, strategies }) => {
       const cur = Object.keys(a.pnl)[0] || m.primary;
-      const folded = !q && !ui.posOpen.has(a.id);
+      const folded = !posSets().accounts.has(a.id);
       const count = strategies.reduce((n, s) => n + s.legs.length, 0);
       const mroi = monthRoi(a, cur);
       const head = `<tr class="group-row acct-row" data-action="toggle-pos-account" data-account="${esc(a.id)}" tabindex="0" role="button" aria-expanded="${!folded}"><td colspan="${span}"><div class="grp">
@@ -1702,7 +1706,7 @@ function positionsViewHtml(m) {
       const inner = strategies
         .map(({ d, legs }) => {
           const key = `${a.id}:${d.id}`;
-          const open = Boolean(q) || ui.posStratOpen.has(key);
+          const open = posSets().strats.has(key);
           const row = `<tr class="group-row strat-row" data-action="toggle-pos-strat" data-key="${esc(key)}" tabindex="0" role="button" aria-expanded="${open}"><td colspan="${span}"><div class="grp">
             <span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span>
             <span class="grp-name">${esc(d.name)}</span>
@@ -2261,7 +2265,10 @@ function bindControls() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       ui.search = e.target.value;
-      ui.searchClosed.clear(); // a new filter opens every tile with a match again
+      // a new filter starts folded again
+      ui.searchOpen.clear();
+      ui.searchPosOpen.clear();
+      ui.searchStratOpen.clear();
       render();
     }, 150);
   });
@@ -2272,19 +2279,20 @@ function bindControls() {
     render();
   });
   const foldAll = (open) => {
-    const ids = (lastModel?.accounts || []).map((a) => a.id);
+    // while filtering, only the accounts on screen
+    const ids = ui.search.trim() ? shownAccounts : (lastModel?.accounts || []).map((a) => a.id);
     if (ui.view === 'positions') {
-      for (const id of shownPosAccounts) open ? ui.posOpen.add(id) : ui.posOpen.delete(id);
-      for (const key of shownPosStrats) open ? ui.posStratOpen.add(key) : ui.posStratOpen.delete(key);
+      const { accounts, strats } = posSets();
+      for (const id of shownPosAccounts) open ? accounts.add(id) : accounts.delete(id);
+      for (const key of shownPosStrats) open ? strats.add(key) : strats.delete(key);
       persistUi();
       render();
       return;
     }
     for (const id of ids) {
-      if (open) ui.openAccounts.add(id);
-      else ui.openAccounts.delete(id);
-      if (open) ui.searchClosed.delete(id);
-      else if (searchHits.has(id)) ui.searchClosed.add(id);
+      const set = searchHits.has(id) ? ui.searchOpen : ui.openAccounts;
+      if (open) set.add(id);
+      else set.delete(id);
     }
     persistUi();
     render();
@@ -2426,7 +2434,7 @@ function handleAction(target, ev) {
   if (action === 'toggle-account') {
     if (ev.target.closest('button, a') && ev.target.closest('button, a') !== target) return;
     const id = target.dataset.account;
-    const set = searchHits.has(id) ? ui.searchClosed : ui.openAccounts;
+    const set = searchHits.has(id) ? ui.searchOpen : ui.openAccounts;
     set.has(id) ? set.delete(id) : set.add(id);
     persistUi();
     render();
@@ -2434,13 +2442,15 @@ function handleAction(target, ev) {
   }
   if (action === 'toggle-pos-strat') {
     const key = target.dataset.key;
-    if (!ui.posStratOpen.delete(key)) ui.posStratOpen.add(key);
+    const { strats } = posSets();
+    if (!strats.delete(key)) strats.add(key);
     persistUi();
     return render();
   }
   if (action === 'toggle-pos-account') {
     const id = target.dataset.account;
-    ui.posOpen.has(id) ? ui.posOpen.delete(id) : ui.posOpen.add(id);
+    const { accounts } = posSets();
+    accounts.has(id) ? accounts.delete(id) : accounts.add(id);
     persistUi();
     render();
     return;
