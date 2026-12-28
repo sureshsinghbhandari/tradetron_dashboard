@@ -1258,11 +1258,14 @@ export class Dashboard {
 
   /** Orders often while a market is open, seldom otherwise. */
   syncConnected() {
-    for (const w of this.workers) {
-      if (!w.connect?.status(w.account.id).connected) continue;
-      const every = (isMarketOpen(w.sessions()) ? 10 : 60) * 60_000;
-      if (Date.now() - w.connect.state(w.account.id).lastSync >= every) w.connect.sync(w.account.id);
-    }
+    // one account at a time, so many connected accounts do not all call Tradetron at once
+    this.syncingAll ||= (async () => {
+      for (const w of this.workers) {
+        if (!w.connect?.status(w.account.id).connected) continue;
+        const every = (isMarketOpen(w.sessions()) ? 10 : 60) * 60_000;
+        if (Date.now() - w.connect.state(w.account.id).lastSync >= every) await w.connect.sync(w.account.id);
+      }
+    })().finally(() => (this.syncingAll = null));
   }
 
   /** The daily P&L of this view's accounts, every day saved: what the Reports tab is worked out from. */
