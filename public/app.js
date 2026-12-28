@@ -1256,8 +1256,8 @@ function connectHtml(a) {
   const button = (action, label, title) => `<button class="btn small" type="button" data-action="${action}" data-account="${esc(a.id)}" title="${esc(title)}">${label}</button>`;
   const error = c.error ? `<span class="neg">${esc(c.error)}</span>` : '';
   const line = (inner) => `<div class="account-connect">${inner}${error}</div>`;
-  if (!c.connected) return line(button('connect-start', 'Connect', "Sign in to Tradetron once, for this account's order history and past P&L"));
-  const state = c.syncing ? 'Reading order history…' : c.lastSync ? `Order history ${clock(c.lastSync)}${c.note ? ` · ${c.note}` : ''}` : 'Connected';
+  if (!c.connected) return line(button('connect-start', 'Connect account', "Sign in to Tradetron once: order history and past P&L of every strategy of this account"));
+  const state = c.syncing ? 'Account connected · reading all its strategies…' : c.lastSync ? `Account connected · all strategies read ${clock(c.lastSync)}${c.note ? ` · ${c.note}` : ''}` : 'Account connected';
   return line(`<span>${esc(state)}</span>${button('connect-sync', 'Sync', "Read this account's orders and past P&L now")}${button('connect-off', 'Disconnect', 'Forget this sign-in')}`);
 }
 
@@ -1330,6 +1330,7 @@ function accountsViewHtml(m) {
         <span class="caret ${collapsed ? '' : 'open'}" aria-hidden="true">▸</span>
         <div class="account-title">
           <div class="account-name"><h3>${esc(a.name)}</h3>${pill(st, label)}${solo?.d.status ? pill(statusTone(solo.d.status), solo.d.status) : ''}${a.fromSaved ? `<span title="Tradetron has not answered yet: this is what was saved on this computer at ${esc(stamp(a.lastUpdated))}">${pill('warning', 'Saved copy')}</span>` : ''}</div>
+          ${connectHtml(a)}
           ${solo ? `<div class="account-strategy">${esc(solo.d.name)}${solo.d.type ? `<span class="badge ${solo.d.isPaper ? 'paper' : ''}">${esc(solo.d.type)}</span>` : ''}${solo.d.broker ? `<span class="dim"> · ${esc(solo.d.broker)}</span>` : ''}</div>` : ''}
           <div class="account-meta">
             <span>Updated ${clock(a.lastUpdated)}</span>
@@ -1337,7 +1338,6 @@ function accountsViewHtml(m) {
             <button class="btn small" type="button" data-action="refresh-account" data-account="${esc(a.id)}" title="Read this account's strategies and positions again now (finds a newly deployed strategy)">Refresh</button>
             ${usage ? `<span class="usage">${usage}</span>` : ''}
           </div>
-          ${connectHtml(a)}
         </div>
         <dl class="metrics">
           <div><dt>Today P&amp;L</dt><dd class="amt ${tone(a.pnl[cur])}">${money(a.pnl[cur], cur, { sign: true })}</dd></div>
