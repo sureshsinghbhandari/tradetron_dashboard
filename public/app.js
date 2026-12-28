@@ -34,7 +34,7 @@ const ui = {
   privacy: saved.privacy ?? false,
   openOnly: saved.openOnly ?? false,
   view: ['positions', 'notifications', 'strategies', 'reports'].includes(saved.view) ? saved.view : 'accounts',
-  report: { tab: 'daily', group: 'strategy', ...(saved.report || {}) },
+  report: { tab: 'daily', group: 'strategy', account: '', strategy: '', ...(saved.report || {}) },
   stratSort: saved.stratSort?.key ? saved.stratSort : { key: 'account', dir: 1 },
   legOpen: new Set(), // positions whose orders are shown
   stratAccount: '', // '' = every account; else the account's id, or text matched against account names
@@ -464,6 +464,25 @@ function watchRefresh(button) {
   tick();
 }
 
+let publishing = false;
+async function publishNow() {
+  const button = $('#btnPublish');
+  publishing = true;
+  button.disabled = true;
+  button.textContent = 'Publishing…';
+  try {
+    const r = await postJSON('api/publish', {});
+    alert(r.sent ? `Published: ${r.sent} changed file${r.sent === 1 ? '' : 's'} sent to Supabase.` : 'Nothing new to publish: Supabase is up to date.');
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    publishing = false;
+    button.disabled = false;
+    button.textContent = 'Publish';
+    pollIn(500);
+  }
+}
+
 async function requestRefresh(body, button) {
   if (button) {
     button.disabled = true;
@@ -578,6 +597,14 @@ function render() {
     return;
   }
   main.hidden = false;
+  const publishButton = $('#btnPublish');
+  publishButton.hidden = !state.publish;
+  if (state.publish) {
+    const busy = state.publish.running || publishing;
+    publishButton.disabled = busy;
+    publishButton.textContent = busy ? 'Publishing…' : 'Publish';
+    publishButton.title = `Copy the saved P&L, positions and orders to Supabase for the website. ${state.publish.at ? `Last published ${stamp(state.publish.at)}.` : 'Not published yet.'}${state.publish.error ? ` Last try failed: ${state.publish.error}` : ''}`;
+  }
   // Reports takes the page: the sections and tabs above it are put away, and its button leads back
   main.classList.toggle('reports-only', ui.view === 'reports');
   const reportsButton = $('.tab[data-view="reports"]');
@@ -632,7 +659,7 @@ function render() {
   loadSeenBefore();
   if (ui.view === 'reports') reports.load();
   const viewSig = ui.view === 'reports'
-    ? JSON.stringify([ui.view, reports.stamp(), currentMarket(), ui.typeMode, includePaper(), ui.search, innerWidth])
+    ? JSON.stringify([ui.view, reports.stamp(), ui.report, currentMarket(), ui.typeMode, includePaper(), ui.search, innerWidth])
     : ui.view === 'notifications'
     ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
     : ui.view === 'strategies'
@@ -1141,7 +1168,7 @@ function strategiesViewHtml() {
 
   const cells = (r) => {
     const { d, listed } = r;
-    const kind = listed ? (d.isPaper ? '<span class="badge paper">Paper</span>' : '<span class="badge">Live</span>') : '<span class="dim">—</span>';
+    const kind = listed ? (d.isPaper ? '<span class="badge paper">Paper</span>' : '<span class="badge live">Live</span>') : '<span class="dim">—</span>';
     const status = listed
       ? d.status ? pill(statusTone(d.status), d.status) : '<span class="dim">—</span>'
       : `<span class="dim" title="Last seen ${esc(d.last_seen ? stamp(d.last_seen) : 'earlier')}. Tradetron's list for this login only has the region it is set to now.">Not in the current list (other region)</span>`;
@@ -1270,6 +1297,8 @@ function connectHtml(a) {
   const button = (action, label, title) => `<button class="btn small" type="button" data-action="${action}" data-account="${esc(a.id)}" title="${esc(title)}">${label}</button>`;
   const error = c.error ? `<span class="neg">${esc(c.error)}</span>` : '';
   const line = (inner) => `<div class="account-connect${c.connected || fetchedToday(c) ? ' on' : ''}">${inner}${error}</div>`;
+  // the website shows what the PC published: there is nothing to sign in to here
+  if (state.hosted) return c.fetchedAt ? line(`<span>${esc(`Fetched ${stamp(c.fetchedAt)}`)}</span>`) : '';
   if (!c.connected && c.fetchedAt) {
     const when = fetchedToday(c) ? `✓ Fetched today ${clock(c.fetchedAt)}` : `Last fetched ${stamp(c.fetchedAt)}`;
     return line(`<span title="${esc(c.note ? `All strategies: ${c.note}` : '')}">${esc(when)}</span>${button('connect-start', 'Connect account', "Sign in again to read this account's newer orders")}`);
@@ -2355,6 +2384,7 @@ function handleAction(target, ev) {
   const action = target.dataset.action;
   if (reports.onAction(action, target.dataset.value)) return;
   if (action === 'refresh-all') return requestRefresh({}, target);
+  if (action === 'publish') return publishNow();
   if (action.startsWith('connect-')) {
     ev.stopPropagation();
     const what = { 'connect-start': 'start', 'connect-sync': 'sync', 'connect-off': 'disconnect' }[action];

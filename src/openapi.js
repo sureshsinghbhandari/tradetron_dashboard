@@ -349,6 +349,15 @@ export function openApiSpec({ origin, signIn = false, localNoAuth = false } = {}
           responses: { 200: { description: 'How many rows were removed' } },
         },
       },
+      '/api/publish': {
+        post: {
+          tags: ['Dashboard'],
+          summary: 'Copy the saved P&L, positions and orders to Supabase for the website (only what changed). This PC only.',
+          operationId: 'publishSavedData',
+          requestBody: { required: false, content: json({ type: 'object' }) },
+          responses: { 200: { description: 'How many files were sent' }, 400: { description: 'Publishing is not set up' } },
+        },
+      },
       '/api/connect/{accountId}/{action}': {
         post: {
           tags: ['Dashboard'],

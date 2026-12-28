@@ -478,6 +478,27 @@ To try the Vercel version on this PC with made-up data: `npm run demo:vercel`, t
 polling all day and keeping history on a disk. It takes the same `TT_ACCOUNTS_JSON` and
 `TT_PASSWORDS_JSON` settings, plus `TZ` and a disk mounted at `/data`.
 
+## Showing your saved data on the website (Supabase)
+
+The website has no lasting disk, so your PC copies its saved data to a Supabase database and the website reads it
+from there. Sent: daily P&L, positions, orders, the list of strategies and when each account was last fetched.
+**Never sent:** API keys, passwords, Tradetron sign-ins. Notifications are not sent either.
+
+1. In Supabase, open the project's **Settings → API Keys** and copy its **secret** key.
+2. On the PC, paste it into `supabase.local.json` in this folder (never committed):
+   `{ "url": "https://<project>.supabase.co", "secretKey": "sb_secret_..." }`
+3. In Vercel, add `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (mark the key Sensitive), then redeploy.
+4. Restart the dashboard on the PC. Press **Publish** in the top bar after fetching your accounts. It also publishes
+   by itself shortly after each market closes, if the dashboard is running then.
+
+The database table has row level security and no policies, so only the secret key can read it. The website reads
+new data within about five minutes of a publish.
+
+**Passwords:** while `accounts.json` has `"noPasswords": true`, the website does **not** show the published data,
+because anyone who knows a username could read it. Turn passwords on (see *Several people, one dashboard*) and
+update `TT_ACCOUNTS_JSON` and `TT_PASSWORDS_JSON`. To show it without passwords anyway, set the Vercel variable
+`TT_PUBLISHED_WITHOUT_PASSWORDS` to `1`.
+
 ## Local API (for your own scripts)
 
 While the dashboard runs, other programs on this PC can read the collected data. It answers on

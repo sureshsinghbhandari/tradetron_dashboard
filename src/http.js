@@ -414,10 +414,14 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(res, 400, 'Pass date=YYYY-MM-DD.');
       return sendJson(res, 200, await dash.savedPositions(date));
     }
+    if (pathname === '/api/publish' && req.method === 'POST') {
+      if (!dash.publisher) return fail(res, 400, 'Publishing is set up on the PC only: put the Supabase secret key in supabase.local.json, then restart.');
+      return ok(res, await dash.publisher.publish());
+    }
     const connecting = /^\/api\/connect\/([^/]+)\/(start|sync|disconnect)$/.exec(pathname);
     if (connecting && req.method === 'POST') {
       const id = decodeURIComponent(connecting[1]);
-      if (!dash.connectable(id)) return fail(res, 404, 'This account cannot be connected (this PC only, with "connect": true in accounts.json).');
+      if (config.hosted || !dash.connectable(id)) return fail(res, 404, 'This account cannot be connected (this PC only, with "connect": true in accounts.json).');
       if (connecting[2] === 'start') return ok(res, { url: await dash.connect.begin(id) });
       if (connecting[2] === 'disconnect') await dash.connect.disconnect(id);
       else await dash.connect.sync(id, { pnl: true });

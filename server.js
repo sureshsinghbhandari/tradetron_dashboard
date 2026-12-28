@@ -2,6 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { loadConfig, ROOT } from './src/config.js';
 import { Auth } from './src/auth.js';
+import { cloudSettings, Publisher } from './src/cloud.js';
 import { Connect } from './src/connect.js';
 import { Dashboard } from './src/dashboard.js';
 import { DemoMarket, DEMO_PASSWORD } from './src/demo.js';
@@ -123,6 +124,14 @@ if (!demo && !publicServer && config.accounts.some((a) => a.connect)) {
   const tick = () => dashboard.syncConnected();
   setTimeout(tick, 30_000).unref();
   setInterval(tick, 5 * 60_000).unref();
+}
+// copies the saved data to Supabase for the website, once its key is in supabase.local.json
+const cloud = !demo && !publicServer ? await cloudSettings(ROOT) : null;
+if (cloud) {
+  const publisher = new Publisher({ dataDir: config.dataDir || path.join(ROOT, 'data'), settings: cloud, accountIds: config.accounts.map((a) => a.id) });
+  await publisher.load();
+  dashboard.setPublisher(publisher);
+  setInterval(() => dashboard.publishEndOfDay(), 5 * 60_000).unref();
 }
 console.log(`Tradetron dashboard${demo ? ' (DEMO DATA)' : ''} running at ${where}`);
 if (config.setupError) console.warn(`Setup needed: ${config.setupError}`);

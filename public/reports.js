@@ -39,8 +39,30 @@ export function createReports(ctx) {
 
   /* ---------- the numbers */
 
-  /** The deployments the header switches keep, each with its days: [[date, pnl, capital]]. */
+  /** The deployments kept by the header switches and by the Account and Strategy pickers. */
   function deployments() {
+    const all = shown();
+    const account = all.filter((d) => d.accountId === ui.report.account);
+    if (!account.length) return all; // every account (also when the picked one has nothing in this market)
+    const one = account.filter((d) => String(d.id) === ui.report.strategy);
+    return one.length ? one : account;
+  }
+
+  /** The Account picker, and the Strategy picker once the picked account has more than one. */
+  function pickers() {
+    const all = shown();
+    if (!all.length) return '';
+    const accounts = new Map(all.map((d) => [d.accountId, d.account]));
+    const mine = all.filter((d) => d.accountId === ui.report.account);
+    const option = (value, label, chosen) => `<option value="${esc(value)}" ${value === chosen ? 'selected' : ''}>${esc(label)}</option>`;
+    const pick = (label, id, options) => `<label class="sort-pick"><span class="muted">${label}</span><select id="${id}">${options}</select></label>`;
+    const account = pick('Account', 'repAccount', option('', 'All accounts', '') + [...accounts].map(([id, name]) => option(id, name, ui.report.account)).join(''));
+    const strategy = mine.length > 1 ? pick('Strategy', 'repStrategy', option('', 'All strategies', '') + mine.map((d) => option(String(d.id), d.name || String(d.id), ui.report.strategy)).join('')) : '';
+    return `<div class="rep-head">${account}${strategy}</div>`;
+  }
+
+  /** The deployments the header switches keep, each with its days: [[date, pnl, capital]]. */
+  function shown() {
     const mk = ctx.currentMarket();
     const text = ui.search.trim().toLowerCase();
     const out = [];
@@ -140,7 +162,7 @@ export function createReports(ctx) {
   function html() {
     view = null;
     const tabs = `<div class="tabs rep-tabs" role="group" aria-label="Report">${TABS.map(([k, l]) => seg('rep-tab', k, l, ui.report.tab === k)).join('')}</div>`;
-    const wrap = (body) => `<div class="card rep">${tabs}${body}</div>`;
+    const wrap = (body) => `<div class="card rep">${tabs}${data ? pickers() : ''}${body}</div>`;
     if (!data) return wrap(`<p class="muted">${failed ? 'Could not load the reports. Trying again in a minute.' : 'Loading the saved days…'}</p>`);
     const list = deployments();
     const dates = [...new Set(list.flatMap((d) => d.days.map((x) => x[0])))].sort();
@@ -529,6 +551,14 @@ export function createReports(ctx) {
       ui.report.group = target.value;
       subject = null;
     } else if (target.id === 'repSubject') subject = target.value;
+    else if (target.id === 'repAccount') {
+      ui.report.account = target.value;
+      ui.report.strategy = '';
+      subject = null;
+    } else if (target.id === 'repStrategy') {
+      ui.report.strategy = target.value;
+      subject = null;
+    }
     else if (target.id === 'repFrom') range.from = target.value || null;
     else if (target.id === 'repTo') range.to = target.value || null;
     else return;

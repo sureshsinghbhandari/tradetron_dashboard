@@ -16,7 +16,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { Auth } from '../src/auth.js';
+import { cloudSettings, newestPublished, pullPublished } from '../src/cloud.js';
 import { loadConfig } from '../src/config.js';
+import { Connect } from '../src/connect.js';
 import { Dashboard } from '../src/dashboard.js';
 import { createHandler } from '../src/http.js';
 import { createTradetronClient } from '../src/tradetron.js';
@@ -25,6 +27,19 @@ import { createTradetronClient } from '../src/tradetron.js';
 const waitUntil = (promise) => globalThis[Symbol.for('@vercel/request-context')]?.get?.()?.waitUntil?.(promise);
 
 let ready = null;
+let published = null; // { settings, newest, checkedAt }: what this copy read from Supabase
+const RECHECK_MS = 5 * 60_000;
+
+/** After a new publish, this copy starts over so it reads it. */
+async function freshen() {
+  if (!published || Date.now() - published.checkedAt < RECHECK_MS) return;
+  published.checkedAt = Date.now();
+  try {
+    if ((await newestPublished(published.settings)) !== published.newest) ready = null;
+  } catch (err) {
+    console.error(`[publish] could not check for newer data: ${err.message}`);
+  }
+}
 
 async function build() {
   process.env.TT_DATA_DIR ||= '/tmp/tradetron-dashboard';
@@ -57,11 +72,34 @@ async function build() {
     return { problem: 'No account in TT_ACCOUNTS_JSON has a "username", so the dashboard stays closed. Give each account a "username".' };
   }
 
+  // the data the PC published (see src/cloud.js), read into the temporary folder before the dashboard opens it
+  const cloud = await cloudSettings(process.cwd());
+  // order history and P&L are not put behind a username alone, unless the owner says so
+  const open = config.noPasswords && !setting('TT_PUBLISHED_WITHOUT_PASSWORDS');
+  published = null;
+  if (cloud && !open) {
+    try {
+      const newest = await newestPublished(cloud);
+      await pullPublished(cloud, config.dataDir);
+      published = { settings: cloud, newest, checkedAt: Date.now() };
+    } catch (err) {
+      console.error(`[publish] could not read the published data: ${err.message}`);
+    }
+  } else if (cloud) {
+    console.warn('[publish] published data is not shown: sign-in is without passwords (see README)');
+  }
+
   const dashboard = new Dashboard(config, {
     clientFactory: (account) => createTradetronClient({ baseUrl: config.baseUrl, apiKey: account.apiKey }),
     keepAlive: waitUntil,
   });
   await dashboard.start();
+  if (published) {
+    // reads only: the website holds no sign-in, so nothing here asks Tradetron for orders
+    const connect = new Connect({ dir: config.dataDir, redirect: null, ledger: dashboard.positions.ledger, deployments: (id) => dashboard.connectDeployments(id) });
+    await connect.load(config.accounts.map((a) => a.id));
+    dashboard.setConnect(connect);
+  }
   const handler = createHandler({ dashboard, config, auth, host: '0.0.0.0', port: 443, launchExplorer: false, publicServer: true });
   return { handler };
 }
@@ -69,6 +107,7 @@ async function build() {
 export default async function vercel(req, res) {
   let app;
   try {
+    await freshen();
     app = await (ready ??= build());
   } catch (err) {
     ready = null;

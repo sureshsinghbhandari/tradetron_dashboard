@@ -1149,6 +1149,7 @@ export class Dashboard {
     return {
       demo: Boolean(this.config.demo),
       hosted: Boolean(this.config.hosted),
+      publish: this.publisher ? this.publisher.status() : null,
       user: this.username ?? null,
       setupError: this.config.setupError || null,
       configWarnings: warnings,
@@ -1350,6 +1351,29 @@ export class Dashboard {
       }
     }
     return due;
+  }
+
+  /** Publishing to Supabase (see cloud.js): this PC only, by the button or once after each market's close. */
+  setPublisher(publisher) {
+    this.publisher = publisher;
+  }
+
+  publishEndOfDay(now = new Date()) {
+    if (!this.publisher) return null;
+    const published = Date.parse(this.publisher.saved.at || '') || 0;
+    const due = this.workers.some((w) =>
+      w.sessions().some((s) => {
+        const { weekday, minutes } = localClock(s.timezone, now);
+        const since = minutes - toMinutes(s.end);
+        // a little after the end-of-day reads, so they are in what is sent
+        return s.days.includes(weekday) && since >= CAPTURE_AFTER_MIN + 10 && published < now.getTime() - since * 60_000;
+      }),
+    );
+    if (!due) return null;
+    return this.publisher.publish().then(
+      (r) => console.log(`[publish] end of day: ${r.sent} of ${r.total} file(s) sent`),
+      (err) => console.error(`[publish] ${err.message}`),
+    );
   }
 
   captureEndOfDay() {
