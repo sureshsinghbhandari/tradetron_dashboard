@@ -311,7 +311,7 @@ export class Connect {
     const today = dateIn('Asia/Kolkata'); // the daily figures are complete up to yesterday in India
     const readPnl = wantPnl || s.reportedOn !== today;
     for (const d of list) {
-      try {
+      if (!d.removed) try {
         const answer = await mcp.call(ORDERS_TOOL, { strategy_id: Number(d.id), window_minutes: 1440 });
         const fresh = ordersOfTimeline(answer.timeline, d.id);
         found += fresh.length;

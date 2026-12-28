@@ -89,7 +89,7 @@ export class Ledger {
     const a = this.account(accountId);
     const old = a.days[date]?.[dep.id];
     const cap = old?.[1] ?? capital;
-    if (old && old[3] === 2 && old[0] === pnl) return false;
+    if (old && old[3] === 2 && old[0] === pnl && (old[1] != null || cap == null)) return false;
     a.deployments[dep.id] ??= { name: dep.name ?? null, currency: dep.currency ?? null, type: dep.type ?? null, isPaper: Boolean(dep.isPaper) };
     (a.days[date] ??= {})[dep.id] = [pnl, cap, 1, 2];
     return !old || old[0] !== pnl;

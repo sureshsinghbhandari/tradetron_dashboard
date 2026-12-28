@@ -1241,11 +1241,14 @@ export class Dashboard {
     const w = this.findWorker(accountId);
     if (!w) return [];
     const known = new Map();
-    for (const [id, d] of Object.entries(this.positions.ledger.accounts.get(accountId)?.deployments || {})) known.set(id, { ...d, id });
+    const saved = this.positions.ledger.accounts.get(accountId);
+    // strategies since removed from the account: their past P&L can still be read, their orders cannot
+    const capitalOf = (id) => Object.keys(saved.days).sort().reverse().map((date) => saved.days[date][id]?.[1]).find((c) => c != null) ?? null;
+    for (const [id, d] of Object.entries(saved?.deployments || {})) known.set(id, { ...d, id, capital: capitalOf(id), removed: w.deployments.size > 0 });
     for (const d of w.deployments.values()) known.set(String(d.id), d);
     return [...known.values()]
       .filter((d) => /^\d+$/.test(String(d.id)))
-      .map((d) => ({ id: String(d.id), name: d.name, type: d.type, currency: d.currency, isPaper: d.isPaper, capital: d.capital ?? null, zone: w.zoneOf(d), sessions: w.sessionsFor(d) }));
+      .map((d) => ({ id: String(d.id), name: d.name, type: d.type, currency: d.currency, isPaper: d.isPaper, capital: d.capital ?? null, removed: Boolean(d.removed), zone: w.zoneOf(d), sessions: w.sessionsFor(d) }));
   }
 
   /** The accounts of this view that may be connected, by id. */
