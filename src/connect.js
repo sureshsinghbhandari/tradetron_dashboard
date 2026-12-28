@@ -391,7 +391,8 @@ export class Connect {
           if (this.ledger.putReported(accountId, day.date, d, day.pnl, d.capital ?? null)) days += 1;
         }
       } catch (err) {
-        problems.push(`past P&L of ${d.id}: ${err.message}`);
+        // a strategy removed long ago is no longer readable at all: what is saved of it stays, nothing to report
+        if (!(d.removed && /isn't a deployment/i.test(err.message))) problems.push(`past P&L of ${d.id}: ${err.message}`);
       }
     }
     // the orders of days before, from the export: all of them once, afterwards from the last time on
