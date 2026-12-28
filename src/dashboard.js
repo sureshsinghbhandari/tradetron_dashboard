@@ -701,7 +701,7 @@ class AccountWorker {
           month: this.monthOf(d),
           positions: p ? { ...positionsOf(p), saved: Boolean(p.saved) } : null,
         };
-        return this.connect ? this.connect.withOrders(this.account.id, shown, this.zoneOf(d)) : shown;
+        return this.connect ? this.connect.today(this.account.id, shown, this.zoneOf(d)) : shown;
       }),
     };
   }

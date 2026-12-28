@@ -196,6 +196,28 @@ export function withExported(kept, exported) {
 /** "OPTIDX_NIFTY_29DEC2026_CE_25200" as the page's position rows are named. */
 const exchangeOf = (instrument) => (/_(NIFTY|BANKNIFTY|FINNIFTY|MIDCPNIFTY)_/.test(instrument) ? 'NFO' : /_(SENSEX|BANKEX)_/.test(instrument) ? 'BFO' : null);
 
+/** One day's orders as the page's position rows: one row per instrument. */
+export function legsOfOrders(orders) {
+  return [...new Set(orders.map((o) => o.instrument))].map((instrument) => {
+    const list = orders.filter((o) => o.instrument === instrument);
+    const net = list.reduce((sum, o) => sum + o.qty, 0);
+    return {
+      symbol: instrument,
+      exchange: exchangeOf(instrument),
+      side: net ? (net > 0 ? 'BUY' : 'SELL') : null,
+      qty: Math.abs(net),
+      entryPrice: null,
+      exitPrice: null,
+      ltp: null,
+      // closed: what was bought and sold gives the P&L; still open: unknown without a last price
+      pnl: net ? null : Math.round(-list.reduce((sum, o) => sum + o.qty * o.price, 0) * 100) / 100,
+      status: net ? 'open' : 'closed',
+      entryTime: null,
+      exitTime: null,
+    };
+  });
+}
+
 /* ---------------------------------------------------------------- the connection */
 
 export class Connect {
@@ -455,25 +477,7 @@ export class Connect {
       const old = out.get(info.id);
       const legs = [...(old?.positions?.legs || [])];
       const have = new Set(legs.map((l) => l.symbol));
-      for (const instrument of new Set(mine.map((o) => o.instrument))) {
-        if (have.has(instrument)) continue;
-        const list = mine.filter((o) => o.instrument === instrument);
-        const net = list.reduce((sum, o) => sum + o.qty, 0);
-        legs.push({
-          symbol: instrument,
-          exchange: exchangeOf(instrument),
-          side: net ? (net > 0 ? 'BUY' : 'SELL') : null,
-          qty: Math.abs(net),
-          entryPrice: null,
-          exitPrice: null,
-          ltp: null,
-          // closed: what was bought and sold gives the P&L; still open: unknown without that day's last price
-          pnl: net ? null : Math.round(-list.reduce((sum, o) => sum + o.qty * o.price, 0) * 100) / 100,
-          status: net ? 'open' : 'closed',
-          entryTime: null,
-          exitTime: null,
-        });
-      }
+      legs.push(...legsOfOrders(mine.filter((o) => !have.has(o.instrument))));
       const open = legs.filter((l) => l.status === 'open').length;
       const base = old || {
         id: info.id,
@@ -493,6 +497,20 @@ export class Connect {
     }
     // Tradetron's report of the day wins over the P&L the dashboard saved
     return [...out.values()].map((d) => (ledger[d.id]?.[3] === 2 ? { ...d, pnl: ledger[d.id][0] } : d));
+  }
+
+  /**
+   * Today's view of one deployment. Where Tradetron shares none of its positions (a login set to the other
+   * region), they are built from today's orders; either way those orders go under the positions.
+   */
+  today(accountId, deployment, zone) {
+    const p = deployment.positions;
+    if (p && !p.locked && p.legs?.length) return this.withOrders(accountId, deployment, zone);
+    const day = dateIn(zone);
+    const mine = (this.orders.get(accountId)?.[deployment.id] || []).filter((o) => dateIn(zone, Date.parse(o.at)) === day);
+    if (!mine.length) return this.withOrders(accountId, deployment, zone);
+    const positions = { error: null, hidden: false, kept: false, saved: false, ...p, legs: legsOfOrders(mine), locked: false, recognised: true, fromOrders: true, fetchedAt: new Date(this.state(accountId).lastSync || Date.now()).toISOString(), asOf: null };
+    return this.withOrders(accountId, { ...deployment, positions }, zone);
   }
 
   /** The positions of one deployment with Tradetron's own orders in place of the worked-out ones, where known. */

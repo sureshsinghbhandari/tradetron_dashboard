@@ -1486,6 +1486,7 @@ function legsPanelHtml(a, d, legs) {
   if (!p) return `<div class="legs"><div class="empty-row">Loading positions… (requests are spaced to stay inside Tradetron's 12 calls a minute)</div><div class="legs-foot">${refresh}</div></div>`;
 
   const parts = [];
+  if (p.fromOrders) parts.push(`<div class="notice info" style="margin:8px 6px"><span class="icon">i</span><div>Tradetron shares no positions for this strategy right now, so these are built from its order records, read every 10 minutes. An open one has no live price or P&amp;L.</div></div>`);
   if (p.error) parts.push(`<div class="notice critical" style="margin:8px 6px"><span class="icon">✕</span><div>${esc(p.error)}</div></div>`);
   const shared = (p.legs || []).length;
   if (p.locked) parts.push(`<div class="notice info" style="margin:8px 6px"><span class="icon">i</span><div>${LOCKED_NOTE}</div></div>`);
