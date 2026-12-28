@@ -665,3 +665,15 @@ src/openapi.js       the description of the local API, served at /api/openapi.js
 public/docs/         the Swagger page at /docs (Swagger UI 5.36.0, Apache-2.0, see LICENSE.txt there)
 scripts/probe.js     dumps raw API answers for one account
 ```
+
+## Order history and past P&L ("Connect")
+
+The Developer API has no order history. For an account you choose, the dashboard can also read it through Tradetron's MCP server:
+
+1. Add `"connect": true` to that account in `accounts.json` and restart.
+2. Click **Connect** on the account and sign in with that account on Tradetron's page. Your password is never seen by the dashboard.
+
+It then reads the orders of the last 24 hours (every 10 minutes while the market is open) and, once a day, Tradetron's own daily P&L of past days, which replaces what the dashboard saved for them. Orders of days the dashboard was not running can't be recovered. A position's orders show once you open its row.
+
+This works on your own PC only, never on a server such as Vercel. Only two reading tools are called, but the sign-in itself could also create and edit strategies: keep `data/connections.json` as private as `accounts.json`. **Disconnect** forgets it.
+

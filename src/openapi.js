@@ -349,6 +349,19 @@ export function openApiSpec({ origin, signIn = false, localNoAuth = false } = {}
           responses: { 200: { description: 'How many rows were removed' } },
         },
       },
+      '/api/connect/{accountId}/{action}': {
+        post: {
+          tags: ['Dashboard'],
+          summary: 'Connect an account to Tradetron for order history (start), read it now (sync) or forget the sign-in (disconnect). This PC only.',
+          operationId: 'connectAccount',
+          parameters: [
+            { name: 'accountId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'action', in: 'path', required: true, schema: { type: 'string', enum: ['start', 'sync', 'disconnect'] } },
+          ],
+          requestBody: { required: false, content: json({ type: 'object' }) },
+          responses: { 200: { description: 'The sign-in address (start), or the state of the connection' }, 404: { description: 'This account cannot be connected' } },
+        },
+      },
       '/api/history': {
         get: {
           tags: ['Dashboard'],

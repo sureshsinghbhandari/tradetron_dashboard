@@ -285,11 +285,12 @@ export class PositionStore {
     let counted = 0;
     let since = null;
     let prev = null;
-    // days of this month brought in from a sheet count too, where the dashboard saved none itself
-    const imported = new Map(this.ledger.imported(accountId, depId));
-    for (const date of [...new Set([...days.keys(), ...imported.keys()])].sort()) {
+    // Tradetron's own report of a day wins; one brought in from a sheet counts where the dashboard saved none itself
+    const brought = new Map(this.ledger.imported(accountId, depId));
+    for (const date of [...new Set([...days.keys(), ...brought.keys()])].sort()) {
       const own = days.get(date)?.deployments[depId];
-      const d = own ?? (imported.has(date) ? { pnl: imported.get(date), imported: true } : null);
+      const other = brought.get(date);
+      const d = other && (other.from === 2 || !own) ? { pnl: other.pnl, imported: true } : own;
       if (!d || d.pnl == null) continue;
       const carried = !d.imported && d.pnl !== 0 && prev != null && d.pnl === prev;
       prev = d.pnl;

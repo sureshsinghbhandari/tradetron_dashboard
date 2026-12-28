@@ -12,7 +12,8 @@ import { writeFileAtomic } from './notifications.js';
  * in data/positions/. Days saved there before the ledger existed are copied in on start.
  *
  * A day brought in from a sheet (see import-history.js) has a fourth value, 1. What the dashboard reads
- * itself replaces it; an import never replaces what the dashboard read.
+ * itself replaces it; an import never replaces what the dashboard read. With 2 instead, the day is
+ * Tradetron's own report of it (see connect.js): it replaces either, and nothing replaces it.
  */
 export class Ledger {
   constructor(dir, { persist = true } = {}) {
@@ -60,6 +61,7 @@ export class Ledger {
     const row = [dep.pnl, dep.capital ?? null, trading ? 1 : 0];
     const day = (a.days[date] ??= {});
     const old = day[dep.id];
+    if (old?.[3] === 2) return false;
     if (old && old.every((v, i) => v === row[i]) && Object.keys(meta).every((k) => meta[k] === before[k])) return false;
     a.deployments[dep.id] = meta;
     day[dep.id] = row;
@@ -73,13 +75,24 @@ export class Ledger {
   putImported(accountId, date, dep, pnl, capital, { dryRun = false } = {}) {
     const a = this.accounts.get(accountId);
     const old = a?.days[date]?.[dep.id];
-    if (old && !old[3]) return 'kept';
+    if (old && old[3] !== 1) return 'kept';
     if (old && old[0] === pnl && old[1] === capital) return 'same';
     if (dryRun) return old ? 'updated' : 'added';
     const b = this.account(accountId);
     b.deployments[dep.id] ??= { name: dep.name ?? null, currency: dep.currency ?? null, type: dep.type ?? null, isPaper: Boolean(dep.isPaper) };
     (b.days[date] ??= {})[dep.id] = [pnl, capital, 1, 1];
     return old ? 'updated' : 'added';
+  }
+
+  /** A past day as Tradetron itself reports it. Says whether that changed anything. */
+  putReported(accountId, date, dep, pnl, capital) {
+    const a = this.account(accountId);
+    const old = a.days[date]?.[dep.id];
+    const cap = old?.[1] ?? capital;
+    if (old && old[3] === 2 && old[0] === pnl) return false;
+    a.deployments[dep.id] ??= { name: dep.name ?? null, currency: dep.currency ?? null, type: dep.type ?? null, isPaper: Boolean(dep.isPaper) };
+    (a.days[date] ??= {})[dep.id] = [pnl, cap, 1, 2];
+    return !old || old[0] !== pnl;
   }
 
   /** Takes every imported day of an account out again; returns how many rows went. */
@@ -89,7 +102,7 @@ export class Ledger {
     let n = 0;
     for (const [date, day] of Object.entries(a.days)) {
       for (const [id, row] of Object.entries(day)) {
-        if (!row[3]) continue;
+        if (row[3] !== 1) continue;
         delete day[id];
         n += 1;
       }
@@ -98,10 +111,10 @@ export class Ledger {
     return n;
   }
 
-  /** The imported days of one deployment: [[date, pnl]]. */
+  /** The days of one deployment that came from a sheet (1) or Tradetron's report (2): [[date, { pnl, from }]]. */
   imported(accountId, depId) {
     const days = this.accounts.get(accountId)?.days || {};
-    return Object.entries(days).flatMap(([date, day]) => (day[depId]?.[3] ? [[date, day[depId][0]]] : []));
+    return Object.entries(days).flatMap(([date, day]) => (day[depId]?.[3] ? [[date, { pnl: day[depId][0], from: day[depId][3] }]] : []));
   }
 
   write(id) {

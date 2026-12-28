@@ -1249,6 +1249,34 @@ function accountOpen(id) {
   return searchHits.has(id) ? !ui.searchClosed.has(id) : ui.openAccounts.has(id);
 }
 
+/** "Connect": order history and past P&L from Tradetron, for accounts that have "connect": true (this PC only). */
+function connectHtml(a) {
+  const c = a.connect;
+  if (!c) return '';
+  const button = (action, label, title) => `<button class="btn small" type="button" data-action="${action}" data-account="${esc(a.id)}" title="${esc(title)}">${label}</button>`;
+  const error = c.error ? `<span class="neg">${esc(c.error)}</span>` : '';
+  if (!c.connected) return button('connect-start', 'Connect', "Sign in to Tradetron once, for this account's order history and past P&L") + error;
+  const state = c.syncing ? 'Reading order history…' : c.lastSync ? `Order history ${clock(c.lastSync)}${c.note ? ` · ${c.note}` : ''}` : 'Connected';
+  return `<span class="usage">${esc(state)}</span>${button('connect-sync', 'Sync', "Read this account's orders and past P&L now")}${button('connect-off', 'Disconnect', 'Forget this sign-in')}${error}`;
+}
+
+async function connectAction(accountId, action, button) {
+  // the tab is opened with the click itself, or the browser would block it
+  const tab = action === 'start' ? window.open('about:blank', '_blank') : null;
+  button.disabled = true;
+  try {
+    const answer = await postJSON(`api/connect/${encodeURIComponent(accountId)}/${action}`, {});
+    if (action === 'start') (tab || window).location.href = answer.url;
+  } catch (err) {
+    tab?.close();
+    alert(err.message);
+  } finally {
+    button.disabled = false;
+  }
+  // the next reads pick up what the sync found
+  pollIn(1500);
+}
+
 function accountsViewHtml(m) {
   const q = ui.search.trim().toLowerCase();
   const rowsOf = new Map(m.accounts.map((a) => [a.id, a.inc.map((d) => filterDeployment(d, q)).filter(Boolean)]));
@@ -1304,6 +1332,7 @@ function accountsViewHtml(m) {
             ${a.listAt ? `<span class="usage" title="When the list of this account's strategies was last read from Tradetron. A strategy deployed since then shows up at the next scheduled read, or when you refresh.">Strategies listed ${clock(a.listAt)}</span>` : ''}
             <button class="btn small" type="button" data-action="refresh-account" data-account="${esc(a.id)}" title="Read this account's strategies and positions again now (finds a newly deployed strategy)">Refresh</button>
             ${usage ? `<span class="usage">${usage}</span>` : ''}
+            ${connectHtml(a)}
           </div>
         </div>
         <dl class="metrics">
@@ -1367,7 +1396,7 @@ function deploymentsTableHtml(a, rows) {
 const legOrders = (l) => l.trace?.orders || [];
 const legEntry = (l) => (l.entryPrice != null ? l.entryPrice : legOrders(l).find((o) => o.cond === 'ENTRY')?.price ?? null);
 const legEntryAt = (l) => l.entryTime || legOrders(l).find((o) => o.cond === 'ENTRY')?.at || null;
-const legWorkedOut = (l) => l.entryPrice == null && legOrders(l).length > 0;
+const legWorkedOut = (l) => l.entryPrice == null && legOrders(l).length > 0 && !l.trace.reported;
 
 /** A sell leg's quantity is shown negative (−100), as brokers show a net position. */
 const signedQty = (l) => (l.side === 'SELL' && l.qty ? `\u2212${int(l.qty)}` : int(l.qty));
@@ -1415,6 +1444,8 @@ function legCells(l, cur, cols) {
 
 const WORKED_OUT = "Tradetron's positions answer has no order times or prices, so these are worked out: the price from the position's LTP and P&L, the time as when this dashboard first read the position.";
 
+const REPORTED = "Tradetron's own order records (a Live Offline position: booked prices, not broker fills). A condition is named where the engine logged it.";
+
 /** "23:39:06" with the day under it when it is not today. */
 function legTimeHtml(iso, l) {
   if (!iso || Number.isNaN(Date.parse(iso))) return '<span class="dim">—</span>';
@@ -1439,7 +1470,7 @@ function legRowsHtml(l, cur, cols, key, span) {
     const amount = o.price != null ? o.price * o.qty : null;
     return `<tr><td>${legTimeHtml(o.at)}</td><td><span class="cond ${o.cond === 'ENTRY' ? 'entry' : ''}">${o.cond}</span></td><td><span class="side-${o.side.toLowerCase()}">${o.side}</span></td><td class="num">${int(o.qty)}</td><td class="num">${o.price != null ? price(o.price) : '<span class="dim">—</span>'}</td><td class="num">${amount != null ? money(amount, cur, { decimals: 2 }).replace(/^[^\d-]+/, '') : '<span class="dim">—</span>'}</td><td class="num ${net ? 'strong' : 'dim'}">${net > 0 ? '+' : ''}${int(net)}</td></tr>`;
   });
-  return `${row}<tr class="orders-row"><td colspan="${span}"><table class="orders"><thead><tr><th>Time</th><th>Condition</th><th>Side</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th class="num">Net after</th></tr></thead><tbody>${lines.join('')}</tbody></table><p class="caption">${esc(WORKED_OUT)}</p></td></tr>`;
+  return `${row}<tr class="orders-row"><td colspan="${span}"><table class="orders"><thead><tr><th>Time</th><th>Condition</th><th>Side</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th class="num">Net after</th></tr></thead><tbody>${lines.join('')}</tbody></table><p class="caption">${esc(l.trace?.reported ? REPORTED : WORKED_OUT)}</p></td></tr>`;
 }
 
 const LOCKED_NOTE =
@@ -2288,6 +2319,11 @@ function handleAction(target, ev) {
   const action = target.dataset.action;
   if (reports.onAction(action, target.dataset.value)) return;
   if (action === 'refresh-all') return requestRefresh({}, target);
+  if (action.startsWith('connect-')) {
+    ev.stopPropagation();
+    const what = { 'connect-start': 'start', 'connect-sync': 'sync', 'connect-off': 'disconnect' }[action];
+    return connectAction(target.dataset.account, what, target);
+  }
   if (action === 'refresh-account') {
     ev.stopPropagation();
     return refreshAccount(target.dataset.account, null, target);

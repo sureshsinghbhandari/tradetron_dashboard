@@ -2,6 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { loadConfig, ROOT } from './src/config.js';
 import { Auth } from './src/auth.js';
+import { Connect } from './src/connect.js';
 import { Dashboard } from './src/dashboard.js';
 import { DemoMarket, DEMO_PASSWORD } from './src/demo.js';
 import { createHandler } from './src/http.js';
@@ -109,6 +110,20 @@ try {
   throw err;
 }
 await dashboard.start();
+// the second connection to Tradetron: this PC only, and only for accounts with "connect": true
+if (!demo && !publicServer && config.accounts.some((a) => a.connect)) {
+  const connect = new Connect({
+    dir: config.dataDir || path.join(ROOT, 'data'),
+    redirect: `http://127.0.0.1:${port}/connect/callback`,
+    ledger: dashboard.positions.ledger,
+    deployments: (id) => dashboard.connectDeployments(id),
+  });
+  await connect.load(config.accounts.filter((a) => a.connect).map((a) => a.id));
+  dashboard.setConnect(connect);
+  const tick = () => dashboard.syncConnected();
+  setTimeout(tick, 30_000).unref();
+  setInterval(tick, 5 * 60_000).unref();
+}
 console.log(`Tradetron dashboard${demo ? ' (DEMO DATA)' : ''} running at ${where}`);
 if (config.setupError) console.warn(`Setup needed: ${config.setupError}`);
 for (const w of config.configWarnings || []) console.warn(`Config warning: ${w}`);

@@ -681,6 +681,7 @@ class AccountWorker {
       // until Tradetron has answered, the time the saved copy was made
       lastUpdated: this.lastUpdated || this.savedAt,
       fromSaved: !this.lastUpdated && Boolean(this.savedAt),
+      connect: this.connect ? this.connect.status(this.account.id) : null,
       offline: this.offline,
       nextRefreshAt: this.nextRefreshAt,
       // when the list of strategies was last read from Tradetron (status, capital and P&L as it reports them)
@@ -695,11 +696,12 @@ class AccountWorker {
       },
       deployments: [...this.deployments.values()].map(({ inlineLegs, ...d }) => {
         const p = this.positions.get(d.id);
-        return {
+        const shown = {
           ...d,
           month: this.monthOf(d),
           positions: p ? { ...positionsOf(p), saved: Boolean(p.saved) } : null,
         };
+        return this.connect ? this.connect.withOrders(this.account.id, shown, this.zoneOf(d)) : shown;
       }),
     };
   }
@@ -1228,6 +1230,38 @@ export class Dashboard {
     return true;
   }
 
+  /** The second connection to Tradetron (see connect.js): this PC only, and only accounts with "connect": true. */
+  setConnect(connect) {
+    this.connect = connect;
+    for (const w of this.workers) w.connect = w.account.connect ? connect : null;
+  }
+
+  /** What connect.js needs to know of an account's strategies. */
+  connectDeployments(accountId) {
+    const w = this.findWorker(accountId);
+    if (!w) return [];
+    const known = new Map();
+    for (const [id, d] of Object.entries(this.positions.ledger.accounts.get(accountId)?.deployments || {})) known.set(id, { ...d, id });
+    for (const d of w.deployments.values()) known.set(String(d.id), d);
+    return [...known.values()]
+      .filter((d) => /^\d+$/.test(String(d.id)))
+      .map((d) => ({ id: String(d.id), name: d.name, type: d.type, currency: d.currency, isPaper: d.isPaper, capital: d.capital ?? null, zone: w.zoneOf(d), sessions: w.sessionsFor(d) }));
+  }
+
+  /** The accounts of this view that may be connected, by id. */
+  connectable(accountId) {
+    return this.connect ? this.workers.find((w) => w.account.id === accountId && w.account.connect) : null;
+  }
+
+  /** Orders often while a market is open, seldom otherwise. */
+  syncConnected() {
+    for (const w of this.workers) {
+      if (!w.connect?.status(w.account.id).connected) continue;
+      const every = (isMarketOpen(w.sessions()) ? 10 : 60) * 60_000;
+      if (Date.now() - w.connect.state(w.account.id).lastSync >= every) w.connect.sync(w.account.id);
+    }
+  }
+
   /** The daily P&L of this view's accounts, every day saved: what the Reports tab is worked out from. */
   reportData() {
     return {
@@ -1344,7 +1378,8 @@ export class Dashboard {
         .filter((d) => d.positions)
         .map(({ trading: _t, firstPnl: _f, savedDate: _s, positions, ...d }) => ({ ...d, month: null, positions: { ...positions, saved: false } }));
       if (!deployments.length) continue;
-      accounts.push({ id: w.account.id, name: w.account.name, order: w.account.order ?? null, market: w.account.market || null, status: 'ok', error: null, warning: null, lastUpdated: rec.updatedAt, savedDate: date, deployments });
+      const shown = w.connect ? deployments.map((d) => w.connect.withOrders(w.account.id, d, w.zoneOf(d))) : deployments;
+      accounts.push({ id: w.account.id, name: w.account.name, order: w.account.order ?? null, market: w.account.market || null, status: 'ok', error: null, warning: null, lastUpdated: rec.updatedAt, savedDate: date, deployments: shown });
     }
     return { date, generatedAt: new Date().toISOString(), accounts };
   }

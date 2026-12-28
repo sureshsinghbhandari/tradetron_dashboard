@@ -239,7 +239,7 @@ function finish(raw, file) {
         if (!ok) problems.push(`"${name}": username "${u}" can only use letters, digits, - and _ (up to 32), starting with a letter or digit.`);
         else if (!usernames.includes(ok)) usernames.push(ok);
       }
-      return { id: explicitId.get(a) || slugify(name, used), name, apiKey, market: normalizeMarket(a.market), order, usernames, fileIndex: i };
+      return { id: explicitId.get(a) || slugify(name, used), name, apiKey, market: normalizeMarket(a.market), order, usernames, connect: a.connect === true, fileIndex: i };
     })
     // shown in "order" (smallest first); accounts without one come after, as they are in the file
     .sort((x, y) => (x.order ?? Infinity) - (y.order ?? Infinity) || x.fileIndex - y.fileIndex)
