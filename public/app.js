@@ -1320,8 +1320,8 @@ function connectHtml(a) {
     return line(`<span title="${esc(c.note ? `All strategies: ${c.note}` : '')}">${esc(when)}</span>${button('connect-start', 'Connect account', "Sign in again to read this account's newer orders")}`);
   }
   if (!c.connected) return line(button('connect-start', 'Connect account', "Sign in to Tradetron once: order history and past P&L of every strategy of this account"));
-  const state = c.syncing ? 'Signed in · fetching all its strategies…' : c.error ? 'Signed in · fetch failed, will try again' : 'Signed in · waiting for its turn to fetch';
-  return line(`<span title="${esc(c.note ? `All strategies: ${c.note}` : '')}">${esc(state)}</span>${button('connect-sync', 'Sync', "Read this account's orders and past P&L now")}${button('connect-off', 'Disconnect', 'Forget this sign-in')}`);
+  const progress = c.syncing ? 'Signed in · fetching all its strategies…' : c.error ? 'Signed in · fetch failed, will try again' : 'Signed in · waiting for its turn to fetch';
+  return line(`<span title="${esc(c.note ? `All strategies: ${c.note}` : '')}">${esc(progress)}</span>${button('connect-sync', 'Sync', "Read this account's orders and past P&L now")}${button('connect-off', 'Disconnect', 'Forget this sign-in')}`);
 }
 
 async function connectAction(accountId, action, button) {
