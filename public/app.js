@@ -96,8 +96,8 @@ let posModel = null; // the model the All positions view shows now
 let posDatesAt = 0; // when posDates was last asked for
 
 const MARKETS = {
-  IN: { label: 'India', currency: 'INR' },
-  US: { label: 'US', currency: 'USD' },
+  IN: { label: 'India', currency: 'INR', timeZone: 'Asia/Kolkata' },
+  US: { label: 'US', currency: 'USD', timeZone: 'America/New_York' },
 };
 
 /** Which market a deployment belongs to: by its currency, else the account's "market" tag. */
@@ -110,6 +110,12 @@ function depMarket(d, a) {
 function currentMarket() {
   return ui.marketMode === 'auto' ? autoMarket : ui.marketMode;
 }
+
+/** Today (YYYY-MM-DD) by the shown market's clock: the day its live positions are saved under. */
+function posToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: MARKETS[currentMarket()].timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+const isWeekend = (date) => [0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay());
 
 /** Does this account belong on the given market's page? Accounts with nothing to go by show on both. */
 function accountInMarket(a, mk) {
@@ -547,7 +553,7 @@ async function loadPosDates() {
 }
 
 async function setPosDate(date) {
-  posDate = date || null;
+  posDate = date && date !== posToday() ? date : null; // today is the live view
   posHist = null;
   posHistState = posDate ? 'loading' : 'idle';
   memo.delete('view');
@@ -565,13 +571,22 @@ async function setPosDate(date) {
   render();
 }
 
-/** The saved day before (step < 0) or after (step > 0) the one shown, from the days that have something saved. */
+/** The earlier days with something saved that the arrows visit: Saturdays and Sundays are skipped. Oldest first. */
+function posWeekdays() {
+  const today = posToday();
+  return posDates.filter((d) => d < today && !isWeekend(d)).sort();
+}
+
+/** The saved weekday before (step < 0) or after (step > 0) the one shown; after the last one comes today, the live view. */
 function stepPosDate(step) {
-  const days = [...posDates].sort(); // oldest first
-  if (!days.length) return;
-  const at = posDate ? days.findIndex((d) => d >= posDate) : days.length;
-  const i = step < 0 ? (at < 0 ? days.length : at) - 1 : (days[at] === posDate ? at + 1 : at);
-  if (days[i]) setPosDate(days[i]);
+  const shown = posDate || posToday();
+  const days = posWeekdays();
+  if (step < 0) {
+    const before = days.filter((d) => d < shown).at(-1);
+    if (before) setPosDate(before);
+  } else if (posDate) {
+    setPosDate(days.find((d) => d > shown) || null);
+  }
 }
 
 /* ------------------------------------------------------------------ render */
@@ -1016,13 +1031,14 @@ function posHistoryBanner(saved) {
 /** Keeps the date picker's value, limits and buttons in step with what is shown. */
 function syncPosDate() {
   const input = $('#posDate');
-  const days = [...posDates].sort();
-  if (document.activeElement !== input) input.value = posDate || '';
-  input.min = days[0] || '';
-  input.max = days.at(-1) || '';
+  const today = posToday();
+  const days = posDates.filter((d) => d < today).sort();
+  if (document.activeElement !== input) input.value = posDate || today;
+  input.min = days[0] || today;
+  input.max = today;
   $('#posLive').hidden = !posDate;
-  $('#posPrev').disabled = !days.length || (posDate ? posDate <= days[0] : false);
-  $('#posNext').disabled = !posDate || posDate >= (days.at(-1) || '');
+  $('#posPrev').disabled = !posWeekdays().some((d) => d < (posDate || today));
+  $('#posNext').disabled = !posDate;
   input.title = days.length ? `Pick a day to see the positions saved then, also closed ones. Saved: ${days[0]} to ${days.at(-1)}` : 'No earlier day is saved yet';
 }
 
@@ -2283,6 +2299,7 @@ function bindControls() {
     }
   });
   $('#posDate').addEventListener('change', (e) => setPosDate(e.target.value));
+  $('#posDate').addEventListener('blur', syncPosDate); // a cleared box shows the day on screen again
   $('#posPrev').addEventListener('click', () => stepPosDate(-1));
   $('#posNext').addEventListener('click', () => stepPosDate(1));
   $('#posLive').addEventListener('click', () => setPosDate(null));
