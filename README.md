@@ -375,7 +375,7 @@ whose demo password is `demo-password`.
 
 ## Reports
 
-The **Reports** button in the top bar opens reports worked out from a small daily ledger the dashboard keeps on this PC:
+The **Reports** button in the top bar opens, in place of the dashboard (**← Dashboard** leads back), reports worked out from a small daily ledger the dashboard keeps on this PC:
 
 ```
 data/ledger/<account id>.json     each day's P&L and capital of every strategy, kept for good

@@ -84,6 +84,7 @@ let autoPaper = false;
 let autoMarket = 'US';
 let lastModel = null;
 /* All positions of an earlier day: what this computer saved that day (Tradetron no longer lists closed positions of a past day). */
+let viewBeforeReports = 'accounts';
 let posDate = null; // the picked day, or null for live
 let posDates = []; // the days with something saved, newest first
 let posHist = null; // { date, accounts } as loaded for posDate
@@ -574,6 +575,11 @@ function render() {
     return;
   }
   main.hidden = false;
+  // Reports takes the page: the sections and tabs above it are put away, and its button leads back
+  main.classList.toggle('reports-only', ui.view === 'reports');
+  const reportsButton = $('.tab[data-view="reports"]');
+  reportsButton.textContent = ui.view === 'reports' ? '← Dashboard' : 'Reports';
+  reportsButton.title = ui.view === 'reports' ? 'Back to the dashboard' : 'Daily, monthly, yearly and per-strategy P&L';
 
   // Market switch: counts per market, and the default market until the user picks one.
   const perMarket = { IN: 0, US: 0 };
@@ -2261,11 +2267,16 @@ function bindControls() {
   );
   document.querySelectorAll('.tab[data-view]').forEach((t) =>
     t.addEventListener('click', () => {
-      ui.view = t.dataset.view;
+      // the Reports button, pressed again, goes back to the tab shown before
+      if (t.dataset.view !== 'reports') ui.view = t.dataset.view;
+      else if (ui.view === 'reports') ui.view = viewBeforeReports;
+      else {
+        viewBeforeReports = ui.view;
+        ui.view = 'reports';
+      }
       persistUi();
       render();
-      // its button is in the top bar, far above what it shows
-      if (ui.view === 'reports') document.querySelector('.positions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.scrollTo(0, 0);
     }),
   );
 

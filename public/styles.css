@@ -119,6 +119,8 @@ a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items
 
 /* ---------- sections that open and close (above the tabs) */
 .sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 20px; }
+#main.reports-only .sections, #main.reports-only .positions .toolbar > .tabs { display: none; }
+#main.reports-only .positions .toolbar { justify-content: flex-end; }
 .section-head { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; padding: 11px 18px; border: 0; border-radius: var(--radius); background: none; text-align: left; font-weight: 600; cursor: pointer; }
 .section-head:hover { background: var(--surface-2); }
 .section-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
