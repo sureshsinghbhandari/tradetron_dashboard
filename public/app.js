@@ -46,7 +46,9 @@ const ui = {
   // the order of the accounts, in By account and All positions: as in accounts.json, or by P&L, month ROI or name
   accountSort: ['pnl', 'roi', 'name'].includes(saved.accountSort) ? saved.accountSort : 'order',
   // All positions: the accounts whose group is folded
-  posClosed: new Set(saved.posClosed || []),
+  // All positions starts folded: the accounts and, inside them, the strategies the user has opened
+  posOpen: new Set(saved.posOpen || []),
+  posStratOpen: new Set(saved.posStratOpen || []),
   // By account: every page load starts with all tiles (and the strategies in them) collapsed; these are the ones opened since (by a click or Expand all)
   openAccounts: new Set(),
   // while filtering, tiles with a match open by themselves; these are the ones closed by a click
@@ -70,7 +72,8 @@ function persistUi() {
       notifFormat: ui.notifFormat,
       sort: ui.sort,
       accountSort: ui.accountSort,
-      posClosed: [...ui.posClosed],
+      posOpen: [...ui.posOpen],
+      posStratOpen: [...ui.posStratOpen],
       stratSort: ui.stratSort,
       report: ui.report,
       stratMarket: ui.stratMarket,
@@ -634,7 +637,7 @@ function render() {
     ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
     : ui.view === 'strategies'
       ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket, ui.stratAccount])
-      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchClosed], [...ui.posClosed], [...ui.legOpen], ui.view === 'positions' ? [posDate, posHistState, posHist?.date, posHist?.generatedAt, posDates.length] : null]);
+      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchClosed], [...ui.posOpen], [...ui.posStratOpen], [...ui.legOpen], ui.view === 'positions' ? [posDate, posHistState, posHist?.date, posHist?.generatedAt, posDates.length] : null]);
   renderIf('view', viewSig, () => renderView(model));
   fitAccountMeta();
   updateClock();
@@ -1025,11 +1028,13 @@ function renderView(m) {
   $('#optOpenOnlyWrap').hidden = ui.view === 'notifications' || ui.view === 'strategies' || ui.view === 'reports';
   const grouped = ui.view === 'accounts' || ui.view === 'positions';
   const ids = ui.view === 'positions' ? shownPosAccounts : shownAccounts;
-  const isOpen = ui.view === 'positions' ? (id) => ui.search.trim() !== '' || !ui.posClosed.has(id) : accountOpen;
+  const isOpen = ui.view === 'positions' ? (id) => ui.search.trim() !== '' || ui.posOpen.has(id) : accountOpen;
   $('#foldBtns').hidden = !grouped || !ids.length;
   // each button is off when there is nothing for it to do
-  $('#btnExpandAll').disabled = ids.length > 0 && ids.every(isOpen);
-  $('#btnCollapseAll').disabled = ids.length > 0 && !ids.some(isOpen);
+  // in All positions the strategies fold too, so both count
+  const stratsOpen = ui.view !== 'positions' || ui.search.trim() !== '' || shownPosStrats.every((k) => ui.posStratOpen.has(k));
+  $('#btnExpandAll').disabled = ids.length > 0 && ids.every(isOpen) && stratsOpen;
+  $('#btnCollapseAll').disabled = ids.length > 0 && !ids.some(isOpen) && !(ui.view === 'positions' && shownPosStrats.some((k) => ui.posStratOpen.has(k)));
   $('#btnCsv').hidden = ui.view !== 'positions' || !shownPosAccounts.length;
   $('#sortWrap').hidden = !grouped;
   const sortBox = $('#accountSort');
@@ -1582,6 +1587,7 @@ const sortableTh = (sort) => (k, label, cls = '') => {
 };
 
 let shownPosAccounts = [];
+let shownPosStrats = [];
 
 /** The positions to show: [{ a: account, strategies: [{ d: deployment, legs }] }], and what is missing from them. */
 function positionGroups(m) {
@@ -1614,6 +1620,7 @@ const plural = (n, one, many = `${one}s`) => `${int(n)} ${n === 1 ? one : many}`
 function positionsViewHtml(m) {
   const { groups, notes, sort, q } = positionGroups(m);
   shownPosAccounts = groups.map((g) => g.a.id);
+  shownPosStrats = groups.flatMap((g) => g.strategies.map((s) => `${g.a.id}:${s.d.id}`));
   const rows = groups.flatMap((g) => g.strategies.flatMap((s) => s.legs.map((l) => ({ d: s.d, l }))));
   const text = [
     notes.waiting ? `Positions for ${notes.waiting} deployment${notes.waiting === 1 ? ' are' : 's are'} still loading.` : '',
@@ -1634,7 +1641,7 @@ function positionsViewHtml(m) {
   const body = groups
     .map(({ a, strategies }) => {
       const cur = Object.keys(a.pnl)[0] || m.primary;
-      const folded = !q && ui.posClosed.has(a.id);
+      const folded = !q && !ui.posOpen.has(a.id);
       const count = strategies.reduce((n, s) => n + s.legs.length, 0);
       const mroi = monthRoi(a, cur);
       const head = `<tr class="group-row acct-row" data-action="toggle-pos-account" data-account="${esc(a.id)}" tabindex="0" role="button" aria-expanded="${!folded}"><td colspan="${span}"><div class="grp">
@@ -1648,15 +1655,20 @@ function positionsViewHtml(m) {
         </div></td></tr>`;
       if (folded) return head;
       const inner = strategies
-        .map(({ d, legs }) => `<tr class="group-row strat-row"><td colspan="${span}"><div class="grp">
+        .map(({ d, legs }) => {
+          const key = `${a.id}:${d.id}`;
+          const open = Boolean(q) || ui.posStratOpen.has(key);
+          const row = `<tr class="group-row strat-row" data-action="toggle-pos-strat" data-key="${esc(key)}" tabindex="0" role="button" aria-expanded="${open}"><td colspan="${span}"><div class="grp">
+            <span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span>
             <span class="grp-name">${esc(d.name)}</span>
             ${d.type ? `<span class="badge ${d.isPaper ? 'paper' : ''}">${esc(d.type)}</span>` : ''}
             ${d.status ? pill(statusTone(d.status), d.status) : ''}
             <span class="meta">${plural(legs.length, 'position')}${d.positions.saved ? ' · saved copy' : ''}</span>
             <span class="grow"></span>
             <span class="amt ${tone(d.pnl)}" title="Today's P&amp;L of the strategy, as Tradetron reports it">${money(d.pnl, d.currency, { sign: true })}</span>
-          </div></td></tr>
-          ${legs.map((l) => legRowsHtml(l, d.currency, cols, `${a.id}:${d.id}:${l.symbol}`, span)).join('')}`)
+          </div></td></tr>`;
+          return open ? row + legs.map((l) => legRowsHtml(l, d.currency, cols, `${key}:${l.symbol}`, span)).join('') : row;
+        })
         .join('');
       return head + inner;
     })
@@ -2217,7 +2229,8 @@ function bindControls() {
   const foldAll = (open) => {
     const ids = (lastModel?.accounts || []).map((a) => a.id);
     if (ui.view === 'positions') {
-      for (const id of shownPosAccounts) open ? ui.posClosed.delete(id) : ui.posClosed.add(id);
+      for (const id of shownPosAccounts) open ? ui.posOpen.add(id) : ui.posOpen.delete(id);
+      for (const key of shownPosStrats) open ? ui.posStratOpen.add(key) : ui.posStratOpen.delete(key);
       persistUi();
       render();
       return;
@@ -2296,7 +2309,7 @@ function bindControls() {
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
-    const target = ev.target.closest?.('[data-action="toggle-account"], [data-action="toggle-dep"], [data-action="toggle-pos-account"]');
+    const target = ev.target.closest?.('[data-action="toggle-account"], [data-action="toggle-dep"], [data-action="toggle-pos-account"], [data-action="toggle-pos-strat"]');
     if (!target || ev.target !== target) return;
     ev.preventDefault();
     handleAction(target, ev);
@@ -2372,9 +2385,15 @@ function handleAction(target, ev) {
     render();
     return;
   }
+  if (action === 'toggle-pos-strat') {
+    const key = target.dataset.key;
+    if (!ui.posStratOpen.delete(key)) ui.posStratOpen.add(key);
+    persistUi();
+    return render();
+  }
   if (action === 'toggle-pos-account') {
     const id = target.dataset.account;
-    ui.posClosed.has(id) ? ui.posClosed.delete(id) : ui.posClosed.add(id);
+    ui.posOpen.has(id) ? ui.posOpen.delete(id) : ui.posOpen.add(id);
     persistUi();
     render();
     return;

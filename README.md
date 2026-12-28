@@ -12,7 +12,7 @@ official **Developer API**.
   [Saved positions](#saved-positions-and-the-offline-copy)), so a day it did not see is missing; hover the figure to see how many days it covers
 - **Sort** the accounts (By account and All positions) by account order, today's P&L, month ROI or name
 - **By account** view: one tile per account, collapsed at first (click a tile, or Expand all); inside, every deployment with status, open legs, capital, P&L and return; click a deployment to see its positions (symbol, side, qty, entry, LTP or exit, P&L, open or closed)
-- **All positions** view: every leg, grouped by account, then strategy, then position. Click an account to fold it
+- **All positions** view: every leg, grouped by account, then strategy, then position. It starts folded: click an account to open it, then a strategy to see its positions
   (Expand all / Collapse all), click a column to sort the positions inside each strategy, and **Download Excel** saves
   what is shown as an .xlsx file (one row for each ENTRY and EXIT order, columns as wide as their longest text). **Open only** drops strategies with nothing open, and accounts left with none
 - **India / US switch**: see only your Indian (₹) or US ($) strategies, each with its own totals and charts
