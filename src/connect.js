@@ -296,6 +296,12 @@ export class Connect {
       redirect_uri: this.redirect,
       code_verifier: wanted.verifier,
     });
+    // End the browser's Tradetron session, or signing in to the next account is refused ("already
+    // authenticated as different user"). The lasting sign-in asked for (offline_access) is separate.
+    if (tokens.id_token) {
+      const signOut = `${AUTH}/protocol/openid-connect/logout?${new URLSearchParams({ id_token_hint: tokens.id_token })}`;
+      await fetch(signOut, { signal: AbortSignal.timeout(15_000) }).catch((err) => console.error(`[connect] sign-out: ${err.message}`));
+    }
     if (!tokens.refresh_token) throw fail('Tradetron gave no lasting sign-in.', 502);
     // Tradetron only answers about your own strategies: a sign-in to another login fails here
     const own = this.deployments(wanted.accountId)[0];
