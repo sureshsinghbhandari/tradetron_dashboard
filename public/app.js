@@ -1257,8 +1257,8 @@ function connectHtml(a) {
   const error = c.error ? `<span class="neg">${esc(c.error)}</span>` : '';
   const line = (inner) => `<div class="account-connect">${inner}${error}</div>`;
   if (!c.connected) return line(button('connect-start', 'Connect account', "Sign in to Tradetron once: order history and past P&L of every strategy of this account"));
-  const state = c.syncing ? 'Account connected · reading all its strategies…' : c.lastSync ? `Account connected · all strategies read ${clock(c.lastSync)}${c.note ? ` · ${c.note}` : ''}` : 'Account connected';
-  return line(`<span>${esc(state)}</span>${button('connect-sync', 'Sync', "Read this account's orders and past P&L now")}${button('connect-off', 'Disconnect', 'Forget this sign-in')}`);
+  const state = c.syncing ? 'Account connected · reading all its strategies…' : c.lastSync ? `Account connected · read ${clock(c.lastSync)}` : 'Account connected';
+  return line(`<span title="${esc(c.note ? `All strategies: ${c.note}` : '')}">${esc(state)}</span>${button('connect-sync', 'Sync', "Read this account's orders and past P&L now")}${button('connect-off', 'Disconnect', 'Forget this sign-in')}`);
 }
 
 async function connectAction(accountId, action, button) {

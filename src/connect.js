@@ -402,6 +402,7 @@ export class Connect {
     const problems = [];
     let found = 0;
     let days = 0;
+    let unreported = 0; // strategies Tradetron has no reports for yet: not an error, but said
     const today = dateIn('Asia/Kolkata'); // the daily figures are complete up to yesterday in India
     const readPnl = wantPnl || s.reportedOn !== today;
     for (const d of list) {
@@ -425,7 +426,8 @@ export class Connect {
         }
       } catch (err) {
         // a strategy removed long ago is no longer readable at all: what is saved of it stays, nothing to report
-        if (!(d.removed && /isn't a deployment/i.test(err.message))) problems.push(`past P&L of ${d.id}: ${err.message}`);
+        if (/reports are not yet available/i.test(err.message)) unreported += 1;
+        else if (!(d.removed && /isn't a deployment/i.test(err.message))) problems.push(`past P&L of ${d.id}: ${err.message}`);
       }
     }
     // the orders of days before, from the export: all of them once, afterwards from the last time on
@@ -452,7 +454,7 @@ export class Connect {
     await writeFileAtomic(path.join(this.ordersDir, `${accountId}.json`), JSON.stringify(orders));
     if (days) await this.ledger.write(accountId);
     if (readPnl && !problems.length) s.reportedOn = today;
-    s.note = `${found} order${found === 1 ? '' : 's'} in the last 24 hours${older ? `, ${older} from the export` : ''}${readPnl ? `, ${days} past day${days === 1 ? '' : 's'} corrected` : ''}`;
+    s.note = `${found} order${found === 1 ? '' : 's'} in the last 24 hours${older ? `, ${older} from the export` : ''}${readPnl ? `, ${days} past day${days === 1 ? '' : 's'} corrected` : ''}${unreported ? `; Tradetron has no past reports yet for ${unreported} strateg${unreported === 1 ? 'y' : 'ies'}` : ''}`;
     if (problems.length) throw new Error(problems.slice(0, 3).join('; '));
   }
 
