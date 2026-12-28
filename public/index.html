@@ -32,6 +32,9 @@
           <button class="tab" type="button" data-type="auto" aria-pressed="false">Live Auto <span class="count"></span></button>
           <button class="tab" type="button" data-type="offline" aria-pressed="false">Live Offline <span class="count"></span></button>
         </div>
+        <div class="tabs market-switch">
+          <button class="tab" type="button" data-view="reports" aria-selected="false" title="Daily, monthly, yearly and per-strategy P&amp;L">Reports</button>
+        </div>
         <label class="toggle" title="Add paper-trading deployments to totals and charts">
           <input type="checkbox" id="optPaper"><span class="track"></span><span>Include paper</span>
         </label>
@@ -80,7 +83,6 @@
             <button role="tab" class="tab" data-view="positions" type="button">All positions</button>
             <button role="tab" class="tab" data-view="notifications" type="button">Notifications</button>
             <button role="tab" class="tab" data-view="strategies" type="button">Strategies</button>
-            <button role="tab" class="tab" data-view="reports" type="button">Reports</button>
           </div>
           <div class="filters">
             <span id="foldBtns" class="fold-btns" hidden>
@@ -135,6 +137,26 @@
       <button type="button" class="btn primary" data-action="import-run">Import</button>
     </div>
     <p id="importMsg" class="caption" aria-live="polite"></p>
+  </dialog>
+  <dialog id="repImportDialog" class="import-dialog" aria-labelledby="repImportTitle">
+    <h3 id="repImportTitle">Import past daily P&amp;L</h3>
+    <p class="caption">
+      One row per strategy per day, the column names in the first row. <code>Date</code>, <code>P&amp;L</code> and
+      <code>Strategy</code> are needed; <code>Account</code>, <code>Deployment ID</code>, <code>Capital</code> and
+      <code>Currency</code> are used if there. Copy the cells from your sheet and paste them below, or choose a CSV file.
+      A day the dashboard read itself is never replaced.
+    </p>
+    <label><span>Account for rows that name none</span><select id="repImportAccount"></select></label>
+    <label><span>Rows</span><textarea id="repImportText" rows="9" spellcheck="false" placeholder="Date,Account,Strategy,P&amp;L,Capital&#10;02-11-2026,My account,My strategy,1250,200000"></textarea></label>
+    <div class="import-row">
+      <label class="file-pick"><input type="file" id="repImportFile" accept=".csv,.tsv,.txt,text/csv"></label>
+      <span class="grow"></span>
+      <button type="button" class="btn" id="repImportClose">Close</button>
+      <button type="button" class="btn" id="repImportCheck">Check</button>
+      <button type="button" class="btn primary" id="repImportRun" disabled>Import</button>
+    </div>
+    <p id="repImportMsg" class="caption" aria-live="polite"></p>
+    <button type="button" class="linkish caption" id="repImportRemove">Remove all imported days</button>
   </dialog>
   <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
   <script type="module" src="app.js"></script>

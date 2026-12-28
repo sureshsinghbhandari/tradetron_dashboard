@@ -17,7 +17,7 @@ official **Developer API**.
   what is shown as an .xlsx file (one row for each ENTRY and EXIT order, columns as wide as their longest text). **Open only** drops strategies with nothing open, and accounts left with none
 - **India / US switch**: see only your Indian (₹) or US ($) strategies, each with its own totals and charts
 - **All / Live Auto / Live Offline switch**: totals, charts and tables for one kind of strategy only (paper ones count only under All). The Notifications tab follows it too
-- **Reports** view: daily, monthly, quarterly, yearly, custom-period and per-strategy reports with P&L, ROI, win
+- **Reports** (button in the top bar): daily, monthly, quarterly, yearly, custom-period and per-strategy reports with P&L, ROI, win
   rate, drawdown and charts, by strategy, account or deployment; download the table or the whole daily history as
   Excel (see [Reports](#reports))
 - **Notifications** view: Tradetron's engine notifications (status changes, orders, errors) for every account, saved locally so they outlast Tradetron's 24-hour window, with download or save as CSV/JSON named after the strategy
@@ -375,7 +375,7 @@ whose demo password is `demo-password`.
 
 ## Reports
 
-The **Reports** tab is worked out from a small daily ledger the dashboard keeps on this PC:
+The **Reports** button in the top bar opens reports worked out from a small daily ledger the dashboard keeps on this PC:
 
 ```
 data/ledger/<account id>.json     each day's P&L and capital of every strategy, kept for good
@@ -394,7 +394,21 @@ The reports follow the India / US, Live Auto / Live Offline and Include paper sw
 A day counts as in the month's P&L: a trading day, and not one that only repeats the day before. ROI and
 drawdown are against the capital on the last day of the period.
 
-On Vercel there is no lasting disk, so the reports there cover only what the running instance has seen.
+**Earlier days.** **Import history** adds daily P&L from before the dashboard saved any. Paste the cells from your
+sheet, or choose a CSV file, then **Check** and **Import**. The first row names the columns:
+
+```csv
+Date,Account,Strategy,P&L,Capital
+02-11-2026,Personal,Nifty Basket,1250,200000
+```
+
+`Date`, `P&L` and `Strategy` (or `Deployment ID`) are needed; `Account`, `Capital` and `Currency` are used if
+there. Dates are read day first (02-11-2026 is 2 November) unless some date can only be month first. A strategy
+you no longer run is kept under its name. A day the dashboard read itself is never replaced; importing a day
+again corrects it, and **Remove all imported days** takes them out.
+
+On Vercel there is no lasting disk, so the reports there cover only what the running instance has seen, and
+there is no import.
 
 ## Running it on the internet (Vercel)
 

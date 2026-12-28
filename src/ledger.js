@@ -1,4 +1,4 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { writeFileAtomic } from './notifications.js';
 
@@ -10,6 +10,9 @@ import { writeFileAtomic } from './notifications.js';
  *
  * It holds only what a report needs, so years of it stay quick to read; the positions of each day stay
  * in data/positions/. Days saved there before the ledger existed are copied in on start.
+ *
+ * A day brought in from a sheet (see import-history.js) has a fourth value, 1. What the dashboard reads
+ * itself replaces it; an import never replaces what the dashboard read.
  */
 export class Ledger {
   constructor(dir, { persist = true } = {}) {
@@ -37,7 +40,9 @@ export class Ledger {
       const rec = JSON.parse(text);
       this.accounts.set(id, { deployments: rec.deployments || {}, days: rec.days || {} });
     } catch (err) {
-      console.error(`[ledger] ${id}.json is damaged (${err.message}): it is built again from the saved positions`);
+      // kept aside: imported days are nowhere else
+      await rename(path.join(this.dir, `${id}.json`), path.join(this.dir, `${id}.json.damaged-${Date.now()}`)).catch(() => {});
+      console.error(`[ledger] ${id}.json is damaged (${err.message}): it is kept aside and built again from the saved positions`);
     }
   }
 
@@ -59,6 +64,44 @@ export class Ledger {
     a.deployments[dep.id] = meta;
     day[dep.id] = row;
     return true;
+  }
+
+  /**
+   * One imported day. 'added', 'updated' (an earlier import), 'same', or 'kept' when the dashboard read that
+   * day itself. With dryRun nothing changes.
+   */
+  putImported(accountId, date, dep, pnl, capital, { dryRun = false } = {}) {
+    const a = this.accounts.get(accountId);
+    const old = a?.days[date]?.[dep.id];
+    if (old && !old[3]) return 'kept';
+    if (old && old[0] === pnl && old[1] === capital) return 'same';
+    if (dryRun) return old ? 'updated' : 'added';
+    const b = this.account(accountId);
+    b.deployments[dep.id] ??= { name: dep.name ?? null, currency: dep.currency ?? null, type: dep.type ?? null, isPaper: Boolean(dep.isPaper) };
+    (b.days[date] ??= {})[dep.id] = [pnl, capital, 1, 1];
+    return old ? 'updated' : 'added';
+  }
+
+  /** Takes every imported day of an account out again; returns how many rows went. */
+  removeImported(accountId) {
+    const a = this.accounts.get(accountId);
+    if (!a) return 0;
+    let n = 0;
+    for (const [date, day] of Object.entries(a.days)) {
+      for (const [id, row] of Object.entries(day)) {
+        if (!row[3]) continue;
+        delete day[id];
+        n += 1;
+      }
+      if (!Object.keys(day).length) delete a.days[date];
+    }
+    return n;
+  }
+
+  /** The imported days of one deployment: [[date, pnl]]. */
+  imported(accountId, depId) {
+    const days = this.accounts.get(accountId)?.days || {};
+    return Object.entries(days).flatMap(([date, day]) => (day[depId]?.[3] ? [[date, day[depId][0]]] : []));
   }
 
   write(id) {
@@ -86,8 +129,9 @@ export class Ledger {
     const out = new Map();
     const prev = new Map();
     for (const date of Object.keys(a.days).sort()) {
-      for (const [id, [pnl, capital, trading]] of Object.entries(a.days[date])) {
-        const carried = pnl !== 0 && prev.get(id) === pnl;
+      for (const [id, [pnl, capital, trading, imported]] of Object.entries(a.days[date])) {
+        // an imported history says what it says: the holiday rule is for what Tradetron repeats
+        const carried = !imported && pnl !== 0 && prev.get(id) === pnl;
         prev.set(id, pnl);
         if (!trading || carried) continue;
         if (!out.has(id)) out.set(id, { id, ...a.deployments[id], days: [] });

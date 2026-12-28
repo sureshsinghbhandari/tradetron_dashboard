@@ -5,7 +5,7 @@ const TABS = [['daily', 'Daily'], ['monthly', 'Monthly'], ['quarterly', 'Quarter
 const GROUPS = { strategy: 'Strategy', account: 'Account', deployment: 'Deployment' };
 
 export function createReports(ctx) {
-  const { getJSON, money, moneyCompact, pct, tone, esc, int, xlsxBlob, niceTicks, barPath, showTip, hideTip, tipRow, ui, persistUi, render } = ctx;
+  const { getJSON, postJSON, money, moneyCompact, pct, tone, esc, int, xlsxBlob, niceTicks, barPath, showTip, hideTip, tipRow, ui, persistUi, render } = ctx;
 
   let data = null;
   let stamp = 0;
@@ -145,10 +145,98 @@ export function createReports(ctx) {
     const list = deployments();
     const dates = [...new Set(list.flatMap((d) => d.days.map((x) => x[0])))].sort();
     if (!dates.length) {
-      return wrap(`<p class="muted">No saved day ${ui.search.trim() ? 'matches this filter' : `yet for ${ctx.MARKETS[ctx.currentMarket()].label}`}. A day is saved each time this dashboard reads your accounts.</p>`);
+      return wrap(`<div class="rep-head">${importButton()}</div><p class="muted">No saved day ${ui.search.trim() ? 'matches this filter' : `yet for ${ctx.MARKETS[ctx.currentMarket()].label}`}. A day is saved each time this dashboard reads your accounts.</p>`);
     }
     const coverage = `<p class="caption rep-coverage">Saved days: ${fmtDate(dates[0])} to ${fmtDate(dates.at(-1))} (${int(dates.length)}). Days before this dashboard started saving are not included. ROI and drawdown are against the capital on the last day of the period.</p>`;
     return wrap((ui.report.tab === 'strategy' ? analysisHtml(list, dates) : periodHtml(list, dates)) + coverage);
+  }
+
+  const importButton = () => (ctx.hosted() ? '' : '<button type="button" class="btn ghost" data-action="rep-import" title="Add daily P&L of earlier days from a sheet or CSV">Import history</button>');
+
+  /* ---------- import */
+
+  const $ = (id) => document.getElementById(id);
+  let checked = null; // what "Check" was asked about: Import takes exactly that
+
+  function openImport() {
+    checked = null;
+    const select = $('repImportAccount');
+    const names = (data?.accounts || []).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
+    select.innerHTML = `<option value="">The one in the Account column</option>${names}`;
+    $('repImportMsg').textContent = '';
+    $('repImportRun').disabled = true;
+    $('repImportDialog').showModal();
+  }
+
+  function report(r) {
+    const n = (count, word) => `${int(count)} ${word}${count === 1 ? '' : 's'}`;
+    const lines = [];
+    if (r.rows) {
+      lines.push(`<b>${r.dryRun ? 'Ready' : 'Imported'}:</b> ${n(r.added, 'new row')}, ${n(r.updated, 'changed row')}, ${int(r.same)} already there, from ${fmtDate(r.from)} to ${fmtDate(r.to)}, ${n(r.accounts, 'account')}.`);
+      if (r.kept) lines.push(`${n(r.kept, 'row')} left as the dashboard itself read them.`);
+      if (r.monthFirst) lines.push('Dates are read as month/day/year.');
+    }
+    if (r.newCount) lines.push(`<b>${n(r.newCount, 'strategy name')} not known from before</b> (kept under that name): ${r.newNames.map(esc).join('; ')}${r.newCount > r.newNames.length ? '; …' : ''}`);
+    if (r.errorCount) lines.push(`<b class="neg">${n(r.errorCount, 'row')} left out:</b><br>${r.errors.map((e) => `Line ${e.line}: ${esc(e.message)}`).join('<br>')}${r.errorCount > r.errors.length ? '<br>…' : ''}`);
+    return lines.join('<br>');
+  }
+
+  /** Check (dryRun) or Import what is in the box. */
+  async function runImport(dryRun) {
+    const body = dryRun ? { text: $('repImportText').value, account: $('repImportAccount').value, dryRun: true } : { ...checked, dryRun: false };
+    const msg = $('repImportMsg');
+    if (!body.text?.trim()) {
+      msg.textContent = 'Paste the rows, or choose a CSV file, first.';
+      return;
+    }
+    msg.textContent = dryRun ? 'Checking…' : 'Importing…';
+    $('repImportRun').disabled = true;
+    try {
+      const r = await postJSON('api/reports/import', body);
+      msg.innerHTML = report(r);
+      checked = dryRun ? body : null;
+      $('repImportRun').disabled = !dryRun || !(r.added + r.updated);
+      if (!dryRun) refresh();
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+  }
+
+  async function removeImported() {
+    if (!confirm('Remove every imported day? Days the dashboard read itself stay.')) return;
+    try {
+      const r = await postJSON('api/reports/import/remove', {});
+      $('repImportMsg').textContent = `${int(r.removed)} imported row${r.removed === 1 ? '' : 's'} removed.`;
+      refresh();
+    } catch (err) {
+      $('repImportMsg').textContent = err.message;
+    }
+  }
+
+  function refresh() {
+    asked = 0;
+    load();
+  }
+
+  function bindImport() {
+    $('repImportCheck').addEventListener('click', () => runImport(true));
+    $('repImportRun').addEventListener('click', () => runImport(false));
+    $('repImportRemove').addEventListener('click', removeImported);
+    $('repImportClose').addEventListener('click', () => $('repImportDialog').close());
+    const stale = () => {
+      checked = null;
+      $('repImportRun').disabled = true;
+    };
+    $('repImportText').addEventListener('input', stale);
+    $('repImportAccount').addEventListener('change', stale);
+    $('repImportFile').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      file?.text().then((text) => {
+        $('repImportText').value = text;
+        runImport(true);
+      });
+    });
   }
 
   function periodHtml(list, dates) {
@@ -224,6 +312,7 @@ export function createReports(ctx) {
     view = { list, from, to, heading, rows, daily, bars, byMonth };
     return `<div class="rep-head">${nav}<span class="grow"></span>
         <label class="sort-pick"><span class="muted">Rows</span><select id="repGroup">${Object.entries(GROUPS).map(([k, l]) => `<option value="${k}" ${ui.report.group === k ? 'selected' : ''}>By ${l.toLowerCase()}</option>`).join('')}</select></label>
+        ${importButton()}
         <button type="button" class="btn ghost" data-action="rep-excel" title="The table below as an Excel file">Download Excel</button>
         <button type="button" class="btn ghost" data-action="rep-days" title="Every saved day of every strategy shown, one row each">Download daily history</button>
       </div>
@@ -422,6 +511,7 @@ export function createReports(ctx) {
   function onAction(action, value) {
     if (action === 'rep-tab') ui.report.tab = value;
     else if (action === 'rep-step') picked[ui.report.tab] = value || null;
+    else if (action === 'rep-import') return openImport() ?? true;
     else if (action === 'rep-analyse') {
       subject = value;
       ui.report.tab = 'strategy';
@@ -447,5 +537,6 @@ export function createReports(ctx) {
     render();
   }
 
+  bindImport();
   return { load, html, draw, onAction, onChange, stamp: () => stamp };
 }

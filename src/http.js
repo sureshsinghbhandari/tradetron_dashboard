@@ -394,6 +394,11 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
     if (pathname === '/api/reports' && req.method === 'GET') {
       return sendJson(res, 200, dash.reportData());
     }
+    if (pathname.startsWith('/api/reports/import') && req.method === 'POST') {
+      if (config.hosted) return fail(res, 400, 'Import on the PC: the server has no lasting disk, so imported days would be lost.');
+      if (pathname === '/api/reports/import/remove') return ok(res, await dash.removeImportedHistory());
+      if (pathname === '/api/reports/import') return ok(res, await dash.importHistory(await readBody(req, 20_000_000)));
+    }
     if (pathname === '/api/history' && req.method === 'GET') {
       return sendJson(res, 200, dash.getHistory());
     }

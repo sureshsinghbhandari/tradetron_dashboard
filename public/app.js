@@ -321,6 +321,15 @@ async function getJSON(url) {
   return res.json();
 }
 
+/** POST JSON and return the answer's data; throws with the server's message. */
+async function postJSON(url, body) {
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (res.status === 401 && PAGE_USER) location.reload();
+  const answer = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(answer.error?.message || answer.error || answer.message || `HTTP ${res.status}`);
+  return answer.data;
+}
+
 async function signOut() {
   try {
     await fetch('api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
@@ -2212,6 +2221,8 @@ function bindControls() {
       ui.view = t.dataset.view;
       persistUi();
       render();
+      // its button is in the top bar, far above what it shows
+      if (ui.view === 'reports') document.querySelector('.positions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }),
   );
 
@@ -2368,7 +2379,7 @@ function handleAction(target, ev) {
 }
 
 const reports = createReports({
-  getJSON, money, moneyCompact, pct, tone, esc, int, xlsxBlob, niceTicks, barPath, showTip, hideTip, tipRow, ui, persistUi, render,
+  getJSON, postJSON, hosted: () => Boolean(state?.hosted), money, moneyCompact, pct, tone, esc, int, xlsxBlob, niceTicks, barPath, showTip, hideTip, tipRow, ui, persistUi, render,
   currentMarket, depMarket, typeShown, includePaper, MARKETS,
 });
 

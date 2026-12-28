@@ -6,6 +6,7 @@ import { normalizeDeploymentsPage, normalizePositions } from './normalize.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { DeploymentRegistry, exportName, fileStamp, freePath, localTime, marketOfCurrency, NotificationStore, parseImport, parseTime, renderFile, safeFileName } from './notifications.js';
 import { BUCKETS, deploymentKind, PnlHistory } from './history.js';
+import { planImport } from './import-history.js';
 import { UsageStore } from './usage.js';
 import { dateIn, isTradingDay, PositionStore } from './positions.js';
 import { parseOption } from './quotes.js';
@@ -1239,6 +1240,54 @@ export class Dashboard {
         deployments: this.positions.ledger.series(w.account.id),
       })),
     };
+  }
+
+  /**
+   * Past daily P&L from a sheet or CSV (see import-history.js): { text, account, dryRun }. Only into this view's accounts.
+   */
+  async importHistory({ text, account = '', dryRun = false }) {
+    const ledger = this.positions.ledger;
+    const accounts = this.workers.map((w) => {
+      const known = new Map();
+      for (const d of this.registry.forAccount(w.account.id)) known.set(String(d.id), { ...d, id: String(d.id), isPaper: /paper/i.test(`${d.type || ''} ${d.broker || ''}`) });
+      for (const [id, d] of Object.entries(ledger.accounts.get(w.account.id)?.deployments || {})) known.set(id, { ...known.get(id), ...d, id });
+      for (const d of w.deployments.values()) known.set(String(d.id), { ...d, id: String(d.id), current: true });
+      return { id: w.account.id, name: w.account.name, market: w.account.market || null, deployments: [...known.values()] };
+    });
+    const plan = planImport(text, accounts, { defaultAccount: account, today: dateIn(this.config.timezone) });
+    const counts = { added: 0, updated: 0, same: 0, kept: 0 };
+    const touched = new Set();
+    for (const r of plan.rows) {
+      const did = ledger.putImported(r.accountId, r.date, r.dep, r.pnl, r.capital, { dryRun });
+      counts[did] += 1;
+      if (!dryRun && (did === 'added' || did === 'updated')) touched.add(r.accountId);
+    }
+    for (const id of touched) await ledger.write(id);
+    const dates = plan.rows.map((r) => r.date).sort();
+    return {
+      dryRun: Boolean(dryRun),
+      rows: plan.rows.length,
+      ...counts,
+      from: dates[0] || null,
+      to: dates.at(-1) || null,
+      accounts: new Set(plan.rows.map((r) => r.accountId)).size,
+      errorCount: plan.errors.length,
+      errors: plan.errors.slice(0, 20),
+      newCount: plan.newNames.length,
+      newNames: plan.newNames.slice(0, 20),
+      monthFirst: plan.monthFirst,
+    };
+  }
+
+  /** Takes every imported day of this view's accounts out again. */
+  async removeImportedHistory() {
+    let removed = 0;
+    for (const w of this.workers) {
+      const n = this.positions.ledger.removeImported(w.account.id);
+      if (n) await this.positions.ledger.write(w.account.id);
+      removed += n;
+    }
+    return { removed };
   }
 
   /**

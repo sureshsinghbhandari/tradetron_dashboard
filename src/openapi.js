@@ -328,6 +328,27 @@ export function openApiSpec({ origin, signIn = false, localNoAuth = false } = {}
           responses: { 200: { description: 'Accounts, their deployments and days as [date, pnl, capital] (not in the envelope)', content: json({ type: 'object' }) } },
         },
       },
+      '/api/reports/import': {
+        post: {
+          tags: ['Dashboard'],
+          summary: 'Import past daily P&L from a CSV or cells copied from a sheet (not on a server)',
+          operationId: 'importReports',
+          requestBody: {
+            required: true,
+            content: json({ type: 'object', properties: { text: { type: 'string' }, account: { type: 'string' }, dryRun: { type: 'boolean' } } }, { text: 'Date,Account,Strategy,P&L,Capital\n2026-11-02,My account,My strategy,1250,200000', dryRun: true }),
+          },
+          responses: { 200: { description: 'What was (or with dryRun would be) imported, and the rows that could not be' }, 400: { description: 'No usable columns or rows' } },
+        },
+      },
+      '/api/reports/import/remove': {
+        post: {
+          tags: ['Dashboard'],
+          summary: 'Take every imported day out again (not on a server)',
+          operationId: 'removeImportedReports',
+          requestBody: { required: false, content: json({ type: 'object' }) },
+          responses: { 200: { description: 'How many rows were removed' } },
+        },
+      },
       '/api/history': {
         get: {
           tags: ['Dashboard'],
