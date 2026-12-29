@@ -2,6 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { loadConfig, ROOT } from './src/config.js';
 import { Auth } from './src/auth.js';
+import { BrokerLogins } from './src/broker-login.js';
 import { cloudSettings, Publisher } from './src/cloud.js';
 import { Connect } from './src/connect.js';
 import { Dashboard } from './src/dashboard.js';
@@ -83,7 +84,9 @@ if (publicServer && !auth.enabled && !demo) {
 if (publicServer) {
   for (const u of auth.users) if (!auth.hasPassword(u)) console.warn(`${u} has no password yet, so that page can't be opened.`);
 }
-const server = http.createServer(createHandler({ dashboard, config, auth, host, port, publicServer }));
+// the Broker Token tab: this PC only (in the demo, kept in memory and signing in nowhere)
+const brokers = publicServer ? null : new BrokerLogins(demo ? { canRun: false } : { file: path.join(ROOT, 'broker-logins.local.json') });
+const server = http.createServer(createHandler({ dashboard, config, auth, host, port, publicServer, brokers }));
 
 // Claim the port before collecting anything, so a second copy never polls Tradetron or writes to data/.
 const where = `http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`;

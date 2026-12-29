@@ -1,5 +1,6 @@
 /* Tradetron multi-account P&L dashboard: browser side. Polls the local server every 5s. */
 
+import { createBrokerTab } from './broker.js';
 import { createReports } from './reports.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -33,7 +34,7 @@ const ui = {
   typeMode: ['auto', 'offline'].includes(saved.typeMode) ? saved.typeMode : 'all',
   privacy: saved.privacy ?? false,
   openOnly: saved.openOnly ?? false,
-  view: ['positions', 'notifications', 'strategies', 'reports'].includes(saved.view) ? saved.view : 'accounts',
+  view: ['positions', 'notifications', 'strategies', 'reports', 'broker'].includes(saved.view) ? saved.view : 'accounts',
   report: { tab: 'daily', group: 'strategy', account: '', strategy: '', ...(saved.report || {}) },
   stratSort: saved.stratSort?.key ? saved.stratSort : { key: 'account', dir: 1 },
   legOpen: new Set(), // positions whose orders are shown
@@ -627,6 +628,11 @@ function render() {
   const reportsButton = $('.tab[data-view="reports"]');
   reportsButton.textContent = ui.view === 'reports' ? '← Dashboard' : 'Reports';
   reportsButton.title = ui.view === 'reports' ? 'Back to the dashboard' : 'Daily, monthly, yearly and per-strategy P&L';
+  // Broker Token takes the whole page the same way
+  main.classList.toggle('broker-only', ui.view === 'broker');
+  const brokerButton = $('.tab[data-view="broker"]');
+  brokerButton.textContent = ui.view === 'broker' ? '← Dashboard' : 'Broker Token';
+  brokerButton.title = ui.view === 'broker' ? 'Back to the dashboard' : "Make today's broker token for Tradetron";
 
   // Market switch: counts per market, and the default market until the user picks one.
   const perMarket = { IN: 0, US: 0 };
@@ -675,7 +681,10 @@ function render() {
   maybeLoadNotifications();
   loadSeenBefore();
   if (ui.view === 'reports') reports.load();
-  const viewSig = ui.view === 'reports'
+  if (ui.view === 'broker') broker.load();
+  const viewSig = ui.view === 'broker'
+    ? JSON.stringify([ui.view, broker.stamp(), Boolean(state.hosted)])
+    : ui.view === 'reports'
     ? JSON.stringify([ui.view, reports.stamp(), ui.report, currentMarket(), ui.typeMode, includePaper(), ui.search, innerWidth])
     : ui.view === 'notifications'
     ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
@@ -1051,13 +1060,14 @@ function renderView(m) {
   const history = ui.view === 'positions' && posDate;
   const saved = history && posHist?.date === posDate ? posHist : null;
   posModel = saved ? buildModel({ ...state, accounts: saved.accounts }) : m;
-  const empty = history ? '' : emptyMarketHtml(m);
+  const empty = history || ui.view === 'broker' ? '' : emptyMarketHtml(m);
   const focused = document.activeElement?.id === 'notifFilename' ? document.activeElement.selectionStart : null;
   const html =
     ui.view === 'positions' ? history && !saved ? '' : positionsViewHtml(posModel)
     : ui.view === 'notifications' ? notificationsViewHtml(m)
     : ui.view === 'strategies' ? strategiesViewHtml()
     : ui.view === 'reports' ? reports.html()
+    : ui.view === 'broker' ? broker.html()
     : accountsViewHtml(m);
   // the strategies table covers both markets, so the "no deployments in this market" note doesn't apply
   el.innerHTML = (ui.view === 'strategies' ? '' : empty || '') + (history ? posHistoryBanner(saved) : '') + html;
@@ -2298,6 +2308,7 @@ function bindControls() {
     render();
   };
   $('#btnExpandAll').addEventListener('click', () => foldAll(true));
+  $('#view').addEventListener('submit', (e) => broker.onSubmit(e));
   $('#view').addEventListener('change', (e) => {
     reports.onChange(e.target);
     if (e.target.dataset?.action === 'strat-account') {
@@ -2334,12 +2345,13 @@ function bindControls() {
   );
   document.querySelectorAll('.tab[data-view]').forEach((t) =>
     t.addEventListener('click', () => {
-      // the Reports button, pressed again, goes back to the tab shown before
-      if (t.dataset.view !== 'reports') ui.view = t.dataset.view;
-      else if (ui.view === 'reports') ui.view = viewBeforeReports;
+      // the Reports and Broker Token buttons, pressed again, go back to the tab shown before
+      const own = ['reports', 'broker'];
+      if (!own.includes(t.dataset.view)) ui.view = t.dataset.view;
+      else if (ui.view === t.dataset.view) ui.view = viewBeforeReports;
       else {
-        viewBeforeReports = ui.view;
-        ui.view = 'reports';
+        if (!own.includes(ui.view)) viewBeforeReports = ui.view;
+        ui.view = t.dataset.view;
       }
       persistUi();
       render();
@@ -2408,6 +2420,7 @@ function bindControls() {
 function handleAction(target, ev) {
   const action = target.dataset.action;
   if (reports.onAction(action, target.dataset.value)) return;
+  if (broker.onAction(action, target.dataset.value)) return;
   if (action === 'refresh-all') return requestRefresh({}, target);
   if (action === 'publish') return publishNow();
   if (action.startsWith('connect-')) {
@@ -2517,6 +2530,8 @@ const reports = createReports({
   getJSON, postJSON, hosted: () => Boolean(state?.hosted), money, moneyCompact, pct, tone, esc, int, xlsxBlob, niceTicks, barPath, showTip, hideTip, tipRow, ui, persistUi, render,
   currentMarket, depMarket, typeShown, includePaper, MARKETS,
 });
+
+const broker = createBrokerTab({ getJSON, postJSON, esc, hosted: () => Boolean(state?.hosted), stamp, render });
 
 bindControls();
 poll();

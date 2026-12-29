@@ -410,6 +410,25 @@ again corrects it, and **Remove all imported days** takes them out.
 On Vercel there is no lasting disk, so the reports there cover only what the running instance has seen, and
 there is no import.
 
+## Broker token (Finvasia / Shoonya)
+
+NSE needs a new broker token every day. The **Broker Token** tab (PC only) keeps, for each broker login, the
+Tradetron login address (`https://finvasiav4.broker.tradetron.tech/auth/<number>`), the broker user ID, password
+and the authenticator **secret key**. **Show code** checks the secret against your authenticator app;
+**Generate token now** signs in and sends the token to Tradetron.
+
+The logins are saved as plain text in `broker-logins.local.json` (ignored by Git). Anyone who reads that file can
+sign in to your broker, so keep the PC and the file to yourself.
+
+**Every day at 8:30 AM IST** `.github/workflows/broker-token.yml` does the same in GitHub Actions (GitHub may start
+it late). Put the whole file in the repository secret `TT_BROKER_LOGINS` (Settings → Secrets and variables →
+Actions), and again after every change. The workflow only runs from the default branch, so push it first; **Run
+workflow** on the Actions page tries it at once. A failed login fails the run, and GitHub emails you. Nothing is
+retried, so a wrong password can't lock the account. In a public repository GitHub switches schedules off after
+60 days without a commit.
+
+The sign-in uses the requests of Shoonya's own login page, not a published API, so a change there can break it.
+
 ## Running it on the internet (Vercel)
 
 The dashboard can also run on [Vercel](https://vercel.com), so each of you can open your page from a

@@ -20,4 +20,5 @@ __pycache__/
 .vercel/
 
 brokers.local.json
+broker-logins.local.json
 supabase.local.json

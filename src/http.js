@@ -185,7 +185,7 @@ const forwardedProto = (req) => String(req.headers['x-forwarded-proto'] || '').s
  * dashboard: the Dashboard. auth: an Auth (sign-in is on when any account has a username).
  * launchExplorer: false in tests, so "Open exports folder" opens nothing.
  */
-export function createHandler({ dashboard, config, auth, host, port, launchExplorer = true, publicServer = false }) {
+export function createHandler({ dashboard, config, auth, host, port, launchExplorer = true, publicServer = false, brokers = null }) {
   return async (req, res) => {
     const signIn = auth.enabled;
     // noPasswords (accounts.json): /u/<username>/ opens with no password, on any host. The username in the address is
@@ -331,6 +331,12 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
           const only = /^\/api\/accounts\/([^/]+)\//.exec(pathname);
           await scope.refreshDue({ accountId: only ? decodeURIComponent(only[1]) : null });
         }
+        // broker logins hold passwords: this PC only, and with sign-in on each person sees their own
+        if (pathname.startsWith('/api/broker-logins')) {
+          if (!brokers || config.hosted || publicServer) return fail(res, 400, 'Broker logins are kept on the PC only.');
+          if (signIn && !who) return fail(res, 401, 'Open your own page to use your broker logins.');
+          return await brokerApi(req, res, pathname, signIn ? who : null);
+        }
         return await api(req, res, pathname, url, scope, exportDir);
       }
 
@@ -344,6 +350,18 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       return fail(res, err.status && err.status < 500 ? err.status : 500, err.message);
     }
   };
+
+  async function brokerApi(req, res, pathname, owner) {
+    if (pathname === '/api/broker-logins' && req.method === 'GET') return sendJson(res, 200, { logins: await brokers.list(owner) });
+    if (req.method === 'POST') {
+      const body = await readBody(req);
+      if (pathname === '/api/broker-logins') return ok(res, await brokers.save(body, owner));
+      if (pathname === '/api/broker-logins/remove') return ok(res, await brokers.remove(body.id, owner));
+      if (pathname === '/api/broker-logins/code') return ok(res, await brokers.code(body.id, owner));
+      if (pathname === '/api/broker-logins/run') return ok(res, await brokers.run(body.id, owner));
+    }
+    return fail(res, 404, `No such endpoint: ${req.method} ${pathname}.`);
+  }
 
   async function api(req, res, pathname, url, dash, exportDir) {
     if (pathname === '/api/accounts' && req.method === 'GET') {

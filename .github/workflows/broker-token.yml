@@ -1,0 +1,26 @@
+name: Daily broker token
+
+on:
+  schedule:
+    # 03:00 UTC = 8:30 AM IST. GitHub may start scheduled runs late.
+    - cron: '0 3 * * *'
+  workflow_dispatch: # "Run workflow" button, to try it
+
+permissions:
+  contents: read
+
+concurrency:
+  group: broker-token
+
+jobs:
+  token:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/broker-token.js
+        env:
+          TT_BROKER_LOGINS: ${{ secrets.TT_BROKER_LOGINS }}

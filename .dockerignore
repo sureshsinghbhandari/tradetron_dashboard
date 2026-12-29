@@ -1,5 +1,6 @@
 # Never send secrets or trading data to an image build
 accounts.json
+broker-logins.local.json
 passwords.json
 notes.local.md
 .env
