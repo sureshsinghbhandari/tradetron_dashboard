@@ -5,7 +5,7 @@
  *   - Tradetron's own daily P&L of past days, which replaces what the dashboard saved for them, and
  *   - its reports export, for the orders of days before (all positions with their price and time).
  *
- * Only on this PC, only for accounts with "connect": true in accounts.json, and only the two reading tools
+ * Only on this PC, only for accounts with "connect": true in accounts.json, and only the reading tools
  * below and the export are ever called. The sign-in itself could do more (the server also offers tools that change
  * strategies), so it is held only until one read has succeeded, then revoked and forgotten; what was read stays.
  */
@@ -23,7 +23,8 @@ const ORDERS_TOOL = 'tt_get_strategy_notifications';
 const PNL_TOOL = 'tt_strategy_performance';
 const EXPORT_TOOL = 'tt_export_reports';
 const EXPORT_LINK = 'https://mcp.tradetron.tech/exports/';
-const ALLOWED = new Set([ORDERS_TOOL, PNL_TOOL, EXPORT_TOOL]);
+const LIST_TOOL = 'tt_get_my_deployed_strategies';
+const ALLOWED = new Set([ORDERS_TOOL, PNL_TOOL, EXPORT_TOOL, LIST_TOOL]);
 
 const b64 = (buf) => buf.toString('base64url');
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -33,6 +34,16 @@ async function json(url, options) {
   const text = await res.text();
   if (!res.ok) throw Object.assign(new Error(`Tradetron's sign-in answered ${res.status}: ${text.slice(0, 200)}`), { signedOut: /invalid_grant/.test(text) });
   return JSON.parse(text);
+}
+
+/** Who signed in, as Tradetron's sign-in names them; null if it does not say. */
+function loginOf(idToken) {
+  try {
+    const claims = JSON.parse(Buffer.from(idToken.split('.')[1], 'base64url').toString('utf8'));
+    return claims.email || claims.preferred_username || null;
+  } catch {
+    return null;
+  }
 }
 
 const tokenRequest = (params) =>
@@ -353,7 +364,16 @@ export class Connect {
         refused = { id: d.id, message: err.message };
       }
     }
-    if (refused) throw fail(`That Tradetron login does not have this account's strategy ${refused.id}, so it was not kept. Sign in with this account. (${refused.message})`);
+    if (refused) {
+      // a second opinion: the login's own list of deployments, which also says what it does have
+      const listed = await mcp.call(LIST_TOOL, {}).then(JSON.stringify, () => null);
+      const ids = current.map((d) => String(d.id));
+      if (!ids.some((id) => new RegExp(`(?<!\\d)${id}(?!\\d)`).test(listed || ''))) {
+        const who = loginOf(tokens.id_token);
+        const saw = listed === null ? '' : ` Tradetron's strategy list for that login has none of ${ids.join(', ')}.`;
+        throw fail(`${who ? `You signed in as ${who}. ` : ''}That Tradetron login does not have this account's strategy ${refused.id}, so it was not kept. Sign in with this account.${saw} (${refused.message})`);
+      }
+    }
     this.saved[wanted.accountId] = { clientId: wanted.clientId, refreshToken: tokens.refresh_token, connectedAt: new Date().toISOString() };
     await this.persist();
     Object.assign(this.state(wanted.accountId), { error: null, lastSync: 0, reportedOn: null });
