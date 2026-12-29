@@ -30,7 +30,7 @@ export async function cloudSettings(root) {
   return /^(https:\/\/|http:\/\/127\.0\.0\.1:)/.test(url) && key ? { url, key } : null;
 }
 
-async function call({ url, key }, query, { method = 'GET', body, headers = {}, fetchImpl = fetch } = {}) {
+export async function callCloud({ url, key }, query, { method = 'GET', body, headers = {}, fetchImpl = fetch } = {}) {
   const res = await fetchImpl(`${url}/${TABLE}${query}`, {
     method,
     body,
@@ -127,7 +127,7 @@ export class Publisher {
     let sent = 0;
     const send = async () => {
       if (!batch.length) return;
-      await call(this.settings, '?on_conflict=path', {
+      await callCloud(this.settings, '?on_conflict=path', {
         method: 'POST',
         fetchImpl: this.fetchImpl,
         headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -161,7 +161,7 @@ export class Publisher {
 
 /** The time of the newest published row, or '' when nothing is published. */
 export async function newestPublished(settings, { fetchImpl = fetch } = {}) {
-  const rows = await (await call(settings, '?select=updated_at&order=updated_at.desc&limit=1', { fetchImpl })).json();
+  const rows = await (await callCloud(settings, '?select=updated_at&order=updated_at.desc&limit=1', { fetchImpl })).json();
   return rows[0]?.updated_at || '';
 }
 
@@ -169,7 +169,7 @@ export async function newestPublished(settings, { fetchImpl = fetch } = {}) {
 export async function pullPublished(settings, dataDir, { fetchImpl = fetch } = {}) {
   let count = 0;
   for (let offset = 0; ; offset += PAGE) {
-    const rows = await (await call(settings, `?select=path,content&order=path&limit=${PAGE}&offset=${offset}`, { fetchImpl })).json();
+    const rows = await (await callCloud(settings, `?select=path,content&order=path&limit=${PAGE}&offset=${offset}`, { fetchImpl })).json();
     for (const { path: file, content } of rows) {
       if (!ALLOWED.test(file)) continue;
       const to = path.join(dataDir, file);

@@ -23,4 +23,6 @@ jobs:
           node-version: 22
       - run: node scripts/broker-token.js
         env:
-          TT_BROKER_LOGINS: ${{ secrets.TT_BROKER_LOGINS }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          TT_BROKER_KEY: ${{ secrets.TT_BROKER_KEY }}

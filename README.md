@@ -417,15 +417,18 @@ Tradetron login address (`https://finvasiav4.broker.tradetron.tech/auth/<number>
 and the authenticator **secret key**. **Show code** checks the secret against your authenticator app;
 **Generate token now** signs in and sends the token to Tradetron.
 
-The logins are saved as plain text in `broker-logins.local.json` (ignored by Git). Anyone who reads that file can
-sign in to your broker, so keep the PC and the file to yourself.
+**Where they are saved.** With Supabase set up (`supabase.local.json`, see below), the logins are one
+AES-encrypted row in the dashboard's Supabase table, locked with `broker-key.local` (made on first use). Without it
+they are plain text in `broker-logins.local.json`. Both files are ignored by Git. Keep a copy of `broker-key.local`:
+without it the logins have to be typed again.
 
-**Every day at 8:30 AM IST** `.github/workflows/broker-token.yml` does the same in GitHub Actions (GitHub may start
-it late). Put the whole file in the repository secret `TT_BROKER_LOGINS` (Settings → Secrets and variables →
-Actions), and again after every change. The workflow only runs from the default branch, so push it first; **Run
-workflow** on the Actions page tries it at once. A failed login fails the run, and GitHub emails you. Nothing is
-retried, so a wrong password can't lock the account. In a public repository GitHub switches schedules off after
-60 days without a commit.
+**Every day at 8:30 AM IST** `.github/workflows/broker-token.yml` signs in every saved login (GitHub may start it
+late). One-time setup, under the repository's Settings → Secrets and variables → Actions: `SUPABASE_URL`,
+`SUPABASE_SECRET_KEY` and `TT_BROKER_KEY` (the text of `broker-key.local`). After that, a login added or changed in
+the tab is picked up by itself. The workflow only runs from the default branch, so push it first; **Run workflow**
+on the Actions page tries it at once. A failed login fails the run, and GitHub emails you. Nothing is retried, so a
+wrong password can't lock the account. In a public repository GitHub switches schedules off after 60 days without
+a commit.
 
 The sign-in uses the requests of Shoonya's own login page, not a published API, so a change there can break it.
 

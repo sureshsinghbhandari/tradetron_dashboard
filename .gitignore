@@ -21,4 +21,5 @@ __pycache__/
 
 brokers.local.json
 broker-logins.local.json
+broker-key.local
 supabase.local.json

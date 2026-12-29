@@ -352,7 +352,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
   };
 
   async function brokerApi(req, res, pathname, owner) {
-    if (pathname === '/api/broker-logins' && req.method === 'GET') return sendJson(res, 200, { logins: await brokers.list(owner) });
+    if (pathname === '/api/broker-logins' && req.method === 'GET') return sendJson(res, 200, { logins: await brokers.list(owner), online: brokers.online });
     if (req.method === 'POST') {
       const body = await readBody(req);
       if (pathname === '/api/broker-logins') return ok(res, await brokers.save(body, owner));

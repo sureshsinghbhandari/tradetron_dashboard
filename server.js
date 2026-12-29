@@ -2,7 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { loadConfig, ROOT } from './src/config.js';
 import { Auth } from './src/auth.js';
-import { BrokerLogins } from './src/broker-login.js';
+import { brokerKey, BrokerLogins, cloudSource, fileSource } from './src/broker-login.js';
 import { cloudSettings, Publisher } from './src/cloud.js';
 import { Connect } from './src/connect.js';
 import { Dashboard } from './src/dashboard.js';
@@ -85,7 +85,16 @@ if (publicServer) {
   for (const u of auth.users) if (!auth.hasPassword(u)) console.warn(`${u} has no password yet, so that page can't be opened.`);
 }
 // the Broker Token tab: this PC only (in the demo, kept in memory and signing in nowhere)
-const brokers = publicServer ? null : new BrokerLogins(demo ? { canRun: false } : { file: path.join(ROOT, 'broker-logins.local.json') });
+let brokers = null;
+if (demo) brokers = new BrokerLogins({ canRun: false });
+else if (!publicServer) {
+  const file = fileSource(path.join(ROOT, 'broker-logins.local.json'));
+  // with Supabase set up, they are kept there (encrypted), where the daily GitHub run reads them
+  const settings = await cloudSettings(ROOT);
+  brokers = settings
+    ? new BrokerLogins({ source: cloudSource({ settings, key: await brokerKey(path.join(ROOT, 'broker-key.local')) }), earlier: file, online: true })
+    : new BrokerLogins({ source: file });
+}
 const server = http.createServer(createHandler({ dashboard, config, auth, host, port, publicServer, brokers }));
 
 // Claim the port before collecting anything, so a second copy never polls Tradetron or writes to data/.

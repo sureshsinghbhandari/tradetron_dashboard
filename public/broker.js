@@ -3,6 +3,7 @@
 
 export function createBrokerTab({ getJSON, postJSON, esc, hosted, stamp: when, render }) {
   let data = null;
+  let online = false;
   let stamp = 0;
   let loading = false;
   let asked = 0;
@@ -23,7 +24,8 @@ export function createBrokerTab({ getJSON, postJSON, esc, hosted, stamp: when, r
     getJSON('api/broker-logins')
       .then((body) => {
         const next = body.logins;
-        const same = JSON.stringify(next) === JSON.stringify(data);
+        const same = JSON.stringify(next) === JSON.stringify(data) && online === body.online;
+        online = body.online;
         data = next;
         if (!same) changed();
       })
@@ -59,7 +61,7 @@ export function createBrokerTab({ getJSON, postJSON, esc, hosted, stamp: when, r
     const running = busy.has(l.id) || l.running;
     const last = l.lastRun
       ? `<p class="broker-last ${l.lastRun.ok ? 'ok' : 'bad'}"><b>${l.lastRun.ok ? 'Token sent' : 'Failed'}</b> ${esc(when(l.lastRun.at))}. ${esc(l.lastRun.message)}</p>`
-      : '<p class="broker-last muted">Not run from this PC yet.</p>';
+      : '<p class="broker-last muted">Not run yet.</p>';
     const id = esc(l.id);
     return `<div class="card broker-card">
       <div class="broker-head"><b>${esc(l.name)}</b> <span class="muted">${esc(l.userId)}</span></div>
@@ -84,11 +86,23 @@ export function createBrokerTab({ getJSON, postJSON, esc, hosted, stamp: when, r
       ${note ? `<div class="notice info"><span class="icon">i</span><div>${esc(note)}</div></div>` : ''}
       ${data.map(card).join('')}
       ${editing === 'new' ? `<div class="card broker-card">${form({})}</div>` : '<div><button class="btn" type="button" data-action="broker-add">Add broker login</button></div>'}
-      <div class="card broker-card">
-        <b>Daily at 8:30 AM IST (GitHub Actions)</b>
-        <p class="muted">The logins are saved in <code>broker-logins.local.json</code> on this PC, which Git ignores. The daily run reads its own copy: after adding or changing a login, copy the file and paste it into the repository's <b>Settings → Secrets and variables → Actions</b> as <code>TT_BROKER_LOGINS</code>.</p>
-        <pre>Get-Content broker-logins.local.json -Raw | Set-Clipboard</pre>
-      </div>
+      ${daily()}
+    </div>`;
+  }
+
+  function daily() {
+    const title = '<b>Daily at 8:30 AM IST (GitHub Actions)</b>';
+    if (online) {
+      return `<div class="card broker-card">${title}
+        <p>Logins are saved encrypted in your Supabase, where the daily run reads them: <b>adding or changing one needs nothing else</b>.</p>
+        <details><summary class="muted">One-time GitHub setup</summary>
+          <p class="muted">In the repository, under <b>Settings → Secrets and variables → Actions</b>, add <code>SUPABASE_URL</code> and <code>SUPABASE_SECRET_KEY</code> (both from <code>supabase.local.json</code>) and <code>TT_BROKER_KEY</code>, copied with:</p>
+          <pre>Get-Content broker-key.local | Set-Clipboard</pre>
+        </details>
+      </div>`;
+    }
+    return `<div class="card broker-card">${title}
+      <p>Not set up yet: logins are saved on this PC only. Put your Supabase project's address and secret key in <code>supabase.local.json</code>, then restart the dashboard. Logins you have already added move there by themselves.</p>
     </div>`;
   }
 

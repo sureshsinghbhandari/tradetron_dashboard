@@ -9,9 +9,10 @@
  * These are the login page's own requests, not a published API, so Shoonya may change them.
  * The password and authenticator secret are only ever sent to api.shoonya.com, and are never logged.
  */
-import { createHash, createHmac, randomUUID } from 'node:crypto';
-import { mkdir, readFile } from 'node:fs/promises';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { callCloud } from './cloud.js';
 import { writeFileAtomic } from './notifications.js';
 
 const SHOONYA = 'https://api.shoonya.com';
@@ -178,17 +179,96 @@ export async function generateToken(login, { fetchImpl = fetch, now = () => Date
   throw new Error('Too many redirects on the way back to Tradetron.');
 }
 
-/* ---------- the saved logins: broker-logins.local.json (this PC) or the TT_BROKER_LOGINS setting */
+/* ---------- where the saved logins live */
 
 export const parseLogins = (text) => {
   const parsed = JSON.parse(text);
   return Array.isArray(parsed?.logins) ? parsed.logins : [];
 };
 
+/** broker-logins.local.json on this PC, as plain text. read(): null when there is none yet. */
+export function fileSource(file) {
+  return {
+    async read() {
+      try {
+        return parseLogins(await readFile(file, 'utf8'));
+      } catch (err) {
+        if (err.code === 'ENOENT') return null;
+        // never the parser's own message: it can quote the text, passwords included
+        throw new Error(`${path.basename(file)} can't be read: ${err.code || 'it is not valid JSON'}`);
+      }
+    },
+    async write(logins) {
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFileAtomic(file, JSON.stringify({ logins }, null, 2) + '\n');
+    },
+    remove: () => rm(file, { force: true }),
+  };
+}
+
+/** The key that locks the online copy: TT_BROKER_KEY, else broker-key.local, made on first use. */
+export async function brokerKey(file, env = process.env.TT_BROKER_KEY) {
+  if (env?.trim()) return env.trim();
+  try {
+    return (await readFile(file, 'utf8')).trim();
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  const key = randomBytes(32).toString('base64url');
+  await writeFile(file, key + '\n', { flag: 'wx' });
+  return key;
+}
+
+const ROW = 'broker-logins.enc'; // the website's download skips it (see ALLOWED in cloud.js)
+const cipherKey = (key) => createHash('sha256').update(`broker-logins\n${key}`).digest();
+
+export function seal(logins, key) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', cipherKey(key), iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify({ logins }), 'utf8'), cipher.final()]);
+  return { v: 1, iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), data: data.toString('base64') };
+}
+
+export function unseal(box, key) {
+  try {
+    const open = createDecipheriv('aes-256-gcm', cipherKey(key), Buffer.from(box.iv, 'base64'));
+    open.setAuthTag(Buffer.from(box.tag, 'base64'));
+    return parseLogins(Buffer.concat([open.update(Buffer.from(box.data, 'base64')), open.final()]).toString('utf8'));
+  } catch {
+    throw new Error('The saved broker logins can\'t be unlocked: TT_BROKER_KEY is not the key they were saved with.');
+  }
+}
+
+/** One encrypted row in the Supabase table the dashboard already uses, so the daily run reads what the page saved. */
+export function cloudSource({ settings, key, fetchImpl = fetch }) {
+  return {
+    async read() {
+      const rows = await (await callCloud(settings, `?select=content&path=eq.${ROW}`, { fetchImpl })).json();
+      return rows.length ? unseal(rows[0].content, key) : null;
+    },
+    async write(logins) {
+      await callCloud(settings, '?on_conflict=path', {
+        method: 'POST',
+        fetchImpl,
+        headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+        // an old date, so the website does not take a change here for newly published data
+        body: JSON.stringify([{ path: ROW, updated_at: '1970-01-01T00:00:00Z', content: seal(logins, key) }]),
+      });
+    },
+  };
+}
+
+/* ---------- the saved logins */
+
 export class BrokerLogins {
-  /** file: null keeps them in memory (demo). canRun: false in the demo, which signs in nowhere. */
-  constructor({ file = null, canRun = true, run = generateToken } = {}) {
-    this.file = file;
+  /**
+   * source: where they are kept (none: in memory, as in the demo). earlier: a file whose logins move to
+   * source the first time it is empty. canRun: false in the demo, which signs in nowhere.
+   */
+  constructor({ source = null, earlier = null, online = false, canRun = true, run = generateToken } = {}) {
+    this.source = source;
+    this.earlier = earlier;
+    this.online = online;
     this.canRun = canRun;
     this.generate = run;
     this.logins = [];
@@ -196,27 +276,27 @@ export class BrokerLogins {
     this.queue = Promise.resolve();
   }
 
-  /** Read every time, so an edit of the file, or a run of scripts/broker-token.js, shows. */
+  /** Read every time, so what the daily run or another copy saved shows. */
   async load() {
-    if (!this.file) return this.logins;
-    try {
-      this.logins = parseLogins(await readFile(this.file, 'utf8'));
-    } catch (err) {
-      if (err.code !== 'ENOENT') throw new Error(`${path.basename(this.file)} can't be read: ${err.code || 'it is not valid JSON'}`);
-      this.logins = [];
+    if (!this.source) return this.logins;
+    let found = await this.source.read();
+    if (found === null && this.earlier) {
+      found = await this.earlier.read();
+      if (found) {
+        await this.source.write(found);
+        await this.earlier.remove(); // no plain-text copy left behind
+      }
     }
+    this.logins = found || [];
     return this.logins;
   }
 
-  /** One change at a time, on what is in the file now. */
+  /** One change at a time, on what is saved now. */
   change(fn) {
     const done = this.queue.then(async () => {
       await this.load();
       const out = fn(this.logins);
-      if (this.file) {
-        await mkdir(path.dirname(this.file), { recursive: true });
-        await writeFileAtomic(this.file, JSON.stringify({ logins: this.logins }, null, 2) + '\n');
-      }
+      await this.source?.write(this.logins);
       return out;
     });
     this.queue = done.catch(() => {});
