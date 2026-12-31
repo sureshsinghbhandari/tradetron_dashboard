@@ -446,6 +446,18 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       return ok(res, { ...dash.connect.status(id), ...(connecting[2] === 'disconnect' ? { url: SIGN_OUT } : {}) });
     }
     // External / shared strategy SIDs: fetch data via Connect OAuth token
+    // External / shared strategy SIDs
+    const extSidCookie = /^\/api\/accounts\/([^/]+)\/external-sids\/cookie$/.exec(pathname);
+    if (extSidCookie && sidFetcher && req.method === 'POST') {
+      const accountId = decodeURIComponent(extSidCookie[1]);
+      if (!dash.findWorker(accountId)) return fail(res, 404, 'No such account.');
+      if (config.hosted || publicServer) return fail(res, 400, 'External SIDs are on this PC only.');
+      const body = await readBody(req, 100_000);
+      if (!body.cookie) return fail(res, 400, 'Send { cookie: "..." }');
+      await sidFetcher.saveCookie(accountId, body.cookie);
+      return ok(res, { saved: true });
+    }
+
     const extSid = /^\/api\/accounts\/([^/]+)\/external-sids(?:\/(\d+)(?:\/(fetch|counters|counter\/(\d+)))?)?$/.exec(pathname);
     if (extSid && sidFetcher) {
       const accountId = decodeURIComponent(extSid[1]);
@@ -455,11 +467,12 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       const sub = extSid[3];
       const counterArg = extSid[4];
 
-      // GET  /api/accounts/:id/external-sids  → list all SIDs with summaries
+      // GET  /api/accounts/:id/external-sids  → list all SIDs with summaries + cookie status
       if (!sid && req.method === 'GET') {
         const sids = await sidFetcher.getSids(accountId);
         const list = await Promise.all(sids.map((s) => sidFetcher.summary(accountId, s)));
-        return ok(res, { sids: list });
+        const hasCookie = await sidFetcher.hasCookie(accountId);
+        return ok(res, { sids: list, hasCookie });
       }
 
       // POST /api/accounts/:id/external-sids  { sid }  → add a SID
@@ -481,13 +494,11 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         return ok(res, s);
       }
 
-      // POST /api/accounts/:id/external-sids/:sid/fetch → trigger background fetch
+      // POST /api/accounts/:id/external-sids/:sid/fetch → trigger background fetch (uses stored cookie)
       if (sid && sub === 'fetch' && req.method === 'POST') {
-        if (!dash.connect || !dash.connectable(accountId)) return fail(res, 400, 'This account needs "connect": true in accounts.json to fetch external SIDs.');
-        if (!dash.connect.status(accountId).connected) return fail(res, 400, 'Not signed in. Click "Connect account" first, then Fetch.');
         const st = sidFetcher.getState(accountId, sid);
         if (st.fetching) return ok(res, { queued: false, message: 'Already fetching.' });
-        sidFetcher.fetchSid(accountId, sid, () => dash.connect.token(accountId)).catch(() => {});
+        sidFetcher.fetchSid(accountId, sid).catch(() => {});
         return ok(res, { queued: true });
       }
 

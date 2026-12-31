@@ -272,6 +272,9 @@ a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items
 .ext-sid-id { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .ext-sid-name { font-size: 13px; }
 .ext-sid-progress { font-size: 11px; font-style: italic; }
+.ext-sid-cookie-form { margin: 6px 0 8px; padding: 8px 10px; background: var(--surface-2); border-radius: 8px; border: 1px solid var(--border); }
+.ext-sid-cookie-hint { font-size: 11px; color: var(--ink-2); margin-bottom: 4px; }
+.ext-sid-cookie-input { width: 100%; font: 11px/1.4 monospace; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); resize: vertical; box-sizing: border-box; }
 
 .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; background: var(--surface-3); color: var(--ink); white-space: nowrap; }
 .pill .sym { font-size: 10px; }
