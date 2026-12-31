@@ -88,6 +88,76 @@ function persistUi() {
 let state = null;
 let autoPaper = false;
 let autoMarket = 'US';
+
+/* ---------- External / shared strategy SIDs per account ---------- */
+// accountId -> { sids: [{sid, name, maxCounter, instruments, fetchedCounters, fetchedUpTo, fetchedAt, fetching, progress, error}], addOpen: false, loadedAt: 0 }
+const extSidState = new Map();
+let extSidPollTimer = null;
+
+async function loadExtSids(accountId) {
+  try {
+    const r = await fetch(`/api/accounts/${encodeURIComponent(accountId)}/external-sids`);
+    if (!r.ok) return; // not supported (hosted or no sidFetcher)
+    const data = await r.json();
+    const prev = extSidState.get(accountId) || { addOpen: false, addValue: '' };
+    extSidState.set(accountId, { ...prev, sids: data.data?.sids || [], loadedAt: Date.now() });
+    scheduleExtSidPoll();
+    render();
+  } catch { /* ignore */ }
+}
+
+/** If any SID is currently fetching, poll frequently; otherwise cancel. */
+function scheduleExtSidPoll() {
+  const anyFetching = [...extSidState.values()].some((s) => s.sids?.some((x) => x.fetching));
+  if (anyFetching && !extSidPollTimer) {
+    extSidPollTimer = setInterval(async () => {
+      for (const [id, s] of extSidState) {
+        if (s.sids?.some((x) => x.fetching)) await loadExtSids(id);
+      }
+    }, 2000);
+  } else if (!anyFetching && extSidPollTimer) {
+    clearInterval(extSidPollTimer);
+    extSidPollTimer = null;
+  }
+}
+
+function externalSidsHtml(a) {
+  if (state?.hosted) return '';
+  const s = extSidState.get(a.id);
+  if (!s || (Date.now() - (s.loadedAt || 0) > 60_000 && !s.sids?.some((x) => x.fetching))) {
+    // trigger a load (or background refresh) – update loadedAt first to prevent repeated triggers
+    extSidState.set(a.id, { addOpen: false, ...s, loadedAt: Date.now() });
+    loadExtSids(a.id);
+    if (!s) return ''; // first load: nothing yet
+    // stale refresh: continue rendering current sids below
+  }
+  const { sids = [], addOpen } = s;
+
+  const rows = sids.map((x) => {
+    const name = x.name ? `<span class="ext-sid-name">${esc(x.name)}</span>` : '';
+    const counters = x.maxCounter
+      ? `<span class="dim">${x.fetchedCounters} / ${x.maxCounter - 5} counters</span>`
+      : '';
+    const progress = x.fetching && x.progress ? `<span class="dim ext-sid-progress">${esc(x.progress)}</span>` : '';
+    const err = x.error ? `<span class="neg" title="${esc(x.error)}">Error</span>` : '';
+    const fetchBtn = `<button class="btn small" type="button" data-action="ext-sid-fetch" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" ${x.fetching ? 'disabled' : ''}>${x.fetching ? 'Fetching…' : 'Fetch'}</button>`;
+    const removeBtn = `<button class="btn small ghost" type="button" data-action="ext-sid-remove" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" title="Remove SID ${esc(x.sid)}" style="padding:1px 6px">×</button>`;
+    return `<div class="ext-sid-row">${removeBtn}<span class="ext-sid-id">SID ${esc(x.sid)}</span>${name}${counters}${progress}${err}${fetchBtn}</div>`;
+  }).join('');
+
+  const addForm = addOpen
+    ? `<form class="ext-sid-add-form" data-action="ext-sid-submit" data-account="${esc(a.id)}">
+        <input type="number" class="ext-sid-input" placeholder="SID number" min="1" step="1" data-account="${esc(a.id)}" required>
+        <button class="btn small" type="submit">Add</button>
+        <button class="btn small ghost" type="button" data-action="ext-sid-cancel" data-account="${esc(a.id)}">Cancel</button>
+      </form>`
+    : `<button class="btn small ghost" type="button" data-action="ext-sid-open-add" data-account="${esc(a.id)}">+ Add external SID</button>`;
+
+  return `<div class="ext-sids-section">
+    <div class="ext-sids-head"><span class="ext-sids-title">External strategies</span>${addForm}</div>
+    ${rows}
+  </div>`;
+}
 let lastModel = null;
 /* All positions of an earlier day: what this computer saved that day (Tradetron no longer lists closed positions of a past day). */
 let viewBeforeReports = 'accounts';
@@ -1399,7 +1469,7 @@ function accountsViewHtml(m) {
       const foot = a.listAt
         ? `<div class="legs-foot account-foot"><span>Strategies listed ${clock(a.listAt)} · a strategy deployed since then shows up at the next scheduled read, or here</span><button class="btn small" type="button" data-action="refresh-account" data-account="${esc(a.id)}">Refresh account</button></div>`
         : '';
-      body = `<div class="account-body">${notices}${table}${foot}${hiddenPaper ? `<p class="caption" style="margin-top:8px">${hiddenPaper} paper deployment${hiddenPaper === 1 ? '' : 's'} hidden.</p>` : ''}</div>`;
+      body = `<div class="account-body">${notices}${table}${foot}${hiddenPaper ? `<p class="caption" style="margin-top:8px">${hiddenPaper} paper deployment${hiddenPaper === 1 ? '' : 's'} hidden.</p>` : ''}${externalSidsHtml(a)}</div>`;
     }
 
     return `<article class="card account${a.connect?.connected || fetchedToday(a.connect) ? ' signed-in' : ''}">
@@ -2309,7 +2379,26 @@ function bindControls() {
     render();
   };
   $('#btnExpandAll').addEventListener('click', () => foldAll(true));
-  $('#view').addEventListener('submit', (e) => broker.onSubmit(e));
+  $('#view').addEventListener('submit', (e) => {
+    broker.onSubmit(e);
+    // External SID add form
+    const form = e.target.closest('[data-action="ext-sid-submit"]');
+    if (form) {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = form.dataset.account;
+      const input = form.querySelector('.ext-sid-input');
+      const sid = input?.value?.trim();
+      if (!sid) return;
+      postJSON(`/api/accounts/${encodeURIComponent(id)}/external-sids`, { sid })
+        .then(() => {
+          const s = extSidState.get(id);
+          if (s) extSidState.set(id, { ...s, addOpen: false });
+          return loadExtSids(id);
+        })
+        .catch((err) => alert(`Could not add SID: ${err.message}`));
+    }
+  });
   $('#view').addEventListener('change', (e) => {
     reports.onChange(e.target);
     if (e.target.dataset?.action === 'strat-account') {
@@ -2531,6 +2620,40 @@ function handleAction(target, ev) {
   if (action === 'notif-import') return openImportDialog();
   if (action === 'import-close') return $('#importDialog').close();
   if (action === 'import-run') return runImport(target);
+
+  /* External SID actions */
+  if (action === 'ext-sid-open-add') {
+    const id = target.dataset.account;
+    const s = extSidState.get(id) || { sids: [], loadedAt: 0 };
+    extSidState.set(id, { ...s, addOpen: true });
+    render();
+    return;
+  }
+  if (action === 'ext-sid-cancel') {
+    const id = target.dataset.account;
+    const s = extSidState.get(id);
+    if (s) extSidState.set(id, { ...s, addOpen: false });
+    render();
+    return;
+  }
+  if (action === 'ext-sid-remove') {
+    ev.stopPropagation();
+    const { account: id, sid } = target.dataset;
+    fetch(`/api/accounts/${encodeURIComponent(id)}/external-sids/${encodeURIComponent(sid)}`, { method: 'DELETE' })
+      .then((r) => r.ok ? loadExtSids(id) : r.json().then((j) => { throw new Error(j.error || `HTTP ${r.status}`); }))
+      .catch((err) => alert(`Could not remove SID: ${err.message}`));
+    return;
+  }
+  if (action === 'ext-sid-fetch') {
+    ev.stopPropagation();
+    const { account: id, sid } = target.dataset;
+    target.disabled = true;
+    postJSON(`/api/accounts/${encodeURIComponent(id)}/external-sids/${encodeURIComponent(sid)}/fetch`, {})
+      .then(() => { setTimeout(() => loadExtSids(id), 1000); })
+      .catch((err) => alert(`Could not start fetch: ${err.message}`))
+      .finally(() => { target.disabled = false; });
+    return;
+  }
 }
 
 const reports = createReports({

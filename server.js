@@ -8,6 +8,7 @@ import { Connect } from './src/connect.js';
 import { Dashboard } from './src/dashboard.js';
 import { DemoMarket, DEMO_PASSWORD } from './src/demo.js';
 import { createHandler } from './src/http.js';
+import { SidFetcher } from './src/sid-fetch.js';
 import { createTradetronClient } from './src/tradetron.js';
 import { loadQuoteService, parseOption, QuoteService } from './src/quotes.js';
 
@@ -95,7 +96,8 @@ else if (!publicServer) {
     ? new BrokerLogins({ source: cloudSource({ settings, key: await brokerKey(path.join(ROOT, 'broker-key.local')) }), earlier: file, online: true })
     : new BrokerLogins({ source: file });
 }
-const server = http.createServer(createHandler({ dashboard, config, auth, host, port, publicServer, brokers }));
+const sidFetcher = new SidFetcher({ dir: config.dataDir || path.join(ROOT, 'data') });
+const server = http.createServer(createHandler({ dashboard, config, auth, host, port, publicServer, brokers, sidFetcher }));
 
 // Claim the port before collecting anything, so a second copy never polls Tradetron or writes to data/.
 const where = `http://${host === '0.0.0.0' ? 'localhost' : host}:${port}`;

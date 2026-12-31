@@ -1,0 +1,254 @@
+/**
+ * Fetches deployment data from Tradetron's main website API for external/shared strategy SIDs.
+ * Uses the Connect OAuth token (Bearer) to authenticate.
+ *
+ * Data layout under dataDir/sid-data/:
+ *   <accountId>/sids.json                      – list of tracked SIDs for this account
+ *   <accountId>/<sid>/info.json                – deployment info incl. max_run_counter
+ *   <accountId>/<sid>/counter-<n>.json         – position data for counter n
+ */
+import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { writeFileAtomic } from './notifications.js';
+
+const TT_API = 'https://tradetron.tech/api';
+
+/** GET a Tradetron API endpoint with a Bearer token. */
+async function ttGet(url, token) {
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`${res.status}: ${text.slice(0, 150)}`);
+  }
+  return res.json();
+}
+
+/** Sleep ms milliseconds (for light rate-limiting between counter fetches). */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export class SidFetcher {
+  constructor({ dir }) {
+    this.baseDir = path.join(dir, 'sid-data');
+    /** accountId/sid -> { fetching, error, fetchedAt, progress } */
+    this.state = new Map();
+  }
+
+  _accountDir(accountId) {
+    return path.join(this.baseDir, accountId);
+  }
+  _sidDir(accountId, sid) {
+    return path.join(this.baseDir, accountId, String(sid));
+  }
+  _sidsFile(accountId) {
+    return path.join(this._accountDir(accountId), 'sids.json');
+  }
+  _infoFile(accountId, sid) {
+    return path.join(this._sidDir(accountId, sid), 'info.json');
+  }
+  _counterFile(accountId, sid, counter) {
+    return path.join(this._sidDir(accountId, sid), `counter-${counter}.json`);
+  }
+
+  _key(accountId, sid) {
+    return `${accountId}/${sid}`;
+  }
+
+  /* ---- SID list management ---- */
+
+  async getSids(accountId) {
+    try {
+      const data = JSON.parse(await readFile(this._sidsFile(accountId), 'utf8'));
+      return (data.sids || []).map(String);
+    } catch {
+      return [];
+    }
+  }
+
+  async _writeSids(accountId, sids) {
+    await mkdir(this._accountDir(accountId), { recursive: true });
+    await writeFileAtomic(this._sidsFile(accountId), JSON.stringify({ sids: sids.map(String) }));
+  }
+
+  async addSid(accountId, sid) {
+    const existing = await this.getSids(accountId);
+    const str = String(sid).trim();
+    if (!str || !/^\d+$/.test(str)) throw Object.assign(new Error('SID must be a number.'), { status: 400 });
+    if (!existing.includes(str)) await this._writeSids(accountId, [...existing, str]);
+    return str;
+  }
+
+  async removeSid(accountId, sid) {
+    const existing = await this.getSids(accountId);
+    await this._writeSids(accountId, existing.filter((s) => s !== String(sid)));
+    // clean up data for this SID
+    try {
+      await rm(this._sidDir(accountId, sid), { recursive: true, force: true });
+    } catch { /* ignore */ }
+    this.state.delete(this._key(accountId, sid));
+  }
+
+  /* ---- Info / data loading ---- */
+
+  async getInfo(accountId, sid) {
+    try {
+      return JSON.parse(await readFile(this._infoFile(accountId, sid), 'utf8'));
+    } catch {
+      return null;
+    }
+  }
+
+  async getFetchedCounters(accountId, sid) {
+    try {
+      const files = await readdir(this._sidDir(accountId, sid));
+      return files
+        .filter((f) => f.startsWith('counter-') && f.endsWith('.json'))
+        .map((f) => Number(f.slice(8, -5)))
+        .filter((n) => !Number.isNaN(n))
+        .sort((a, b) => a - b);
+    } catch {
+      return [];
+    }
+  }
+
+  async getCounterData(accountId, sid, counter) {
+    try {
+      return JSON.parse(await readFile(this._counterFile(accountId, sid, counter), 'utf8'));
+    } catch {
+      return null;
+    }
+  }
+
+  /* ---- Status ---- */
+
+  getState(accountId, sid) {
+    return this.state.get(this._key(accountId, sid)) || { fetching: false, error: null, fetchedAt: null, progress: null };
+  }
+
+  /** Summary of one SID for the API / frontend. */
+  async summary(accountId, sid) {
+    const info = await this.getInfo(accountId, sid);
+    const counters = await this.getFetchedCounters(accountId, sid);
+    const st = this.getState(accountId, sid);
+    return {
+      sid: String(sid),
+      name: info?.name || info?.strategy_name || null,
+      maxCounter: info?.max_run_counter ?? null,
+      instruments: extractInstruments(info),
+      fetchedCounters: counters.length,
+      fetchedUpTo: counters.length ? counters[counters.length - 1] : 0,
+      fetchedAt: info?._fetchedAt || null,
+      fetching: st.fetching,
+      progress: st.progress,
+      error: st.error,
+    };
+  }
+
+  /* ---- Fetch ---- */
+
+  /**
+   * Fetch info and all new counter data for a SID.
+   * getToken: async () => string (the Connect OAuth access token for this account)
+   * This runs in the background; call summary() to check progress.
+   */
+  async fetchSid(accountId, sid, getToken) {
+    const key = this._key(accountId, sid);
+    if (this.state.get(key)?.fetching) return; // already running
+    this.state.set(key, { fetching: true, error: null, fetchedAt: null, progress: 'Getting deployment info…' });
+
+    // run in the background, do not await
+    this._doFetch(accountId, sid, key, getToken).catch((err) => {
+      this.state.set(key, { fetching: false, error: err.message, fetchedAt: null, progress: null });
+    });
+  }
+
+  async _doFetch(accountId, sid, key, getToken) {
+    try {
+      const token = await getToken();
+      const sidDir = this._sidDir(accountId, sid);
+      await mkdir(sidDir, { recursive: true });
+
+      // 1. Get deployment info (max_run_counter, name, instruments, …)
+      const info = await ttGet(`${TT_API}/deployments/${sid}`, token);
+      await writeFileAtomic(
+        this._infoFile(accountId, sid),
+        JSON.stringify({ ...info, _fetchedAt: new Date().toISOString() }, null, 1),
+      );
+
+      const maxCounter = info.max_run_counter;
+      if (!maxCounter || maxCounter <= 0) {
+        this.state.set(key, { fetching: false, error: null, fetchedAt: new Date().toISOString(), progress: null });
+        return;
+      }
+
+      // 2. Decide which counters to fetch: skip the last 5 (may be incomplete for the current day)
+      const targetMax = Math.max(0, maxCounter - 5);
+      const alreadyFetched = new Set(await this.getFetchedCounters(accountId, sid));
+      const instruments = extractInstruments(info);
+      let fetched = 0;
+      const toFetch = targetMax - alreadyFetched.size;
+
+      for (let counter = 1; counter <= targetMax; counter++) {
+        if (alreadyFetched.has(counter)) continue;
+
+        this.state.set(key, {
+          fetching: true,
+          error: null,
+          fetchedAt: null,
+          progress: `Counter ${counter} / ${targetMax} (${instruments.length} instrument${instruments.length !== 1 ? 's' : ''})`,
+        });
+
+        const counterData = { counter, instruments: {}, fetchedAt: new Date().toISOString() };
+
+        if (instruments.length) {
+          for (const instrument of instruments) {
+            try {
+              const pos = await ttGet(
+                `${TT_API}/deployments/${sid}/positions?instrument=${encodeURIComponent(instrument)}&counter=${counter}`,
+                token,
+              );
+              counterData.instruments[instrument] = pos;
+            } catch (err) {
+              counterData.instruments[instrument] = { error: err.message };
+            }
+            await sleep(200); // light rate-limiting
+          }
+        } else {
+          // Try without instrument filter to discover what's available
+          try {
+            const pos = await ttGet(`${TT_API}/deployments/${sid}/positions?counter=${counter}`, token);
+            counterData.raw = pos;
+          } catch {
+            // ignore – counter may have no data
+          }
+        }
+
+        await writeFileAtomic(
+          this._counterFile(accountId, sid, counter),
+          JSON.stringify(counterData, null, 1),
+        );
+
+        fetched++;
+        await sleep(300); // between counters
+      }
+
+      const now = new Date().toISOString();
+      this.state.set(key, { fetching: false, error: null, fetchedAt: now, progress: null });
+    } catch (err) {
+      this.state.set(key, { fetching: false, error: err.message, fetchedAt: null, progress: null });
+    }
+  }
+}
+
+/** Pull the instrument list from wherever the API puts it. */
+function extractInstruments(info) {
+  if (!info) return [];
+  // Try common locations in Tradetron's API response
+  if (Array.isArray(info.instruments)) return info.instruments.filter(Boolean);
+  if (Array.isArray(info.legs)) return info.legs.map((l) => l.instrument || l.symbol).filter(Boolean);
+  if (Array.isArray(info.positions)) return info.positions.map((p) => p.instrument || p.symbol).filter(Boolean);
+  if (info.data) return extractInstruments(info.data);
+  return [];
+}

@@ -262,6 +262,17 @@ a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items
 .metrics dd { margin: 0; font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
 .account-body { padding: 0 18px 14px; }
 
+/* ---------- External / shared strategy SIDs section */
+.ext-sids-section { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; }
+.ext-sids-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.ext-sids-title { font-size: 12px; font-weight: 500; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.ext-sid-add-form { display: inline-flex; gap: 6px; align-items: center; }
+.ext-sid-input { font: inherit; font-size: 13px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); width: 110px; }
+.ext-sid-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; flex-wrap: wrap; }
+.ext-sid-id { font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.ext-sid-name { font-size: 13px; }
+.ext-sid-progress { font-size: 11px; font-style: italic; }
+
 .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; background: var(--surface-3); color: var(--ink); white-space: nowrap; }
 .pill .sym { font-size: 10px; }
 .pill.good .sym { color: var(--good); }

@@ -185,7 +185,7 @@ const forwardedProto = (req) => String(req.headers['x-forwarded-proto'] || '').s
  * dashboard: the Dashboard. auth: an Auth (sign-in is on when any account has a username).
  * launchExplorer: false in tests, so "Open exports folder" opens nothing.
  */
-export function createHandler({ dashboard, config, auth, host, port, launchExplorer = true, publicServer = false, brokers = null }) {
+export function createHandler({ dashboard, config, auth, host, port, launchExplorer = true, publicServer = false, brokers = null, sidFetcher = null }) {
   return async (req, res) => {
     const signIn = auth.enabled;
     // noPasswords (accounts.json): /u/<username>/ opens with no password, on any host. The username in the address is
@@ -445,6 +445,66 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       else await dash.connect.sync(id, { pnl: true });
       return ok(res, { ...dash.connect.status(id), ...(connecting[2] === 'disconnect' ? { url: SIGN_OUT } : {}) });
     }
+    // External / shared strategy SIDs: fetch data via Connect OAuth token
+    const extSid = /^\/api\/accounts\/([^/]+)\/external-sids(?:\/(\d+)(?:\/(fetch|counters|counter\/(\d+)))?)?$/.exec(pathname);
+    if (extSid && sidFetcher) {
+      const accountId = decodeURIComponent(extSid[1]);
+      if (!dash.findWorker(accountId)) return fail(res, 404, 'No such account.');
+      if (config.hosted || publicServer) return fail(res, 400, 'External SIDs are on this PC only.');
+      const sid = extSid[2];
+      const sub = extSid[3];
+      const counterArg = extSid[4];
+
+      // GET  /api/accounts/:id/external-sids  → list all SIDs with summaries
+      if (!sid && req.method === 'GET') {
+        const sids = await sidFetcher.getSids(accountId);
+        const list = await Promise.all(sids.map((s) => sidFetcher.summary(accountId, s)));
+        return ok(res, { sids: list });
+      }
+
+      // POST /api/accounts/:id/external-sids  { sid }  → add a SID
+      if (!sid && req.method === 'POST') {
+        const body = await readBody(req);
+        const added = await sidFetcher.addSid(accountId, body.sid);
+        return ok(res, { sid: added }, 201);
+      }
+
+      // DELETE /api/accounts/:id/external-sids/:sid  → remove a SID
+      if (sid && !sub && req.method === 'DELETE') {
+        await sidFetcher.removeSid(accountId, sid);
+        return ok(res, { removed: sid });
+      }
+
+      // GET /api/accounts/:id/external-sids/:sid → summary
+      if (sid && !sub && req.method === 'GET') {
+        const s = await sidFetcher.summary(accountId, sid);
+        return ok(res, s);
+      }
+
+      // POST /api/accounts/:id/external-sids/:sid/fetch → trigger background fetch
+      if (sid && sub === 'fetch' && req.method === 'POST') {
+        if (!dash.connect || !dash.connectable(accountId)) return fail(res, 400, 'This account needs "connect": true in accounts.json to fetch external SIDs.');
+        if (!dash.connect.status(accountId).connected) return fail(res, 400, 'Not signed in. Click "Connect account" first, then Fetch.');
+        const st = sidFetcher.getState(accountId, sid);
+        if (st.fetching) return ok(res, { queued: false, message: 'Already fetching.' });
+        sidFetcher.fetchSid(accountId, sid, () => dash.connect.token(accountId)).catch(() => {});
+        return ok(res, { queued: true });
+      }
+
+      // GET /api/accounts/:id/external-sids/:sid/counters → list fetched counters
+      if (sid && sub === 'counters' && req.method === 'GET') {
+        const counters = await sidFetcher.getFetchedCounters(accountId, sid);
+        return ok(res, { sid, counters });
+      }
+
+      // GET /api/accounts/:id/external-sids/:sid/counter/:n → one counter's data
+      if (sid && counterArg && req.method === 'GET') {
+        const data = await sidFetcher.getCounterData(accountId, sid, Number(counterArg));
+        if (!data) return fail(res, 404, `Counter ${counterArg} not fetched yet.`);
+        return ok(res, data);
+      }
+    }
+
     if (pathname === '/api/reports' && req.method === 'GET') {
       return sendJson(res, 200, dash.reportData());
     }
