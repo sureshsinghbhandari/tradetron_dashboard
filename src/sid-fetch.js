@@ -186,11 +186,16 @@ export class SidFetcher {
     const info = await this.getInfo(accountId, sid);
     const counters = await this.getFetchedCounters(accountId, sid);
     const st = this.getState(accountId, sid);
+    // run_counters in the info already has {run_counter, pnl} for every counter
+    const runCounters = info?.run_counters || [];
+    const totalPnl = runCounters.reduce((s, r) => s + (r.pnl || 0), 0);
     return {
       sid: String(sid),
-      name: info?.name || info?.strategy_name || null,
+      name: info?.template_name || info?.name || info?.strategy_name || null,
       maxCounter: info?.max_run_counter ?? null,
       instruments: extractInstruments(info),
+      runCounters,
+      totalPnl: runCounters.length ? totalPnl : null,
       fetchedCounters: counters.length,
       fetchedUpTo: counters.length ? counters[counters.length - 1] : 0,
       fetchedAt: info?._fetchedAt || null,
@@ -237,10 +242,19 @@ export class SidFetcher {
         return;
       }
 
-      // 2. Fetch counters we don't have yet, up to (maxCounter - 5) to skip the incomplete current day
+      // 2. Fetch per-counter position detail only when instruments are known.
+      //    If not (e.g. shared NFO options strategies), the P&L per counter is already
+      //    in info.run_counters — no further API calls needed.
+      const instruments = extractInstruments(info);
+      if (!instruments.length) {
+        // run_counters in info.json already has {run_counter, pnl} for every counter.
+        const now = new Date().toISOString();
+        this.state.set(key, { fetching: false, error: null, fetchedAt: now, progress: null });
+        return;
+      }
+
       const targetMax = Math.max(0, maxCounter - 5);
       const alreadyFetched = new Set(await this.getFetchedCounters(accountId, sid));
-      const instruments = extractInstruments(info);
 
       for (let counter = 1; counter <= targetMax; counter++) {
         if (alreadyFetched.has(counter)) continue;
@@ -249,30 +263,21 @@ export class SidFetcher {
           fetching: true,
           error: null,
           fetchedAt: null,
-          progress: `Counter ${counter} / ${targetMax}${instruments.length ? ` · ${instruments.length} instrument${instruments.length !== 1 ? 's' : ''}` : ''}`,
+          progress: `Counter ${counter} / ${targetMax} · ${instruments.length} instrument${instruments.length !== 1 ? 's' : ''}`,
         });
 
         const counterData = { counter, instruments: {}, fetchedAt: new Date().toISOString() };
-
-        if (instruments.length) {
-          for (const instrument of instruments) {
-            try {
-              const pos = await ttGet(
-                `${TT_API}/deployments/${sid}/positions?instrument=${encodeURIComponent(instrument)}&counter=${counter}`,
-                cookie,
-              );
-              counterData.instruments[instrument] = pos;
-            } catch (err) {
-              counterData.instruments[instrument] = { error: err.message };
-            }
-            await sleep(150);
-          }
-        } else {
-          // Try without instrument filter to discover what's available
+        for (const instrument of instruments) {
           try {
-            const pos = await ttGet(`${TT_API}/deployments/${sid}/positions?counter=${counter}`, cookie);
-            counterData.raw = pos;
-          } catch { /* counter may have no data */ }
+            const pos = await ttGet(
+              `${TT_API}/deployments/${sid}/positions?instrument=${encodeURIComponent(instrument)}&counter=${counter}`,
+              cookie,
+            );
+            counterData.instruments[instrument] = pos;
+          } catch (err) {
+            counterData.instruments[instrument] = { error: err.message };
+          }
+          await sleep(150);
         }
 
         await writeFileAtomic(

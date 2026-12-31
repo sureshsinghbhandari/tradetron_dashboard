@@ -150,14 +150,21 @@ function externalSidsHtml(a) {
   // SID rows
   const rows = sids.map((x) => {
     const name = x.name ? `<span class="ext-sid-name">${esc(x.name)}</span>` : '';
-    const counters = x.maxCounter != null
-      ? `<span class="dim">${x.fetchedCounters} / ${Math.max(0, x.maxCounter - 5)} counters</span>`
-      : '';
+    // If run_counters has P&L data use total; otherwise fall back to counter file count
+    let pnlSpan = '';
+    let counterSpan = '';
+    if (x.totalPnl != null && x.maxCounter != null) {
+      const pnlClass = x.totalPnl >= 0 ? 'pos' : 'neg';
+      pnlSpan = `<span class="${pnlClass}" style="font-weight:600">${money(x.totalPnl, 'INR', { sign: true })}</span>`;
+      counterSpan = `<span class="dim">${x.maxCounter} counters</span>`;
+    } else if (x.maxCounter != null) {
+      counterSpan = `<span class="dim">${x.fetchedCounters} / ${Math.max(0, x.maxCounter - 5)} counters</span>`;
+    }
     const progress = x.fetching && x.progress ? `<span class="dim ext-sid-progress">${esc(x.progress)}</span>` : '';
     const err = x.error ? `<span class="neg" title="${esc(x.error)}">Error</span>` : '';
     const fetchBtn = `<button class="btn small" type="button" data-action="ext-sid-fetch" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" ${x.fetching ? 'disabled' : ''}>${x.fetching ? 'Fetching…' : 'Fetch'}</button>`;
     const removeBtn = `<button class="btn small ghost" type="button" data-action="ext-sid-remove" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" title="Remove SID ${esc(x.sid)}" style="padding:1px 6px">×</button>`;
-    return `<div class="ext-sid-row">${removeBtn}<span class="ext-sid-id">SID ${esc(x.sid)}</span>${name}${counters}${progress}${err}${fetchBtn}</div>`;
+    return `<div class="ext-sid-row">${removeBtn}<span class="ext-sid-id">SID ${esc(x.sid)}</span>${name}${pnlSpan}${counterSpan}${progress}${err}${fetchBtn}</div>`;
   }).join('');
 
   const addForm = addOpen
