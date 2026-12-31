@@ -96,7 +96,7 @@ let extSidPollTimer = null;
 
 async function loadExtSids(accountId) {
   try {
-    const r = await fetch(`/api/accounts/${encodeURIComponent(accountId)}/external-sids`);
+    const r = await fetch(`api/accounts/${encodeURIComponent(accountId)}/external-sids`);
     if (!r.ok) return; // not supported (hosted or no sidFetcher)
     const data = await r.json();
     const prev = extSidState.get(accountId) || { addOpen: false, addValue: '' };
@@ -2390,7 +2390,7 @@ function bindControls() {
       const input = form.querySelector('.ext-sid-input');
       const sid = input?.value?.trim();
       if (!sid) return;
-      postJSON(`/api/accounts/${encodeURIComponent(id)}/external-sids`, { sid })
+      postJSON(`api/accounts/${encodeURIComponent(id)}/external-sids`, { sid })
         .then(() => {
           const s = extSidState.get(id);
           if (s) extSidState.set(id, { ...s, addOpen: false });
@@ -2639,7 +2639,7 @@ function handleAction(target, ev) {
   if (action === 'ext-sid-remove') {
     ev.stopPropagation();
     const { account: id, sid } = target.dataset;
-    fetch(`/api/accounts/${encodeURIComponent(id)}/external-sids/${encodeURIComponent(sid)}`, { method: 'DELETE' })
+    fetch(`api/accounts/${encodeURIComponent(id)}/external-sids/${encodeURIComponent(sid)}`, { method: 'DELETE' })
       .then((r) => r.ok ? loadExtSids(id) : r.json().then((j) => { throw new Error(j.error || `HTTP ${r.status}`); }))
       .catch((err) => alert(`Could not remove SID: ${err.message}`));
     return;
@@ -2648,7 +2648,7 @@ function handleAction(target, ev) {
     ev.stopPropagation();
     const { account: id, sid } = target.dataset;
     target.disabled = true;
-    postJSON(`/api/accounts/${encodeURIComponent(id)}/external-sids/${encodeURIComponent(sid)}/fetch`, {})
+    postJSON(`api/accounts/${encodeURIComponent(id)}/external-sids/${encodeURIComponent(sid)}/fetch`, {})
       .then(() => { setTimeout(() => loadExtSids(id), 1000); })
       .catch((err) => alert(`Could not start fetch: ${err.message}`))
       .finally(() => { target.disabled = false; });
