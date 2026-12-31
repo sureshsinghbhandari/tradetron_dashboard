@@ -1560,8 +1560,8 @@ function deploymentsTableHtml(a, rows, extRows = '') {
       const isAuto = !d.isPaper && d.type && /auto/i.test(d.type);
       const typeClass = d.isPaper ? 'paper' : isAuto ? 'auto' : '';
       const typeBadge = d.type ? `<span class="badge ${typeClass}">${esc(d.type)}</span>` : '';
-      const broker = d.broker ? `<div class="dim" style="font-size:12px">${esc(d.broker)}</div>` : '';
-      const sidLabel = d.id ? `<div class="dim" style="font-size:11px">SID ${esc(d.id)}</div>` : '';
+      const broker = d.broker ? `<span class="dim" style="font-size:12px"> · ${esc(d.broker)}</span>` : '';
+      const sidLabel = d.id ? `<span class="dim" style="font-size:11px"> · SID ${esc(d.id)}</span>` : '';
       const legsCell = d.totalPositions != null ? `${int(d.openPositions)}<span class="dim"> / ${int(d.totalPositions)}</span>` : int(d.openPositions);
       return `<tr class="dep-row ${open ? 'expanded' : ''}" data-action="toggle-dep" data-key="${esc(d.key)}" tabindex="0" aria-expanded="${open}">
           <td class="d-caret" style="width:28px"><span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span></td>
