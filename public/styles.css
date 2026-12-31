@@ -288,6 +288,7 @@ a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items
 .badge.live { border-color: var(--neg-mark); color: var(--neg-text); font-weight: 600; }
 .badge.auto { border-color: transparent; background: #8b0000; color: #fff; font-weight: 600; }
 :root[data-theme="dark"] .badge.auto { background: #c0392b; }
+.ext-sid-dep .badge { border-color: transparent; background: var(--surface-3); color: var(--ink-2); font-weight: 500; }
 
 /* ---------- tables */
 .table-wrap { overflow-x: auto; }

@@ -121,6 +121,40 @@ function scheduleExtSidPoll() {
   }
 }
 
+/** <tr> rows for fetched external SIDs, appended inside the same deployments table. */
+function extSidTableRowsHtml(a) {
+  const s = extSidState.get(a.id);
+  if (!s?.sids?.length) return '';
+  const dash = '<span class="dim">—</span>';
+  return s.sids.map((x) => {
+    const displayName = x.name || `SID ${x.sid}`;
+    const fetchBtn = `<button class="btn small ghost" type="button" data-action="ext-sid-fetch" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" title="Re-fetch" ${x.fetching ? 'disabled' : ''} style="padding:1px 6px;font-size:11px">${x.fetching ? '…' : '↻'}</button>`;
+    const removeBtn = `<button class="btn ghost" type="button" data-action="ext-sid-remove" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" title="Remove SID ${esc(x.sid)}" style="padding:1px 5px;font-size:12px">×</button>`;
+    const progress = x.fetching && x.progress ? ` · <span style="color:var(--ink-2)">${esc(x.progress)}</span>` : '';
+    const err = x.error ? ` · <span class="neg" title="${esc(x.error)}">Error</span>` : '';
+    const counterLine = x.maxCounter != null
+      ? `<div class="dim" style="font-size:11px">SID ${esc(x.sid)} · ${x.maxCounter} counter${x.maxCounter !== 1 ? 's' : ''}${progress}${err}</div>`
+      : `<div class="dim" style="font-size:11px">SID ${esc(x.sid)}${progress}${err}</div>`;
+    const statusCell = x.fetching ? pill('', 'Fetching') : x.error ? pill('warning', 'Error') : x.fetchedAt ? pill('ok', 'Fetched') : dash;
+    const allPnl = x.totalPnl != null ? money(x.totalPnl, 'INR', { sign: true }) : dash;
+    const allTone = tone(x.totalPnl);
+    return `<tr class="dep-row ext-sid-dep">
+        <td class="d-caret">${removeBtn}</td>
+        <td class="d-name">${esc(displayName)}<span class="badge">External</span>${fetchBtn}${counterLine}</td>
+        <td class="d-status">${statusCell}</td>
+        <td class="num d-legs">${x.maxCounter != null ? int(x.maxCounter) : dash}</td>
+        <td class="num amt d-pnl">${dash}</td>
+        <td class="num amt d-mpnl">${dash}</td>
+        <td class="num amt d-all ${allTone}">${allPnl}</td>
+        <td class="num amt d-cap">${dash}</td>
+        <td class="num d-roi">${dash}</td>
+        <td class="num d-mroi">${dash}</td>
+        <td class="num d-aroi">${dash}</td>
+      </tr>`;
+  }).join('');
+}
+
+/** Cookie management + add-SID UI (the data rows are now in the deployments table). */
 function externalSidsHtml(a) {
   if (state?.hosted) return '';
   const s = extSidState.get(a.id);
@@ -129,9 +163,8 @@ function externalSidsHtml(a) {
     loadExtSids(a.id);
     if (!s) return '';
   }
-  const { sids = [], hasCookie, addOpen, cookieOpen } = s;
+  const { hasCookie, addOpen, cookieOpen } = s;
 
-  // Cookie section
   const cookieStatus = hasCookie
     ? `<span class="dim" style="font-size:11px">Cookie saved</span>`
     : `<span class="dim" style="font-size:11px;color:var(--warning)">No cookie — paste to enable Fetch</span>`;
@@ -146,27 +179,6 @@ function externalSidsHtml(a) {
         </div>
       </form>`
     : '';
-
-  // SID rows
-  const rows = sids.map((x) => {
-    const name = x.name ? `<span class="ext-sid-name">${esc(x.name)}</span>` : '';
-    // If run_counters has P&L data use total; otherwise fall back to counter file count
-    let pnlSpan = '';
-    let counterSpan = '';
-    if (x.totalPnl != null && x.maxCounter != null) {
-      const pnlClass = x.totalPnl >= 0 ? 'pos' : 'neg';
-      pnlSpan = `<span class="${pnlClass}" style="font-weight:600">${money(x.totalPnl, 'INR', { sign: true })}</span>`;
-      counterSpan = `<span class="dim">${x.maxCounter} counters</span>`;
-    } else if (x.maxCounter != null) {
-      counterSpan = `<span class="dim">${x.fetchedCounters} / ${Math.max(0, x.maxCounter - 5)} counters</span>`;
-    }
-    const progress = x.fetching && x.progress ? `<span class="dim ext-sid-progress">${esc(x.progress)}</span>` : '';
-    const err = x.error ? `<span class="neg" title="${esc(x.error)}">Error</span>` : '';
-    const fetchBtn = `<button class="btn small" type="button" data-action="ext-sid-fetch" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" ${x.fetching ? 'disabled' : ''}>${x.fetching ? 'Fetching…' : 'Fetch'}</button>`;
-    const removeBtn = `<button class="btn small ghost" type="button" data-action="ext-sid-remove" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" title="Remove SID ${esc(x.sid)}" style="padding:1px 6px">×</button>`;
-    return `<div class="ext-sid-row">${removeBtn}<span class="ext-sid-id">SID ${esc(x.sid)}</span>${name}${pnlSpan}${counterSpan}${progress}${err}${fetchBtn}</div>`;
-  }).join('');
-
   const addForm = addOpen
     ? `<form class="ext-sid-add-form" data-action="ext-sid-submit" data-account="${esc(a.id)}">
         <input type="number" class="ext-sid-input" placeholder="SID number" min="1" step="1" required>
@@ -177,7 +189,7 @@ function externalSidsHtml(a) {
 
   return `<div class="ext-sids-section">
     <div class="ext-sids-head"><span class="ext-sids-title">External strategies</span>${cookieStatus}${cookieToggle}${addForm}</div>
-    ${cookieForm}${rows}
+    ${cookieForm}
   </div>`;
 }
 let lastModel = null;
@@ -1476,18 +1488,24 @@ function accountsViewHtml(m) {
         a.error ? `<div class="notice ${a.status === 'error' ? 'critical' : 'warning'}"><span class="icon">${a.status === 'error' ? '✕' : '▲'}</span><div>${esc(a.error)}${a.lastUpdated ? ` Showing ${a.fromSaved ? 'the copy saved' : 'data from'} ${stamp(a.lastUpdated)}.` : ''}</div></div>` : '',
         a.warning ? `<div class="notice warning"><span class="icon">▲</span><div>${esc(a.warning)}</div></div>` : '',
       ].join('');
+      const extRows = extSidTableRowsHtml(a);
       let table;
-      if (a.status === 'loading' && !a.deps.length) table = `<div class="empty" style="min-height:80px">Loading deployments…</div>`;
+      if (a.status === 'loading' && !a.deps.length) table = `<div class=”empty” style=”min-height:80px”>Loading deployments…</div>`;
       else if (!rows.length) {
-        const msg = a.inc.length
-          ? 'No deployments match the filter.'
-          : a.deps.length
-            ? 'Only paper deployments here. Turn on “Include paper” to see them.'
-            : a.lastUpdated
-              ? 'No deployments in this account.'
-              : '';
-        table = msg ? `<div class="empty" style="min-height:70px">${msg}</div>` : '';
-      } else table = solo ? legsPanelHtml(a, solo.d, solo.legs) : deploymentsTableHtml(a, rows);
+        if (extRows) {
+          // No regular deployments but we have external SIDs — still show the table for them
+          table = deploymentsTableHtml(a, [], extRows);
+        } else {
+          const msg = a.inc.length
+            ? 'No deployments match the filter.'
+            : a.deps.length
+              ? 'Only paper deployments here. Turn on “Include paper” to see them.'
+              : a.lastUpdated
+                ? 'No deployments in this account.'
+                : '';
+          table = msg ? `<div class=”empty” style=”min-height:70px”>${msg}</div>` : '';
+        }
+      } else table = solo ? legsPanelHtml(a, solo.d, solo.legs) : deploymentsTableHtml(a, rows, extRows);
       const foot = a.listAt
         ? `<div class="legs-foot account-foot"><span>Strategies listed ${clock(a.listAt)} · a strategy deployed since then shows up at the next scheduled read, or here</span><button class="btn small" type="button" data-action="refresh-account" data-account="${esc(a.id)}">Refresh account</button></div>`
         : '';
@@ -1529,7 +1547,7 @@ function accountsViewHtml(m) {
   return cards.join('') || `<div class="empty">No accounts configured.</div>`;
 }
 
-function deploymentsTableHtml(a, rows) {
+function deploymentsTableHtml(a, rows, extRows = '') {
   const cols = 11;
   const body = rows
     .map(({ d, legs, autoOpen }) => {
@@ -1563,7 +1581,7 @@ function deploymentsTableHtml(a, rows) {
     .join('');
   return `<div class="table-wrap"><table class="grid deployments cards">
     <thead><tr><th></th><th>Strategy</th><th>Status</th><th class="num" title="open / total positions">Open legs</th><th class="num">Today P&amp;L</th><th class="num" title="The month's P&amp;L so far, added up from the days this dashboard has saved">${monthName} P&amp;L</th><th class="num" title="all_pnl as reported by Tradetron">Overall P&amp;L</th><th class="num">Capital</th><th class="num">Today return</th><th class="num" title="The month's P&amp;L so far ÷ capital, added up from the days this dashboard has saved">${monthName} ROI</th><th class="num" title="Overall P&amp;L ÷ capital">Overall ROI</th></tr></thead>
-    <tbody>${body}</tbody>
+    <tbody>${body}${extRows}</tbody>
   </table></div>`;
 }
 
