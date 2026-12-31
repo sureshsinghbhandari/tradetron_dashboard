@@ -927,12 +927,14 @@ function renderAccountsChart(el, m) {
   }
 
   const W = Math.max(300, el.clientWidth - 40);
-  const rowH = 36;
-  const barH = 20;
+  const count = rows.length;
+  const rowH = count > 15 ? 22 : count > 10 ? 28 : 36;
+  const barH = count > 15 ? 13 : count > 10 ? 17 : 20;
+  const nameFontSize = count > 15 ? '11px' : count > 10 ? '12px' : '13px';
   const top = 4;
   const axisH = 22;
   const H = top + rows.length * rowH + axisH;
-  const longestName = Math.max(...rows.map((r) => textWidth(r.a.name, '13px system-ui')));
+  const longestName = Math.max(...rows.map((r) => textWidth(r.a.name, `${nameFontSize} system-ui`)));
   const labelW = Math.min(longestName + 4, 200, Math.round(W * 0.42));
 
   let lo = Math.min(0, ...vals);
@@ -961,7 +963,7 @@ function renderAccountsChart(el, m) {
     .map((r, i) => {
       const y = top + i * rowH;
       const by = y + (rowH - barH) / 2;
-      const name = truncate(r.a.name, labelW, '13px system-ui');
+      const name = truncate(r.a.name, labelW, `${nameFontSize} system-ui`);
       let mark = '';
       let label = '';
       if (r.pnl == null) {
@@ -975,7 +977,7 @@ function renderAccountsChart(el, m) {
       }
       return `<g>
         <rect class="hover-bg" data-i="${i}" x="0" y="${y}" width="${W}" height="${rowH}" rx="6" fill="transparent"/>
-        <text class="name" x="0" y="${y + rowH / 2 + 4.5}">${esc(name)}</text>
+        <text class="name" x="0" y="${y + rowH / 2 + 4.5}" style="font-size:${nameFontSize}">${esc(name)}</text>
         ${mark}${label}
       </g>`;
     })
@@ -1092,10 +1094,10 @@ function renderView(m) {
   $('#btnCollapseAll').disabled = ids.length > 0 && !ids.some(isOpen) && !(ui.view === 'positions' && shownPosStrats.some((k) => posSets().strats.has(k)));
   $('#btnCsv').hidden = ui.view !== 'positions' || !shownPosAccounts.length;
   $('#sortWrap').hidden = !grouped;
-  const sortBox = $('#accountSort');
-  if (sortBox.value !== ui.accountSort) sortBox.value = ui.accountSort;
-  const roiOption = sortBox.querySelector('option[value="roi"]');
-  if (roiOption.textContent !== `${monthName} ROI`) roiOption.textContent = `${monthName} ROI`;
+  document.querySelectorAll('#sortWrap .sort-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.sort === ui.accountSort);
+    if (btn.dataset.sort === 'roi' && btn.textContent !== `${monthName} ROI`) btn.textContent = `${monthName} ROI`;
+  });
   $('#search').placeholder =
     ui.view === 'notifications' ? 'Filter messages' : ui.view === 'strategies' || ui.view === 'reports' ? 'Filter by account or strategy' : 'Filter by account, strategy or symbol';
   if (focused != null && $('#notifFilename')) {
@@ -1406,7 +1408,7 @@ function accountsViewHtml(m) {
         <div class="account-title">
           <div class="account-name"><h3>${esc(a.name)}</h3>${pill(st, label)}${solo?.d.status ? pill(statusTone(solo.d.status), solo.d.status) : ''}${a.fromSaved ? `<span title="Tradetron has not answered yet: this is what was saved on this computer at ${esc(stamp(a.lastUpdated))}">${pill('warning', 'Saved copy')}</span>` : ''}</div>
           ${connectHtml(a)}
-          ${solo ? `<div class="account-strategy">${esc(solo.d.name)}${solo.d.type ? `<span class="badge ${solo.d.isPaper ? 'paper' : ''}">${esc(solo.d.type)}</span>` : ''}${solo.d.broker ? `<span class="dim"> · ${esc(solo.d.broker)}</span>` : ''}</div>` : ''}
+          ${solo ? `<div class="account-strategy">${esc(solo.d.name)}${solo.d.type ? `<span class="badge ${solo.d.isPaper ? 'paper' : !solo.d.isPaper && /auto/i.test(solo.d.type) ? 'auto' : ''}">${esc(solo.d.type)}</span>` : ''}${solo.d.broker ? `<span class="dim"> · ${esc(solo.d.broker)}</span>` : ''}</div>` : ''}
           <div class="account-meta">
             <span>Updated ${clock(a.lastUpdated)}</span>
             ${a.listAt ? `<span class="usage" title="When the list of this account's strategies was last read from Tradetron. A strategy deployed since then shows up at the next scheduled read, or when you refresh.">Strategies listed ${clock(a.listAt)}</span>` : ''}
@@ -1445,12 +1447,15 @@ function deploymentsTableHtml(a, rows) {
       const aroi = ratio(d.allPnl, d.capital);
       const monthTip = d.month ? ` title="${esc(`${monthName} P&L ${money(d.monthPnl, d.currency, { sign: true })} over ${d.month.days} trading day${d.month.days === 1 ? '' : 's'} saved since ${dayName(d.month.since)}`)}"` : '';
       const dash = '<span class="dim">—</span>';
-      const typeBadge = d.type ? `<span class="badge ${d.isPaper ? 'paper' : ''}">${esc(d.type)}</span>` : '';
+      const isAuto = !d.isPaper && d.type && /auto/i.test(d.type);
+      const typeClass = d.isPaper ? 'paper' : isAuto ? 'auto' : '';
+      const typeBadge = d.type ? `<span class="badge ${typeClass}">${esc(d.type)}</span>` : '';
       const broker = d.broker ? `<div class="dim" style="font-size:12px">${esc(d.broker)}</div>` : '';
+      const sidLabel = d.id ? `<div class="dim" style="font-size:11px">SID ${esc(d.id)}</div>` : '';
       const legsCell = d.totalPositions != null ? `${int(d.openPositions)}<span class="dim"> / ${int(d.totalPositions)}</span>` : int(d.openPositions);
       return `<tr class="dep-row ${open ? 'expanded' : ''}" data-action="toggle-dep" data-key="${esc(d.key)}" tabindex="0" aria-expanded="${open}">
           <td class="d-caret" style="width:28px"><span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span></td>
-          <td class="d-name">${esc(d.name)}${typeBadge}${broker}</td>
+          <td class="d-name">${esc(d.name)}${typeBadge}${broker}${sidLabel}</td>
           <td class="d-status">${d.status ? pill(statusTone(d.status), d.status) : '<span class="dim">—</span>'}</td>
           <td class="num d-legs" data-label="Open legs">${legsCell}</td>
           <td class="num amt d-pnl ${tone(d.pnl)}">${money(d.pnl, d.currency, { sign: true })}</td>
@@ -2283,11 +2288,7 @@ function bindControls() {
     }, 150);
   });
   $('#btnSignOut')?.addEventListener('click', signOut);
-  $('#accountSort').addEventListener('change', (e) => {
-    ui.accountSort = e.target.value;
-    persistUi();
-    render();
-  });
+  // sort buttons are handled via data-action="acct-sort" in handleAction
   const foldAll = (open) => {
     // while filtering, only the accounts on screen
     const ids = ui.search.trim() ? shownAccounts : (lastModel?.accounts || []).map((a) => a.id);
@@ -2431,6 +2432,12 @@ function handleAction(target, ev) {
   if (action === 'refresh-account') {
     ev.stopPropagation();
     return refreshAccount(target.dataset.account, null, target);
+  }
+  if (action === 'acct-sort') {
+    ui.accountSort = target.dataset.sort;
+    persistUi();
+    render();
+    return;
   }
   if (action === 'pause') return setHeld(!held);
   if (action === 'type-all') return setTypeMode('all');

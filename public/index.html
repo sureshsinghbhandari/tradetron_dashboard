@@ -98,14 +98,13 @@
               <button id="posNext" class="btn ghost small" type="button" title="The saved day after" aria-label="The saved day after">›</button>
               <button id="posLive" class="btn small" type="button" hidden>Back to live</button>
             </span>
-            <label class="sort-pick" id="sortWrap" hidden><span class="muted">Sort</span>
-              <select id="accountSort" aria-label="Sort accounts">
-                <option value="order">Account order</option>
-                <option value="pnl">Today's P&amp;L</option>
-                <option value="roi">Month ROI</option>
-                <option value="name">Name</option>
-              </select>
-            </label>
+            <span class="sort-pick" id="sortWrap" hidden>
+              <span class="muted">Sort</span>
+              <button class="sort-btn" type="button" data-action="acct-sort" data-sort="order">Order</button>
+              <button class="sort-btn" type="button" data-action="acct-sort" data-sort="pnl">P&amp;L</button>
+              <button class="sort-btn" type="button" data-action="acct-sort" data-sort="roi" id="sortRoiBtn">ROI</button>
+              <button class="sort-btn" type="button" data-action="acct-sort" data-sort="name">Name</button>
+            </span>
             <input id="search" type="search" placeholder="Filter by account, strategy or symbol" aria-label="Filter by account, strategy or symbol" autocomplete="off">
             <label class="toggle" id="optOpenOnlyWrap"><input type="checkbox" id="optOpenOnly"><span class="track"></span><span>Open only</span></label>
           </div>
