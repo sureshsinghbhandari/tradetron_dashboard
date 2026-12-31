@@ -1,0 +1,214 @@
+{
+ "accounts": {
+  "1-kroger-cc-ten": {
+   "fetchedAt": "2026-12-30T04:27:29.339Z",
+   "note": "82 orders in the last 24 hours, 390 from the export, 1 past day corrected"
+  },
+  "1-kroger-cc-eleven": {
+   "fetchedAt": "2026-12-29T11:47:43.203Z",
+   "note": "51 orders in the last 24 hours, 209 from the export, 1 past day corrected"
+  },
+  "1-kroger-cc-sixteenb": {
+   "fetchedAt": "2026-12-29T11:53:58.556Z",
+   "note": "45 orders in the last 24 hours, 191 from the export, 1 past day corrected"
+  },
+  "2-kroger-cc-five": {
+   "fetchedAt": "2026-12-29T11:47:52.179Z",
+   "note": "20 orders in the last 24 hours, 266 from the export, 1 past day corrected"
+  },
+  "2-kroger-cc-six": {
+   "fetchedAt": "2026-12-29T11:52:55.424Z",
+   "note": "22 orders in the last 24 hours, 208 from the export, 1 past day corrected"
+  },
+  "3-kroger-disney-one": {
+   "fetchedAt": "2026-12-29T11:53:39.054Z",
+   "note": "30 orders in the last 24 hours, 233 from the export, 1 past day corrected"
+  },
+  "2-kroger-cc-seven": {
+   "fetchedAt": "2026-12-29T11:53:25.959Z",
+   "note": "27 orders in the last 24 hours, 202 from the export, 1 past day corrected"
+  },
+  "2-kroger-disney-one": {
+   "fetchedAt": "2026-12-29T11:54:36.361Z",
+   "note": "22 orders in the last 24 hours, 188 from the export, 1 past day corrected"
+  },
+  "3sugarsorber": {
+   "fetchedAt": "2026-12-29T11:54:17.199Z",
+   "note": "18 orders in the last 24 hours, 211 from the export, 1 past day corrected"
+  },
+  "2-kroger-cc-eight": {
+   "fetchedAt": "2026-12-29T11:54:08.451Z",
+   "note": "12 orders in the last 24 hours, 193 from the export, 1 past day corrected"
+  },
+  "3miketomb": {
+   "fetchedAt": "2026-12-29T11:54:53.973Z",
+   "note": "30 orders in the last 24 hours, 194 from the export, 1 past day corrected"
+  },
+  "4john26say": {
+   "fetchedAt": "2026-12-29T11:58:53.652Z",
+   "note": "8 orders in the last 24 hours, 79 from the export, 1 past day corrected"
+  },
+  "3satyamhg": {
+   "fetchedAt": "2026-12-29T11:55:39.708Z",
+   "note": "38 orders in the last 24 hours, 240 from the export, 1 past day corrected"
+  },
+  "4reb19mar": {
+   "fetchedAt": "2026-12-29T11:59:34.159Z",
+   "note": "9 orders in the last 24 hours, 40 from the export, 1 past day corrected"
+  },
+  "3zainkapoor": {
+   "fetchedAt": "2026-12-29T11:56:20.858Z",
+   "note": "18 orders in the last 24 hours, 168 from the export, 1 past day corrected"
+  },
+  "4manabhi87": {
+   "fetchedAt": "2026-12-29T12:00:27.486Z",
+   "note": "10 orders in the last 24 hours, 50 from the export, 1 past day corrected"
+  },
+  "1-kroger-cc-twelve": {
+   "fetchedAt": "2026-12-29T11:52:52.444Z",
+   "note": "52 orders in the last 24 hours, 290 from the export, 1 past day corrected"
+  },
+  "4priyub20": {
+   "fetchedAt": "2026-12-29T12:00:57.667Z",
+   "note": "8 orders in the last 24 hours, 60 from the export, 1 past day corrected"
+  },
+  "1-kroger-cc-sixteen": {
+   "fetchedAt": "2026-12-29T11:53:17.042Z",
+   "note": "100 orders in the last 24 hours, 334 from the export, 1 past day corrected"
+  },
+  "4tinedee3": {
+   "fetchedAt": "2026-12-29T12:02:09.141Z",
+   "note": "8 orders in the last 24 hours, 81 from the export, 1 past day corrected"
+  },
+  "5renubhandari005": {
+   "fetchedAt": "2026-12-29T11:57:56.035Z",
+   "note": "24 orders in the last 24 hours, 145 from the export, 1 past day corrected"
+  },
+  "6nickolkidman1978": {
+   "fetchedAt": "2026-12-29T11:58:18.154Z",
+   "note": "2 orders in the last 24 hours, 110 from the export, 0 past days corrected"
+  },
+  "5rameshboddu1234": {
+   "fetchedAt": "2026-12-29T11:58:33.473Z",
+   "note": "19 orders in the last 24 hours, 130 from the export, 1 past day corrected"
+  },
+  "6enggmohdsajid": {
+   "fetchedAt": "2026-12-29T11:59:19.007Z",
+   "note": "0 orders in the last 24 hours, 99 from the export, 0 past days corrected"
+  },
+  "5mike19dsouza": {
+   "fetchedAt": "2026-12-29T11:59:13.879Z",
+   "note": "19 orders in the last 24 hours, 133 from the export, 1 past day corrected"
+  },
+  "6amitkaushaltechno": {
+   "fetchedAt": "2026-12-29T11:59:50.067Z",
+   "note": "2 orders in the last 24 hours, 94 from the export, 0 past days corrected"
+  },
+  "5arjun04rawat": {
+   "fetchedAt": "2026-12-29T11:59:47.439Z",
+   "note": "25 orders in the last 24 hours, 159 from the export, 1 past day corrected"
+  },
+  "6sumitarihantarden": {
+   "fetchedAt": "2026-12-29T12:00:30.559Z",
+   "note": "3 orders in the last 24 hours, 66 from the export, 1 past day corrected"
+  },
+  "5vandu10rawat": {
+   "fetchedAt": "2026-12-29T12:00:28.433Z",
+   "note": "23 orders in the last 24 hours, 108 from the export, 1 past day corrected"
+  },
+  "6earningsbysurvey": {
+   "fetchedAt": "2026-12-29T12:01:04.121Z",
+   "note": "4 orders in the last 24 hours, 84 from the export, 1 past day corrected"
+  },
+  "230carmichaeldrive": {
+   "fetchedAt": "2026-12-30T15:53:22.188Z",
+   "note": "46 orders in the last 24 hours, 2441 from the export, 2 past days corrected"
+  },
+  "akurawat24": {
+   "fetchedAt": "2026-12-29T11:40:07.507Z",
+   "note": "24 orders in the last 24 hours, 1975 from the export, 0 past days corrected"
+  },
+  "sureshsinghbhandari": {
+   "clientId": "b9d538c5-ac94-4184-9ac8-5c0334ed545b",
+   "refreshToken": "eyJhbGciOiJIUzUxMiIsInR5cCIgOiAiSldUIiwia2lkIiA6ICIxY2Q0MTYxMS1kNGExLTRmZGItOWNlNy1hODUyMmZjOWVjYjkifQ.eyJpYXQiOjE3OTg2ODMyMDgsImp0aSI6IjYyOTM3ODM3LTQyYWItNGJiYy1iMTBjLWNjMjFkMTQzNzYzMyIsImlzcyI6Imh0dHBzOi8vYXV0aC50cmFkZXRyb24udGVjaC9yZWFsbXMvdHJhZGV0cm9uLXByb2QiLCJhdWQiOiJodHRwczovL2F1dGgudHJhZGV0cm9uLnRlY2gvcmVhbG1zL3RyYWRldHJvbi1wcm9kIiwic3ViIjoiZjowYzRjOTE3MS0yZmIyLTQ4NDYtOGEzMS04ZWVmZjUzZWQ4OGE6c3VyZXNoc2luZ2hiaGFuZGFyaUBnbWFpbC5jb20iLCJ0eXAiOiJPZmZsaW5lIiwiYXpwIjoiYjlkNTM4YzUtYWM5NC00MTg0LTlhYzgtNWMwMzM0ZWQ1NDViIiwic2lkIjoiMGRlYTZiNTItZTllMi00YmY2LWExNWQtNjNiNjc4MDkzMGFlIiwic2NvcGUiOiJvcGVuaWQgcHJvZmlsZSByb2xlcyB3ZWItb3JpZ2lucyBvZmZsaW5lX2FjY2VzcyB0dC1tY3AtY29ubmVjdG9yIGFjciBiYXNpYyBlbWFpbCJ9.NF2jMH40YIA7-UfVcAtiurad2eFluqVCag-rdSNUHoBN32xqEX6WCQ_zNtnO7A8yw8445RUzpt4rfKWEhgcEFg",
+   "connectedAt": "2026-12-31T02:13:21.820Z",
+   "ordersTo": "2026-12-31"
+  },
+  "alkarawat0209": {
+   "fetchedAt": "2026-12-29T11:40:55.117Z",
+   "note": "4 orders in the last 24 hours, 266 from the export, 0 past days corrected"
+  },
+  "carmichaeldrive005": {
+   "fetchedAt": "2026-12-30T06:08:16.355Z",
+   "note": "106 orders in the last 24 hours, 350 from the export, 1 past day corrected"
+  },
+  "sureshalkabhandari": {
+   "fetchedAt": "2026-12-29T11:41:59.434Z",
+   "note": "8 orders in the last 24 hours, 392 from the export, 2 past days corrected"
+  },
+  "navyachgoud": {
+   "fetchedAt": "2026-12-29T11:44:58.273Z",
+   "note": "118 orders in the last 24 hours, 448 from the export, 1 past day corrected"
+  },
+  "jeremy12roger": {
+   "fetchedAt": "2026-12-29T11:44:19.862Z",
+   "note": "20 orders in the last 24 hours, 473 from the export, 1 past day corrected"
+  },
+  "deliverykroger": {
+   "fetchedAt": "2026-12-30T06:07:49.795Z",
+   "note": "146 orders in the last 24 hours, 3441 from the export, 1 past day corrected"
+  },
+  "atdholu": {
+   "fetchedAt": "2026-12-29T11:42:30.190Z",
+   "note": "50 orders in the last 24 hours, 850 from the export, 1 past day corrected"
+  },
+  "govindsinghbhandari555": {
+   "fetchedAt": "2026-12-29T11:43:22.705Z",
+   "note": "24 orders in the last 24 hours, 758 from the export, 1 past day corrected"
+  },
+  "svbonboarding": {
+   "fetchedAt": "2026-12-28T18:41:07.741Z",
+   "note": "0 orders in the last 24 hours, 277 from the export, 18 past days corrected"
+  },
+  "pradeepsingh": {
+   "fetchedAt": "2026-12-29T19:52:57.780Z",
+   "note": "47 orders in the last 24 hours, 122 from the export, 0 past days corrected"
+  },
+  "enjoyment": {
+   "fetchedAt": "2026-12-29T11:45:04.664Z",
+   "note": "36 orders in the last 24 hours, 64 from the export, 1 past day corrected"
+  },
+  "amitrastogi": {
+   "fetchedAt": "2026-12-29T11:45:27.783Z",
+   "note": "55 orders in the last 24 hours, 92 from the export, 1 past day corrected"
+  },
+  "stellajoseph": {
+   "fetchedAt": "2026-12-29T11:46:35.618Z",
+   "note": "39 orders in the last 24 hours, 78 from the export, 1 past day corrected"
+  },
+  "veronicastanly": {
+   "fetchedAt": "2026-12-29T11:46:06.701Z",
+   "note": "30 orders in the last 24 hours, 63 from the export, 0 past days corrected"
+  },
+  "lovecoupons": {
+   "fetchedAt": "2026-12-29T11:43:28.144Z",
+   "note": "0 orders in the last 24 hours, 4 from the export, 0 past days corrected"
+  },
+  "santoyapayne": {
+   "fetchedAt": "2026-12-29T11:41:31.778Z",
+   "note": "92 orders in the last 24 hours, 201 from the export, 1 past day corrected"
+  },
+  "simpsonpearl": {
+   "fetchedAt": "2026-12-29T11:42:07.031Z",
+   "note": "70 orders in the last 24 hours, 149 from the export, 1 past day corrected"
+  },
+  "charlotteford": {
+   "fetchedAt": "2026-12-29T11:43:01.141Z",
+   "note": "71 orders in the last 24 hours, 153 from the export, 1 past day corrected"
+  },
+  "oliviahawkins": {
+   "fetchedAt": "2026-12-29T11:42:38.619Z",
+   "note": "89 orders in the last 24 hours, 199 from the export, 1 past day corrected"
+  }
+ }
+}

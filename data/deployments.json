@@ -1,0 +1,3704 @@
+{
+ "29840958": {
+  "name": "SPX 5 mints",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station",
+  "account_id": "navyachgoud",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999395262": {
+  "name": "Anish ReEntry With Added Leg V3 - NIFTY",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "akurawat24",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999404214": {
+  "name": "Anish ReEntry With Added Leg V4 - SPX",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station",
+  "account_id": "akurawat24",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999406982": {
+  "name": "HA Daily Trend EMA34 OC Selling V2.1 - SPX",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshalkabhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999408146": {
+  "name": "BY ASHWIN - ORB BUYING - NIFTY v2",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "AC Agarwal Pro XTS",
+  "account_id": "alkarawat0209",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999408554": {
+  "name": "BY ASHWIN - ORB SELLING - NIFTY v1_30min",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "FlatTrade",
+  "account_id": "atdholu",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999408562": {
+  "name": "BY ASHWIN - ORB SELLING - SPX v1_30min",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "atdholu",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999415250": {
+  "name": "BY ASHWIN - ORB BUYING - NIFTY v2_30min",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "999415262": {
+  "name": "BY ASHWIN - ORB BUYING - BANKNIFTY v2_30min",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "999415298": {
+  "name": "HA Daily Trend EMA34 OC Selling V2.1 - NIFTY",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999415302": {
+  "name": "HA Daily Trend EMA34 OC Selling V2.1 - BANKNIFTY",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999415414": {
+  "name": "Anish ReEntry With Added Leg V4 - NIFTY",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999443606": {
+  "name": "BY ASHWIN - ORB BUYING 0DTE - SPX - TSL",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradestation(Connect-Trade)",
+  "account_id": "alkarawat0209",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999445910": {
+  "name": "BY ASHWIN - ORB SELLING - NIFTY+BANKNIFTY+SENSEX v2 (0DTE-1DTE)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "999446278": {
+  "name": "Anish ReEntry With Added Leg V5 - HedgeCloseWithMainLeg - MULTI INDEX (0DTE-1DTE)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "999446618": {
+  "name": "HA Daily Trend EMA34 OC Selling V4 - NIFTY BANKNIFTY SENSEX (0DTE-1DTE)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999505114": {
+  "name": "NIFTY Momentum Breakout (ADX, index, ITM2) v3 - No VWAP, No Future",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshalkabhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999528462": {
+  "name": "Hull MA 16 Flip 3m - BANKNIFTY ATM+2 Buying V1",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "230carmichaeldrive",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999534570": {
+  "name": "MONEY MAKING 2k - NIFTY BANKNIFTY SENSEX V2 - Select Next Expiry on 0DTE, 1DTE",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "RMONEY",
+  "account_id": "deliverykroger",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999648614": {
+  "name": "Hull MA 16 Watch & Confirm 3m - BANKNIFTY ATM+2 Buying V2",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "999671894": {
+  "name": "MarketPrice_EMA9 High-Low Watch & Confirm 3m - BANKNIFTY ITM+3 Buying V1",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "999678098": {
+  "name": "SPX MONEY MAKING 2k 1DTE - running",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "999766162": {
+  "name": "Hull MA 16 Flip 5m - SPX 1DTE ATM+2 Buying V2",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier(Connect-Trade)",
+  "account_id": "govindsinghbhandari555",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999783662": {
+  "name": "EMA 9 21 RSI 5m NIFTY ITM2 Buying V6",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "5paisa (Symphony)",
+  "account_id": "jeremy12roger",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999913158": {
+  "name": "EMA9 High-Low + Hull MA 16 Watch & Confirm 3m - BANKNIFTY ITM+3 Buying V1",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999913794": {
+  "name": "Seven Wonders All Together V2 - BANKNIFTY Watch & Confirm (Buy ATM CE / Buy ATM PE)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999913802": {
+  "name": "Seven Wonders RSI and Pullback V1 - BANKNIFTY Watch & Confirm (Buy ATM CE / Buy ATM PE)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999913830": {
+  "name": "Seven Wonders RSI Only V1 - BANKNIFTY Watch & Confirm (Buy ATM CE / Buy ATM PE)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999914782": {
+  "name": "Anish ReEntry With Added Leg V7 - MULTI INDEX (0DTE-1DTE) OTM+2 HedgeCloseAtUniversalExit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999928446": {
+  "name": "PCR Based Selling V9 - NIFTY BANKNIFTY SENSEX (0DTE 1DTE, Tradetron PCR, hedged, no webhook)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999941866": {
+  "name": "PCR Based Selling SPX V4 - 0DTE (six-strike volume PCR, hedged, no webhook)",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Robinhood (Finatic)",
+  "account_id": "deliverykroger",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "999943006": {
+  "name": "Robo - Contra MULTI INDEX V4 - NIFTY BANKNIFTY SENSEX (0DTE 1DTE, self-contained router)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999943918": {
+  "name": "AT NG v2",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999976446": {
+  "name": "EMA 9 21 RSI 5m SPX ITM2 Buying V8",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "jeremy12roger",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999985438": {
+  "name": "Q-Trend NIKUNJ RSI V4 - BANKNIFTY ITM3 Buying (Self-contained, Watch & Confirm, 3m)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999985454": {
+  "name": "Nikunj Combo - Q-Trend NIKUNJ RSI + UT Bot Alerts V3 - BANKNIFTY ITM3 Buying (independent engines, W",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999985746": {
+  "name": "Sadhu Seva Hybrid - BANKNIFTY ITM+3 3m Buying V2",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999985910": {
+  "name": "Sadhu Seva Watch & Confirm 3m - BANKNIFTY ITM+3 Buying V1",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "999986514": {
+  "name": "UT Bot Alerts NFC v2 V4 - BANKNIFTY ITM3 Buying (Watch & Confirm, 3m, combo UT engine)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "999987474": {
+  "name": "Robo - Mean Reversal V2 - BANKNIFTY ATM Buying (Confirmed Exhaustion, Watch & Confirm)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000016154": {
+  "name": "Multi Range Breakout SPX ITM2 Buying V10",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Alpaca",
+  "account_id": "230carmichaeldrive",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000079318": {
+  "name": "INVESTEAM V1.12 - SPY 0DTE Condors",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "svbonboarding",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000146578": {
+  "name": "EMA 9 21 RSI 5m BANKNIFTY ITM2 Buying V7",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "govindsinghbhandari555",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000146614": {
+  "name": "Seven Wonders RSI and Pullback V1 - BANKNIFTY Watch & Confirm (Buy ATM CE / Buy ATM PE)",
+  "currency": "INR",
+  "type": "LIVE AUTO",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000166770": {
+  "name": "Sadhu Seva India Multi-Index ITM2 Buying V3",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "krogercc10",
+  "last_seen": "2026-12-11"
+ },
+ "1000196098": {
+  "name": "Sadhu Seva BANKNIFTY Monthly ITM2 Buying V11",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney V2 (Symphony)",
+  "account_id": "krogercc11",
+  "last_seen": "2026-12-11"
+ },
+ "1000196338": {
+  "name": "Sadhu Seva NIFTY Weekly ITM2 Buying V21",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "krogercc7",
+  "last_seen": "2026-12-11"
+ },
+ "1000202806": {
+  "name": "Sadhu Seva SPX 0DTE ITM2 Buying V12",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "krogercc11",
+  "last_seen": "2026-12-11"
+ },
+ "1000202814": {
+  "name": "Sadhu Seva SPX 0DTE ITM2 Buying V22",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "krogercc12",
+  "last_seen": "2026-12-11"
+ },
+ "1000202830": {
+  "name": "Sadhu Seva SPX 0DTE ITM2 Buying V11",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "krogercc10",
+  "last_seen": "2026-12-11"
+ },
+ "1000202846": {
+  "name": "Sadhu Seva SPX 0DTE ITM2 Buying V21",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000202878": {
+  "name": "Sadhu Seva SPX 0DTE ITM2 Buying TEST N1",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000203750": {
+  "name": "Sadhu Seva SPX 0DTE ITM2 Buying V23",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "krogerboost02",
+  "last_seen": "2026-12-11"
+ },
+ "1000203758": {
+  "name": "Sadhu Seva SPX 0DTE ITM2 Buying V13",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-disney-one",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000205338": {
+  "name": "Sadhu Seva MultiTimeFrame SPX 0DTE ATM Buying V52",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000205382": {
+  "name": "Sadhu Seva SPX 0DTE ITM2 Buying V4",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "krogercc16b",
+  "last_seen": "2026-12-11"
+ },
+ "1000207374": {
+  "name": "Sadhu Seva MultiTimeFrame SPX 0DTE ATM Buying V51",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000207486": {
+  "name": "Sadhu Seva MultiTimeFrame NIFTY Weekly ATM Buying V51",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "krogercc16b",
+  "last_seen": "2026-12-11"
+ },
+ "1000207546": {
+  "name": "Sadhu Seva MultiTimeFrame NIFTY Weekly ATM Buying V61",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-disney-one",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000207578": {
+  "name": "Sadhu Seva MultiTimeFrame BANKNIFTY Monthly ATM Buying V61",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "krogerboost02",
+  "last_seen": "2026-12-11"
+ },
+ "1000228582": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V15",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney V2 (Symphony)",
+  "account_id": "1-kroger-cc-eleven",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000228726": {
+  "name": "HullMA BANKNIFTY Monthly ITM2 Buying V15",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-ten",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000228986": {
+  "name": "HullMA MultiTimeFrame BANKNIFTY Monthly ITM2 Buying V56",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-twelve",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000229174": {
+  "name": "HullMA MultiTimeFrame BANKNIFTY Monthly ITM2 Buying V57",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000229278": {
+  "name": "HullMA MultiTimeFrame NIFTY Weekly ITM2 Buying V56",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-sixteenb",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000229454": {
+  "name": "HullMA MultiTimeFrame NIFTY Weekly ITM2 Buying V57",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000229666": {
+  "name": "HullMA MultiTimeFrame BANKNIFTY Monthly ITM2 Buying V57",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000230262": {
+  "name": "HullMA BANKNIFTY Monthly OTM3 Selling V8",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000230310": {
+  "name": "HullMA NIFTY Weekly OTM3 Selling V8",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-eight",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000230406": {
+  "name": "HullMA SENSEX Weekly OTM3 Selling V8",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-disney-one",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000231106": {
+  "name": "HullMA MultiTimeFrame BANKNIFTY Monthly ITM2 Buying V71",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3-kroger-disney-one",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000231122": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V71",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239610": {
+  "name": "HullMA SPX 0DTE ITM2 Buying V7",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239618": {
+  "name": "HullMA SPX 0DTE ITM2 Buying V8",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-ten",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239630": {
+  "name": "HullMA SPX 0DTE ITM2 Buying V17",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-eleven",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239634": {
+  "name": "HullMA SPX 0DTE ITM2 Buying V27",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-twelve",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239638": {
+  "name": "HullMA MultiTimeFrame SPX 0DTE ITM2 Buying V56",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteenb",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239642": {
+  "name": "HullMA MultiTimeFrame SPX 0DTE ITM2 Buying V57",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239646": {
+  "name": "HullMA MultiTimeFrame SPX 0DTE ITM2 Buying V65",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239662": {
+  "name": "HullMA MultiTimeFrame SPX 0DTE ITM2 Buying V65",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239670": {
+  "name": "HullMA MultiTimeFrame SPX 0DTE ITM2 Buying V66",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-eight",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239682": {
+  "name": "HullMA MultiTimeFrame SPX 0DTE ITM2 Buying V71",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-disney-one",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239746": {
+  "name": "HullMA MultiTimeFrame SPX 0DTE ITM2 Buying V72",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3-kroger-disney-one",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239758": {
+  "name": "HullMA MultiTimeFrame SPX 0DTE ITM2 Buying V73",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3sugarsorber",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239770": {
+  "name": "HullMA MultiTimeFrame SPX 0DTE ITM2 Buying V74",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3miketomb",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239846": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V10",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3satyamhg",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000239862": {
+  "name": "HullMA SPX 0DTE ITM2 Buying TEST N1",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3zainkapoor",
+  "last_seen": "2026-12-11",
+  "gone": true
+ },
+ "1000241186": {
+  "name": "HullMA SPX ITM2 Buying V101 - Morning Ladder - 3m MA9 - MTF 10m - Tier",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-ten",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241190": {
+  "name": "HullMA SPX ITM2 Buying V202 - Morning Hold - 3m MA16 - MTF 10m",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-disney-one",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241194": {
+  "name": "HullMA SPX ITM2 Buying V601 - Combo - 3m MA9 - MTF 15m - DX - AND 2m Live - Tier 1.5x",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3sugarsorber",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241202": {
+  "name": "HullMA SPX ITM2 Buying V102 - Morning Ladder - 3m MA9 - MTF 10m - DX - Tier",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-eleven",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241206": {
+  "name": "HullMA SPX ITM2 Buying V301 - 2m Live Hull - MA16 - MTF 15m - DX - SL ladder pts",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241210": {
+  "name": "HullMA SPX ITM2 Buying V602 - Combo - 2m Live to 11 - then 3m Live to 13 - MTF 15m - DX - Pct20",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3miketomb",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241214": {
+  "name": "HullMA SPX ITM2 Buying V603 - Combo - 3m MA9 - MTF 10m - DX - TP1 then Hold",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3-kroger-disney-one",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241218": {
+  "name": "HullMA SPX ITM2 Buying V302 - 2m Live Hull - MA16 - MTF 15m - DX - Pct20",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241222": {
+  "name": "HullMA SPX ITM2 Buying V103 - Morning Ladder - 3m MA9 - MTF 15m - Tier 1.5x",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-twelve",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241234": {
+  "name": "HullMA SPX ITM2 Buying V104 - Morning Ladder - 3m MA9 - MTF 15m - Tier 1.5x - ReEntry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241238": {
+  "name": "HullMA SPX ITM2 Buying V401 - Whole Day - 3m live MA16 - MTF 15m - DX - Pct20",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241242": {
+  "name": "HullMA SPX ITM2 Buying V701 - Quick - 2m Live MA16 - MTF 15m - DX - TP3 SL3 - 20min",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3satyamhg",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241246": {
+  "name": "HullMA SPX ITM2 Buying V201 - Morning Hold - 3m MA9 - MTF 10m",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteenb",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241250": {
+  "name": "HullMA SPX ITM2 Buying V501 - Whole Day 1DTE PM - 3m live MA16 - MTF 15m - DX - Pct20",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-eight",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000241254": {
+  "name": "HullMA SPX ITM2 Buying V702 - Quick - 2m Live MA16 - MTF 15m - DX - TP6 SL5 - 20min",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3zainkapoor",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000242802": {
+  "name": "HullMA SPX ITM2 Buying V102 - Morning Ladder - 3m MA9 - MTF 10m - DX - Tier",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-ten",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000242806": {
+  "name": "HullMA SPX ITM2 Buying V107 - Morning Ladder - 3m MA9 - MTF 10m - Tier - ReEntry Any 1mWC",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-14",
+  "own": true,
+  "gone": true
+ },
+ "1000242814": {
+  "name": "HullMA SPX ITM2 Buying V503 - Whole Day 1DTE PM - 3m live MA16 - MTF 15m - DX - Pct20 - DeployStart",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3-kroger-disney-one",
+  "last_seen": "2026-12-14",
+  "own": true,
+  "gone": true
+ },
+ "1000242826": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V101 - Morning Ladder - 3m MA9 - MTF 10m - Tier",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-ten",
+  "last_seen": "2026-12-15",
+  "own": true,
+  "gone": true
+ },
+ "1000242830": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V403 - Whole Day - 3m live MA16 - MTF 15m - DX - Pct20 - DeploySt",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-12",
+  "gone": true
+ },
+ "1000242834": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V801 - India Tuned - NIFTY 3m MA25 - 11 to 14 - No MTF - BANKNIFT",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3-kroger-disney-one",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000242870": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V102 - Morning Ladder - 3m MA9 - MTF 10m - DX - Tier",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney V2 (Symphony)",
+  "account_id": "1-kroger-cc-eleven",
+  "last_seen": "2026-12-15",
+  "own": true,
+  "gone": true
+ },
+ "1000242874": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V403 - Whole Day - 3m live MA16 - MTF 15m - DX - Pct20 - DeploySt",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-15",
+  "own": true,
+  "gone": true
+ },
+ "1000242878": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V802 - India Tuned - NIFTY 3m MA25 - 12 to 15 - No MTF - BANKNIFT",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3sugarsorber",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000242906": {
+  "name": "HullMA SPX ITM2 Buying V103 - Morning Ladder - 3m MA9 - MTF 15m - Tier 1.5x",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-eleven",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000242910": {
+  "name": "HullMA SPX ITM2 Buying V303 - 2m Live Hull - MA16 - MTF 15m - DX - SL ladder pts - ReEntry Missed 1m",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-14",
+  "own": true,
+  "gone": true
+ },
+ "1000242914": {
+  "name": "HullMA SPX ITM2 Buying V604 - Combo - 3m MA9 - MTF 15m - DX - AND 2m Live - Tier 1.5x - ReEntry Any",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3sugarsorber",
+  "last_seen": "2026-12-14",
+  "own": true,
+  "gone": true
+ },
+ "1000242922": {
+  "name": "HullMA SPX ITM2 Buying V104 - Morning Ladder - 3m MA9 - MTF 15m - Tier 1.5x - ReEntry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-twelve",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000242926": {
+  "name": "HullMA SPX ITM2 Buying V304 - 2m Live Hull - MA16 - MTF 15m - DX - Pct20 - ReEntry Missed 1mWC",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-14",
+  "own": true,
+  "gone": true
+ },
+ "1000242930": {
+  "name": "HullMA SPX ITM2 Buying V605 - Combo - 2m Live to 11 - then 3m Live to 13 - MTF 15m - DX - Pct20 - De",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3miketomb",
+  "last_seen": "2026-12-14",
+  "own": true,
+  "gone": true
+ },
+ "1000242962": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V601 - Combo - 3m MA9 - MTF 15m - DX - AND 2m Live - Tier 1.5x",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-15",
+  "own": true,
+  "gone": true
+ },
+ "1000242966": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V103 - Morning Ladder - 3m MA9 - MTF 15m - Tier 1.5x",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-twelve",
+  "last_seen": "2026-12-15",
+  "own": true,
+  "gone": true
+ },
+ "1000242970": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V803 - India Tuned - NIFTY 3m MA20 - To 1030 - No MTF - Pts TP x3",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3miketomb",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000242978": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V804 - India Tuned - NIFTY 3m MA20 - 11 to 14 - No MTF - BANKNIFT",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3satyamhg",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000242990": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V603 - Combo - 3m MA9 - MTF 10m - DX - TP1 then Hold",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-eight",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000242998": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V104 - Morning Ladder - 3m MA9 - MTF 15m - Tier 1.5x - ReEntry",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-15",
+  "own": true,
+  "gone": true
+ },
+ "1000243002": {
+  "name": "HullMA SPX ITM2 Buying V201 - Morning Hold - 3m MA9 - MTF 10m",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-14",
+  "own": true,
+  "gone": true
+ },
+ "1000243006": {
+  "name": "HullMA SPX ITM2 Buying V403 - Whole Day - 3m live MA16 - MTF 15m - DX - Pct20 - DeployStart",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-eight",
+  "last_seen": "2026-12-14",
+  "own": true,
+  "gone": true
+ },
+ "1000243010": {
+  "name": "HullMA SPX ITM2 Buying V703 - Quick - 2m Live MA16 - MTF 15m - DX - TP3 SL3 - 20min - ReEntry Any Ne",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3satyamhg",
+  "last_seen": "2026-12-14",
+  "own": true,
+  "gone": true
+ },
+ "1000243022": {
+  "name": "HullMA SPX ITM2 Buying V603 - Combo - 3m MA9 - MTF 10m - DX - TP1 then Hold",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-disney-one",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000243026": {
+  "name": "HullMA SPX ITM2 Buying V202 - Morning Hold - 3m MA16 - MTF 10m",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteenb",
+  "last_seen": "2026-12-15",
+  "own": true,
+  "gone": true
+ },
+ "1000243030": {
+  "name": "HullMA SPX ITM2 Buying V704 - Quick - 2m Live MA16 - MTF 15m - DX - TP6 SL5 - 20min - DeployStart",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3zainkapoor",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000243042": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V805 - India Tuned - NIFTY 3m MA20 - 11 to 14 - No MTF - Pts TP x",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3zainkapoor",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000243046": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V305 - 2m Live Hull - MA16 - MTF 15m - DX - SL ladder pts - Deplo",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-sixteenb",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000243050": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V705 - Quick - 2m Live MA16 - MTF 15m - DX - NIFTY TP30 SL30 - BA",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-disney-one",
+  "last_seen": "2026-12-15",
+  "own": true,
+  "gone": true
+ },
+ "1000243094": {
+  "name": "HullMA NIFTY+BANKNIFTY ITM2 Buying V306 - 2m Live Hull - MA16 - MTF 15m - DX - Pct20 - DeployStart",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000247938": {
+  "name": "SD Zone SPX 0DTE Credit Spreads v2 3m max2 stop 1.5x put cap 0.10pct",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Robinhood (Finatic)",
+  "account_id": "deliverykroger",
+  "last_seen": "2026-12-31"
+ },
+ "1000262854": {
+  "name": "Chirag BySuresh - SD Zone SPX 0DTE Credit Spreads V2",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Alpaca",
+  "account_id": "carmichaeldrive005",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000271494": {
+  "name": "HullMA SPX ITM2 Buying V706 - Quick - 2m Live MA16 - MTF 15m - DX - TP3 SL3 - 20min - ReEntry Any Ne",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3satyamhg",
+  "last_seen": "2026-12-14",
+  "own": true,
+  "gone": true
+ },
+ "1000271510": {
+  "name": "HullMA SPX ITM2 Buying V108 - Morning Ladder - 3m MA9 - MTF 10m - Tier - ReEntry Any 1mWC",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000271546": {
+  "name": "HullMA SPX ITM2 Buying V606 - Combo - 3m MA9 - MTF 15m - DX - AND 2m Live - Tier 1.5x - ReEntry Any",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3sugarsorber",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000271554": {
+  "name": "HullMA SPX ITM2 Buying V307 - 2m Live Hull - MA16 - MTF 15m - DX - SL ladder pts - ReEntry Missed 1m",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000271562": {
+  "name": "HullMA SPX ITM2 Buying V308 - 2m Live Hull - MA16 - MTF 15m - DX - Pct20 - ReEntry Missed 1mWC",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-14",
+  "own": true,
+  "gone": true
+ },
+ "1000272314": {
+  "name": "SPX 5 mints",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Webull",
+  "account_id": "navyachgoud",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000273054": {
+  "name": "HullMA SPX ITM2 Buying V707 - Quick Scalp - 2m Live MA16 - MTF 15m - DX - TP0.5 2 Trail5 SL5 - 20min",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3satyamhg",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000284978": {
+  "name": "HullMA SPX ITM2 Buying V708 - Quick Scalp - 2m Live to 11 - then 3m Live to 13 - MTF 15m - DX - TP0.",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3-kroger-disney-one",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000285026": {
+  "name": "HullMA SPX ITM2 Buying V607 - Combo - 2m Live to 11 - then 3m Live to 13 - MTF 15m - DX - Pct20 - 1D",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3miketomb",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000285110": {
+  "name": "HullMA SPX ITM2 Buying V504 - Whole Day 1DTE PM - 3m live MA16 - MTF 15m - DX - Pct20 - PM Pct15 SL1",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-eight",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000285166": {
+  "name": "HullMA SPX ITM2 Buying V308 - 2m Live Hull - MA16 - MTF 15m - DX - Pct20 - ReEntry Missed 1mWC",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000285234": {
+  "name": "HullMA SPX ITM2 Buying V204 - Morning Hold - 3m MA16 to 13 - MTF 10m - 1DTE PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-15",
+  "own": true,
+  "gone": true
+ },
+ "1000290282": {
+  "name": "HullMA BANKNIFTY Monthly ITM2 Buying V114 - Morning Ladder - 3m MA9 - MTF 15m - Tier 1.5x - ReEntry",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000290370": {
+  "name": "HullMA SPX ITM2 Buying V204 - Morning Hold - 3m MA16 to 13 - MTF 10m - 1DTE PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000290390": {
+  "name": "HullMA BANKNIFTY Monthly ITM2 Buying V111 - Morning Ladder - 3m MA9 - MTF 10m - Tier",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-ten",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000290394": {
+  "name": "HullMA BANKNIFTY Monthly ITM2 Buying V112 - Morning Ladder - 3m MA9 - MTF 10m - DX - Tier",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney V2 (Symphony)",
+  "account_id": "1-kroger-cc-eleven",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000290414": {
+  "name": "HullMA BANKNIFTY Monthly ITM2 Buying V113 - Morning Ladder - 3m MA9 - MTF 15m - Tier 1.5x",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-twelve",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000290434": {
+  "name": "HullMA BANKNIFTY Monthly ITM2 Buying V611 - Combo - 3m MA9 - MTF 15m - DX - AND 2m Live - Tier 1.5x",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000290470": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V413 - Whole Day - 3m live MA16 - MTF 15m - DX - Pct20 - DeployStart",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000290490": {
+  "name": "HullMA BANKNIFTY Monthly ITM2 Buying V715 - Quick - 2m Live MA16 - MTF 15m - DX - TP120 SL120 - 20mi",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-disney-one",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000293698": {
+  "name": "HullMA SPX ITM2 Buying V205 - Morning Hold - 3m MA16 - MTF 10m - No Chase 40",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteenb",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000311642": {
+  "name": "EMA9 SPX ITM2 Buying V101 ORPullback 3m 0933-1100 MTF15m DX StopBand Pct13Ladder",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4john26say",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311646": {
+  "name": "EMA9 SPX ITM2 Buying V301 BandFlip 5m 1100-1400 MTF15m DX SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6nickolkidman1978",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311658": {
+  "name": "EMA9 SPX ITM2 Buying V106 ORBreak30 3m 0933-1100 MTF10m TierLadder",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5renubhandari005",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311670": {
+  "name": "EMA9 SPX ITM2 Buying V107 ORBreak15 3m 0933-1100 MTF10m OppExit TP6SL5",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5rameshboddu1234",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311674": {
+  "name": "EMA9 SPX ITM2 Buying V302 BandFlip 5m 1100-1400 MTF15m DX StopBand SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6sumitarihantarden",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311686": {
+  "name": "EMA9 SPX ITM2 Buying V103 ORPullback 3m 0933-1100 MTF10m OppExit TP6SL5",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4manabhi87",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311690": {
+  "name": "EMA9 SPX ITM2 Buying V201 FirstPullback 5m 0933-1100 MTF10m DX StopWatch T2R SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5mike19dsouza",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311702": {
+  "name": "EMA9 SPX ITM2 Buying V303 OutsideCandle 3m 0933-1100 DX StopWatch T2R SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6amitkaushaltechno",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311714": {
+  "name": "EMA9 SPX ITM2 Buying V104 ORPullback 3m 0933-1100 MTF15m DX OppExit Pct13Ladder",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4priyub20",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311718": {
+  "name": "EMA9 SPX ITM2 Buying V202 FirstPullback 5m 0933-1100 MTF10m StopWatch T2R SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5arjun04rawat",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311734": {
+  "name": "EMA9 SPX ITM2 Buying V304 TwoCloses 5m 0933-1100 MTF10m DX OppExit TP6SL5",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6enggmohdsajid",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311750": {
+  "name": "EMA9 SPX ITM2 Buying V203 BandPullback 3m 0933-1100 MTF10m StopWatch T2R SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5vandu10rawat",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311754": {
+  "name": "EMA9 SPX ITM2 Buying V105 ORPullback 3m 0933-1100 MTF10m TierLadder",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4tinedee3",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311766": {
+  "name": "EMA9 SPX ITM2 Buying V401 CoilBreak 5m 1100-1400 MTF10m DX OppExit StopBand TP6SL5",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6earningsbysurvey",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000311798": {
+  "name": "EMA9 NIFTY ITM2 Buying V103 ORPullback 5m 1100-1400 OppExit StopWatch SignalExit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "4reb19mar",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000311834": {
+  "name": "EMA9 NIFTY BANKNIFTY ITM2 Buying V303 TwoCloses 5m NStopWatch BNNoStop NTP6SL5 BNSL30",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Zerodha",
+  "account_id": "5renubhandari005",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000311838": {
+  "name": "EMA9 NIFTY BANKNIFTY ITM2 Buying V201 FirstPullback N3m BN5m Pct20Ladder",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "4john26say",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000311858": {
+  "name": "EMA9 NIFTY BANKNIFTY ITM2 Buying V402 StrongBreak N3m BN5m NStopWatch BNNoStop NPct20Ladder BNTP6SL5",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "5rameshboddu1234",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000311862": {
+  "name": "EMA9 NIFTY ITM2 Buying V204 BandPullback 5m 1100-1400 MTF10m DX OppExit SignalExit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6sumitarihantarden",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000311874": {
+  "name": "EMA9 NIFTY BANKNIFTY ITM2 Buying V403 CoilBreak N3m BN2m NTierLadder BNSignalExit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "5mike19dsouza",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000311878": {
+  "name": "EMA9 NIFTY ITM2 Buying V401 BandBreak 3m 1100-1400 MTF10m DX OppExit TierLadder",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6amitkaushaltechno",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000311886": {
+  "name": "EMA9 NIFTY ITM2 Buying V101 ORBreak15 5m 1100-1400 DX TP6SL5",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "5arjun04rawat",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000311890": {
+  "name": "EMA9 NIFTY ITM2 Buying V404 BandBreakEMA21 3m 1100-1400 MTF10m OppExit TierLadder",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6enggmohdsajid",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000311894": {
+  "name": "EMA9 NIFTY BANKNIFTY ITM2 Buying V301 BandFlip N3m BN5m NStopWatch BNNoStop SignalExit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "5 Paisa (Xstream)",
+  "account_id": "4priyub20",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000311910": {
+  "name": "EMA9 NIFTY ITM2 Buying V405 BandBreakDaySide 3m 1100-1400 MTF10m OppExit TierLadder",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6nickolkidman1978",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000311914": {
+  "name": "EMA9 NIFTY ITM2 Buying V102 ORBreak30 5m 1100-1400 DX TP6SL5",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "5vandu10rawat",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000311918": {
+  "name": "EMA9 NIFTY BANKNIFTY ITM2 Buying V302 OutsideCandle 5m NSignalExit BNPct20Ladder",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "4tinedee3",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000315038": {
+  "name": "Hybrid - 5m EMA 9-21 Crossover with VWAP and ADX - BANKNIFTY V2",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000315266": {
+  "name": "LTP_ATM-EMA9 High-Low Watch & Confirm 3m - BANKNIFTY Buying V2",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-28",
+  "own": true,
+  "gone": true
+ },
+ "1000315278": {
+  "name": "LTP_ATM-EMA9 High-Low Watch & Confirm 3m - BANKNIFTY Buying V2",
+  "currency": "INR",
+  "type": "LIVE AUTO",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-28",
+  "own": true,
+  "gone": true
+ },
+ "1000315286": {
+  "name": "MarketPrice_EMA9 High-Low Watch & Confirm 3m - BANKNIFTY ITM+3 Buying V1",
+  "currency": "INR",
+  "type": "LIVE AUTO",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000316722": {
+  "name": "LTP_ITM+3-EMA9 High-Low Watch & Confirm 3m - BANKNIFTY Buying V1",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000316738": {
+  "name": "LTP_ITM+3-EMA9 High-Low Watch & Confirm 3m - BANKNIFTY Buying V1",
+  "currency": "INR",
+  "type": "LIVE AUTO",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000335530": {
+  "name": "Best Price-ITM+3 _EMA9 High-Low Watch & Confirm 3m - BANKNIFTY Buying V1",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000335550": {
+  "name": "Best Price-ITM+3 _EMA9 High-Low Watch & Confirm 3m - BANKNIFTY Buying V1",
+  "currency": "INR",
+  "type": "LIVE AUTO",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000359366": {
+  "name": "Booster Far OTM Hedge MULTI INDEX V4 - NIFTY BANKNIFTY SENSEX (0DTE 1DTE, rebuilt from log)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "navyachgoud",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000359454": {
+  "name": "Random Part 3 Far OTM Hedge MULTI INDEX V2 fixed times - NIFTY BANKNIFTY SENSEX (0DTE 1DTE, rebuilt",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "RMONEY",
+  "account_id": "carmichaeldrive005",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000375626": {
+  "name": "Random Part 3 Far OTM Hedge MULTI INDEX V3 fixed times - NIFTY BANKNIFTY SENSEX (0DTE 1DTE, rebuilt",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "RMONEY",
+  "account_id": "carmichaeldrive005",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000375646": {
+  "name": "Booster Far OTM Hedge MULTI INDEX V5 - NIFTY BANKNIFTY SENSEX (0DTE 1DTE, rebuilt from log)",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "navyachgoud",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000378042": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V904 - All day - 3m MA16 - MTF 15m",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378046": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V10",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-ten",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378062": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V901 - Morning to 11:00 - 3m MA16",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-eleven",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378066": {
+  "name": "HullMA SPX ITM2 Buying V606 - Combo - 3m MA9 - MTF 15m - DX - AND 2m Live - Tier 1.5x - ReEntry Any",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378078": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V902 - Morning to 11:00 - 3m MA16 - MTF 10m",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-twelve",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378082": {
+  "name": "HullMA SPX ITM2 Buying V704 - Quick - 2m Live MA16 - MTF 15m - DX - TP6 SL5 - 20min - DeployStart",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378110": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V903 - Midday 11:00-14:00 - 3m MA16 - MTF 15m",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378114": {
+  "name": "HullMA SPX ITM2 Buying V505 - Whole Day 1DTE from 1PM - 3m live MA16 - MTF 15m - DX - Pct20 - PM Pct",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-eight",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378622": {
+  "name": "EMA9 SPX ITM2 Buying V1001 ORPullback 3m 0933-1100 MTF15m DX StopBand Pct13Ladder",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4john26say",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378626": {
+  "name": "EMA9 SPX 0DTE OTM3 Selling V1101 ORBreak15 3m 0933-1300 DX OppExit SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3-kroger-disney-one",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378658": {
+  "name": "EMA9 SPX 0DTE OTM3 Selling V1102 ORBreak30 3m 1100-1400 DX OppExit SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3miketomb",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378662": {
+  "name": "EMA9 SPX ITM2 Buying V1002 FirstPullback 5m 0933-1100 MTF10m DX StopWatch T2R SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4manabhi87",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378666": {
+  "name": "EMA9 SPX ITM2 Buying V1005 OutsideCandle 3m 0933-1100 DX StopWatch T2R SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4tinedee3",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378670": {
+  "name": "EMA9 SPX ITM2 Buying V1004 ORBreak15 3m 0933-1100 MTF10m OppExit TP6SL5",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4priyub20",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378674": {
+  "name": "EMA9 SPX ITM2 Buying V1003 BandFlip 5m 1100-1400 MTF15m DX SignalExit 1DTEFrom1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4reb19mar",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378694": {
+  "name": "EMA9 SPX 0DTE OTM3 Selling V1105 ORPullback 5m 1100-1400 MTF15m DX OppExit SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3zainkapoor",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378698": {
+  "name": "EMA9 SPX 0DTE OTM3 Selling V1104 BandBreakDaySide 5m 0933-1300 MTF15m DX OppExit SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3sugarsorber",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000378702": {
+  "name": "EMA9 SPX 0DTE OTM3 Selling V1103 ORBreak30 5m 0933-1300 MTF15m DX OppExit SignalExit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3satyamhg",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378706": {
+  "name": "EMA 9-21 RSI SPX 0DTE OTM3 Selling V2001 Direction 15m Trend - 15m State Exit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6earningsbysurvey",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378710": {
+  "name": "EMA 9-21 RSI SPX 0DTE OTM3 Selling V2002 Direction 10m Trend - 15m State Exit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6sumitarihantarden",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378726": {
+  "name": "EMA 9-21 RSI SPX 0DTE OTM3 Selling V2003 Direction 5m Trend - 1m Exit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6nickolkidman1978",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378758": {
+  "name": "EMA 9-21 RSI SPX 0DTE OTM3 Selling V3002 Fade 10m Trend - 15m Signal Exit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5vandu10rawat",
+  "last_seen": "2026-12-21",
+  "own": true,
+  "gone": true
+ },
+ "1000378762": {
+  "name": "EMA 9-21 RSI SPX ITM2 Buying V1004 AllDay 5m Trend - 3m Reversal Exit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5arjun04rawat",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378766": {
+  "name": "EMA 9-21 RSI SPX ITM2 Buying V1003 AllDay No Filter - 1m Exit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5mike19dsouza",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378770": {
+  "name": "EMA 9-21 RSI SPX ITM2 Buying V1002 AllDay No Filter - 5m Reversal Exit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5rameshboddu1234",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378774": {
+  "name": "EMA 9-21 RSI SPX ITM2 Buying V1001 AllDay 15m Trend - 3m Reversal Exit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5renubhandari005",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378790": {
+  "name": "EMA 9-21 RSI SPX ITM2 Buying V1005 AllDay 15m RSI - 1m Exit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5vandu10rawat",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378810": {
+  "name": "EMA 9-21 RSI SPX 0DTE OTM3 Selling V3001 Fade 15m Trend - 15m Signal Exit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6amitkaushaltechno",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000378814": {
+  "name": "EMA 9-21 RSI SPX 0DTE OTM3 Selling V3002 Fade 10m Trend - 15m Signal Exit",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6enggmohdsajid",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000379898": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V3001",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-ten",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000379902": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V3005 - All day - 3m MA16 - MTF 15m",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000379914": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V3002 - All day - 3m MA16",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-eleven",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000379918": {
+  "name": "HullMA SPX ITM2 Buying V2002 - Combo to 1PM - 3m MA9 - MTF 15m - DX - AND 2m Live - Tier 1.5x - ReEn",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000380006": {
+  "name": "HullMA SPX ITM2 Buying V2003 - Quick All Day - 2m Live MA16 - MTF 15m - DX - TP6 SL5 - 20min - Deplo",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000380010": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V3003 - All day - 3m MA16 - MTF 10m",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-twelve",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000380050": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V3004 - From 11:00 to 15:30 - 3m MA16 - MTF 15m",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000380058": {
+  "name": "HullMA SPX ITM2 Buying V2001 - Whole Day 1DTE from 1PM - 3m live MA16 - MTF 15m - DX - Pct20 - PM Pc",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-eight",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000380082": {
+  "name": "HullMA SPX ITM2 Buying V1001 - All Day Hold - 3m MA16 - MTF 10m - No Chase 40 - 1DTE from 1PM - L3-S",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteenb",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000380086": {
+  "name": "HullMA SPX ITM2 Buying V1002 - Combo All Day - 3m MA9 - MTF 10m - DX - TP1 then Hold - 1DTE from 1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-disney-one",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000382458": {
+  "name": "EMA 9-21 RSI NIFTY ITM2 Buying V1001 AllDay 15m Trend - 3m Reversal Exit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Zerodha",
+  "account_id": "5renubhandari005",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000382478": {
+  "name": "EMA 9-21 RSI NIFTY Weekly OTM3 Selling V2001 Direction 15m Trend - 15m State Exit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6earningsbysurvey",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000382538": {
+  "name": "EMA 9-21 RSI NIFTY Weekly OTM3 Selling V2002 Direction 10m Trend - 15m State Exit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6sumitarihantarden",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000382542": {
+  "name": "EMA 9-21 RSI NIFTY ITM2 Buying V1002 AllDay No Filter - 5m Reversal Exit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "5rameshboddu1234",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000382634": {
+  "name": "EMA 9-21 RSI NIFTY Weekly OTM3 Selling V2003 Direction 5m Trend - 1m Exit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6nickolkidman1978",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000382798": {
+  "name": "EMA 9-21 RSI NIFTY Weekly OTM3 Selling V3002 Fade 10m Trend - 15m Signal Exit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6enggmohdsajid",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000382806": {
+  "name": "EMA 9-21 RSI NIFTY ITM2 Buying V1004 AllDay 5m Trend - 3m Reversal Exit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "5arjun04rawat",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000383074": {
+  "name": "EMA 9-21 RSI NIFTY ITM2 Buying V1003 AllDay No Filter - 1m Exit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "5mike19dsouza",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000383082": {
+  "name": "EMA 9-21 RSI NIFTY Weekly OTM3 Selling V3001 Fade 15m Trend - 15m Signal Exit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6amitkaushaltechno",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000383342": {
+  "name": "HullMA NIFTY Weekly OTM3 Selling V3005 - All day - 3m MA16 - MTF 15m",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000383386": {
+  "name": "HullMA NIFTY Weekly OTM3 Selling V3001",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-ten",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000383446": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V2002 - Combo to 12:45 - 3m MA9 - MTF 15m - DX - AND 2m Live - Tier",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000383458": {
+  "name": "HullMA NIFTY Weekly OTM3 Selling V3002 - All day - 3m MA16",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney V2 (Symphony)",
+  "account_id": "1-kroger-cc-eleven",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000383534": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V2003 - Quick All Day - 2m Live MA16 - MTF 15m - DX - TP60 SL50 - 20",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000383542": {
+  "name": "HullMA NIFTY Weekly OTM3 Selling V3003 - All day - 3m MA16 - MTF 10m",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-twelve",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000383598": {
+  "name": "HullMA NIFTY Weekly OTM3 Selling V3004 - From 10:45 to 15:00 - 3m MA16 - MTF 15m",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000383602": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V2001 - Whole Day PM from 12:45 - 3m live MA16 - MTF 15m - DX - Pct2",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-eight",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000383686": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V1001 - All Day Hold - 3m MA16 - MTF 10m - No Chase 150 - PM from 12",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-sixteenb",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000383690": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V1002 - Combo All Day - 3m MA9 - MTF 10m - DX - TP1 then Hold - PM f",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-disney-one",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000383970": {
+  "name": "EMA9 NIFTY ITM2 Buying V2001 FirstPullback 3m 1100-1400 MTF10m DX Pct20Ladder NextWeekOnExpiryFrom1P",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "4john26say",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000383978": {
+  "name": "EMA9 NIFTY Weekly ATM Selling V2101 OutsideCandle 5m 1100-1400 MTF15m OppExit SignalExit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3-kroger-disney-one",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000384018": {
+  "name": "EMA9 NIFTY ITM2 Buying V2002 OutsideCandle 5m 1100-1400 OppExit SignalExit NextWeekOnExpiryFrom1PM",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "4manabhi87",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000384022": {
+  "name": "EMA9 NIFTY Weekly ATM Selling V2102 FirstPullback 5m 0918-1300 MTF10m DX OppExit SignalExit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3miketomb",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000384058": {
+  "name": "EMA9 NIFTY ITM2 Buying V2003 ORPullback 5m 1100-1400 OppExit StopWatch SignalExit NextWeekOnExpiryFr",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "4reb19mar",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000384066": {
+  "name": "EMA9 NIFTY Weekly ATM Selling V2103 CoilBreak 3m 0918-1300 MTF10m DX OppExit SignalExit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3satyamhg",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000384142": {
+  "name": "EMA9 NIFTY ITM2 Buying V2004 CoilBreak 3m 1100-1400 MTF10m DX OppExit TierLadder NextWeekOnExpiryFro",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "5 Paisa (Xstream)",
+  "account_id": "4priyub20",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000384146": {
+  "name": "EMA9 NIFTY Weekly ATM Selling V2104 BandPullback 5m 1100-1400 DX OppExit SignalExit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3sugarsorber",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000384194": {
+  "name": "EMA9 NIFTY Weekly ATM Selling V2105 ORBreak15 5m 0918-1100 MTF15m OppExit SignalExit",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3zainkapoor",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000384198": {
+  "name": "EMA9 NIFTY ITM2 Buying V2005 BandBreakEMA21 3m 1100-1400 MTF10m OppExit TierLadder NextWeekOnExpiryF",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "4tinedee3",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000397030": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V1004 - All Day Hold - 3m MA16 - MTF 10m - No Chase 150 - PM from 12",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-sixteenb",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000397038": {
+  "name": "HullMA SPX ITM2 Buying V1004 - All Day Hold - 3m MA16 - MTF 10m - No Chase 40 - 1DTE from 1PM - L3-S",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteenb",
+  "last_seen": "2026-12-22",
+  "own": true,
+  "gone": true
+ },
+ "1000399978": {
+  "name": "HullMA NIFTY Weekly OTM3 Selling V5003 - All day - 3m MA16 - MTF 15m - L4-HOLD 4 lots",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-ten",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000399986": {
+  "name": "HullMA NIFTY Weekly OTM3 Selling V5001 - All day - 3m MA16 - MTF 15m - L3-HOLD1 3 lots",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400054": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V4006 - 3m MA9 - RSI 50 only - L3-TREND 3 lots - Next week on 0DTE",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney V2 (Symphony)",
+  "account_id": "1-kroger-cc-eleven",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400058": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V4002 - 3m MA9 - RSI 50 + ADX 20 - L3-TREND 3 lots - Next week on 0D",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400082": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V4003 - 3m MA9 - RSI 50 + ADX 20 - L4-SLL 4 lots - Next week on 0DTE",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400090": {
+  "name": "HullMA NIFTY Weekly OTM3 Selling V5002 - All day - 3m MA16 - MTF 10m - L3-HOLD1 3 lots",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-twelve",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400146": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V4007 - 3m MA9 - ADX 20 only - L3-TREND 3 lots - Next week on 0DTE",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400154": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V4005 - 3m MA16 - RSI 55 / 45 + ADX 20 - L4-HOLD 4 lots - Next week",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-cc-eight",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400198": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V4004 - 3m MA16 - RSI 50 + ADX 20 - L3-TREND 3 lots - Next week on 0",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "1-kroger-cc-sixteenb",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400202": {
+  "name": "HullMA NIFTY Weekly ITM2 Buying V4001 - 3m MA9 - RSI 50 + ADX 20 - L4-HOLD 4 lots - Next week on 0DT",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "2-kroger-disney-one",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400290": {
+  "name": "EMA9 NIFTY Weekly ATM Selling V3101 ORBreak15 3m AllDay DX L3-HOLD1 3 lots",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3-kroger-disney-one",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400294": {
+  "name": "EMA9 NIFTY Weekly ATM Selling V3101 ORBreak15 3m AllDay DX L3-HOLD1 3 lots",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "4john26say",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400358": {
+  "name": "EMA9 NIFTY ITM2 Buying V3016 ORPullback 3m AllDay RSI55-45 L3-TREND 3 lots NextWeekOnExpiryDay",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3sugarsorber",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400366": {
+  "name": "EMA9 NIFTY ITM2 Buying V3012 ORPullback 3m AllDay RSI50_ADX25 L3-SLL 3 lots NextWeekOnExpiryDay",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "4manabhi87",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400466": {
+  "name": "EMA9 NIFTY ITM2 Buying V3013 ORPullback 3m AllDay RSI50_ADX25 L4-SLL 4 lots NextWeekOnExpiryDay",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "4reb19mar",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400470": {
+  "name": "EMA9 NIFTY Weekly ATM Selling V3102 ORBreak30 3m AllDay DX L3-HOLD1 3 lots",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3miketomb",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400538": {
+  "name": "EMA9 NIFTY Weekly ATM Selling V3103 ORBreak15 3m AllDay DX L4-HOLD 4 lots",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3satyamhg",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400546": {
+  "name": "EMA9 NIFTY ITM2 Buying V3014 ORPullback 3m AllDay RSI50_ADX25 L4-HOLD 4 lots NextWeekOnExpiryDay",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "5 Paisa (Xstream)",
+  "account_id": "4priyub20",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400610": {
+  "name": "EMA9 NIFTY ITM2 Buying V3017 ORPullback 3m AllDay RSI50_ADX25 L3-HOLD 3 lots NextWeekOnExpiryDay",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3zainkapoor",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000400614": {
+  "name": "EMA9 NIFTY ITM2 Buying V3015 ORPullback 3m AllDay ADX25 L3-TREND 3 lots NextWeekOnExpiryDay",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "4tinedee3",
+  "last_seen": "2026-12-23",
+  "own": true,
+  "gone": true
+ },
+ "1000400750": {
+  "name": "EMA 9-21 NIFTY ITM2 Buying V4031 - RSI55 3mExit - L4-HOLD",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Zerodha",
+  "account_id": "5renubhandari005",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400754": {
+  "name": "EMA 9-21 NIFTY ITM2 Buying V4036 - ADX20 1mExit - L4-HOLD",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6earningsbysurvey",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400838": {
+  "name": "EMA 9-21 NIFTY ITM2 Buying V4032 - RSI55 3mExit - L3-HOLD1",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "5rameshboddu1234",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400854": {
+  "name": "EMA 9-21 NIFTY ITM2 Buying V4037 - RSI55 ADX20 3mExit - L3-HOLD1",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6sumitarihantarden",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400914": {
+  "name": "EMA 9-21 NIFTY ITM2 Buying V4033 - RSI55 1mExit - L3-HOLD1",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "5mike19dsouza",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000400918": {
+  "name": "EMA 9-21 NIFTY Weekly OTM3 Selling V5011 - 5mTrend 1mExit - L4-HOLD",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6nickolkidman1978",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000401110": {
+  "name": "EMA 9-21 NIFTY Weekly OTM3 Selling V5023 - 10mTrend 3mStateExit - L4-HOLD",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6enggmohdsajid",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000401122": {
+  "name": "EMA 9-21 NIFTY ITM2 Buying V4034 - RSI50 3mExit - L3-HOLD1",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "5arjun04rawat",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000401258": {
+  "name": "EMA 9-21 NIFTY ITM2 Buying V4035 - RSI50 ADX20 3mExit - L4-HOLD",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "5vandu10rawat",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000401290": {
+  "name": "EMA 9-21 NIFTY Weekly OTM3 Selling V5012 - 5mTrend 1mExit - L3-HOLD1",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "6amitkaushaltechno",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413730": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V5003 - All day - 3m MA16 - MTF 15m - L4-HOLD 4 lots",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-ten",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413734": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V5001 - All day - 3m MA16 - MTF 15m - L3-HOLD1 3 lots",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-five",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413746": {
+  "name": "HullMA SPX ITM2 Buying V4006 - 3m MA9 - RSI 50 only - L3-TREND 3 lots - 1DTE from 1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-eleven",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413750": {
+  "name": "HullMA SPX ITM2 Buying V4002 - 3m MA9 - RSI 50 + ADX 20 - L3-TREND 3 lots - 1DTE from 1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-six",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413766": {
+  "name": "HullMA SPX ITM2 Buying V4003 - 3m MA9 - RSI 50 + ADX 20 - L4-SLL 4 lots - 1DTE from 1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-seven",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413770": {
+  "name": "HullMA SPX 0DTE OTM3 Selling V5002 - All day - 3m MA16 - MTF 10m - L3-HOLD1 3 lots",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-twelve",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413794": {
+  "name": "HullMA SPX ITM2 Buying V4005 - 3m MA16 - RSI 55 / 45 + ADX 20 - L4-HOLD 4 lots - 1DTE from 1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-cc-eight",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413798": {
+  "name": "HullMA SPX ITM2 Buying V4007 - 3m MA9 - ADX 20 only - L3-TREND 3 lots - 1DTE from 1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteen",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413818": {
+  "name": "HullMA SPX ITM2 Buying V4001 - 3m MA9 - RSI 50 + ADX 20 - L4-HOLD 4 lots - 1DTE from 1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "2-kroger-disney-one",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413822": {
+  "name": "HullMA SPX ITM2 Buying V4004 - 3m MA16 - RSI 50 + ADX 20 - L3-TREND 3 lots - 1DTE from 1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "1-kroger-cc-sixteenb",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413858": {
+  "name": "EMA9 SPX 0DTE OTM3 Selling V3101 ORBreak15 3m AllDay DX L3-HOLD1 3 lots",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3-kroger-disney-one",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413866": {
+  "name": "EMA9 SPX ITM2 Buying V3001 ORPullback 3m AllDay RSI50_ADX25 L3-TREND 3 lots 1DTEFrom1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4john26say",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413898": {
+  "name": "EMA9 SPX ITM2 Buying V3003 ORPullback 3m AllDay RSI50_ADX25 L4-SLL 4 lots 1DTEFrom1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4reb19mar",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413902": {
+  "name": "EMA9 SPX ITM2 Buying V3006 ORPullback 3m AllDay RSI55-45 L3-TREND 3 lots 1DTEFrom1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3sugarsorber",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413914": {
+  "name": "EMA9 SPX 0DTE OTM3 Selling V3102 ORBreak30 3m AllDay DX L3-HOLD1 3 lots",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3miketomb",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413918": {
+  "name": "EMA9 SPX ITM2 Buying V3002 ORPullback 3m AllDay RSI50_ADX25 L3-SLL 3 lots 1DTEFrom1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4manabhi87",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413930": {
+  "name": "EMA9 SPX 0DTE OTM3 Selling V3103 ORBreak15 3m AllDay DX L4-HOLD 4 lots",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3satyamhg",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413934": {
+  "name": "EMA9 SPX ITM2 Buying V3004 ORPullback 3m AllDay RSI50_ADX25 L4-HOLD 4 lots 1DTEFrom1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4priyub20",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413962": {
+  "name": "EMA9 NIFTY ITM2 Buying V3017 ORPullback 3m AllDay RSI50_ADX25 L3-HOLD 3 lots NextWeekOnExpiryDay",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "3zainkapoor",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413966": {
+  "name": "EMA9 NIFTY ITM2 Buying V3015 ORPullback 3m AllDay ADX25 L3-TREND 3 lots NextWeekOnExpiryDay",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "4tinedee3",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413974": {
+  "name": "EMA9 SPX ITM2 Buying V3005 ORPullback 3m AllDay ADX25 L3-TREND 3 lots 1DTEFrom1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "4tinedee3",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000413978": {
+  "name": "EMA9 SPX ITM2 Buying V3007 ORPullback 3m AllDay RSI50_ADX25 L3-HOLD 3 lots 1DTEFrom1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "3zainkapoor",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000414006": {
+  "name": "EMA 9-21 SPX ITM2 Buying V4021 - RSI55 3mExit - L4-HOLD",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5renubhandari005",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000414010": {
+  "name": "EMA 9-21 SPX ITM2 Buying V4016 - ADX20 1mExit - L4-HOLD",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6earningsbysurvey",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000414022": {
+  "name": "EMA 9-21 SPX ITM2 Buying V4022 - RSI55 3mExit - L3-HOLD1",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5rameshboddu1234",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000414026": {
+  "name": "EMA 9-21 SPX ITM2 Buying V4027 - RSI55 ADX20 3mExit - L3-HOLD1",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6sumitarihantarden",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000414034": {
+  "name": "EMA 9-21 SPX ITM2 Buying V4013 - RSI55 1mExit - L3-HOLD1",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5mike19dsouza",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000414038": {
+  "name": "EMA 9-21 SPX 0DTE OTM3 Selling V5011 - 5mTrend 1mExit - L4-HOLD",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6nickolkidman1978",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000414058": {
+  "name": "EMA 9-21 SPX ITM2 Buying V4024 - RSI50 3mExit - L3-HOLD1",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5arjun04rawat",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000414062": {
+  "name": "EMA 9-21 SPX 0DTE OTM3 Selling V5012 - 5mTrend 1mExit - L3-HOLD1",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6amitkaushaltechno",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000414074": {
+  "name": "EMA 9-21 SPX 0DTE OTM3 Selling V5023 - 10mTrend 3mStateExit - L4-HOLD",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "6enggmohdsajid",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000414078": {
+  "name": "EMA 9-21 SPX ITM2 Buying V4025 - RSI50 ADX20 3mExit - L4-HOLD",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "5vandu10rawat",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000417094": {
+  "name": "NewHull_US_V1001_SPX_Hull16_Buying_2m_ITM2_4Lot_PremiumLadder_Paper",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "santoyapayne",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000417098": {
+  "name": "NewHull_IN_V1001_NIFTY_Hull16_Buying_2m_ITM2_4Lot_PremiumLadder_Paper",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "santoyapayne",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000417114": {
+  "name": "NewHull_US_V1002_SPX_Hull16_Buying_3mEntry_2mExit_ITM2_4Lot_PremiumLadder_Paper",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "simpsonpearl",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000417118": {
+  "name": "NewHull_IN_V1002_NIFTY_Hull16_Buying_3mEntry_2mExit_ITM2_4Lot_PremiumLadder_Paper",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "simpsonpearl",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000417122": {
+  "name": "NewHull_US_V1003_SPX_Hull07_Buying_2m_ITM2_4Lot_PremiumLadder_Paper",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "oliviahawkins",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000417126": {
+  "name": "NewHull_IN_V1003_NIFTY_Hull07_Buying_2m_ITM2_4Lot_PremiumLadder_Paper",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "oliviahawkins",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000417134": {
+  "name": "NewHull_US_V1004_SPX_Hull07_Buying_3mEntry_2mExit_ITM2_4Lot_PremiumLadder_Paper",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "charlotteford",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000417142": {
+  "name": "NewHull_IN_V1004_NIFTY_Hull07_Buying_3mEntry_2mExit_ITM2_4Lot_PremiumLadder_Paper",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "charlotteford",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000417146": {
+  "name": "NewHull_US_V2001_SPX_Hull16_SellSpread_5m_FirstSignal_NoADD_1Lot_Paper",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "lovecoupons",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000417150": {
+  "name": "NewHull_IN_V2001_NIFTY_Hull16_SellSpread_5m_FirstSignal_NoADD_1Lot_Paper",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "lovecoupons",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000427330": {
+  "name": "NewHull_US_V1013_SPX_Hull07x16_Buying_2m_3mConfirm_ATM_4Lot",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "oliviahawkins",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000427342": {
+  "name": "NewHull_IN_V1013_NIFTY_Hull07x16_Buying_2m_3mConfirm_ATM_4Lot",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "oliviahawkins",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000427366": {
+  "name": "NewHull_IN_V1011_NIFTY_Hull07x16_Buying_2m_3mConfirm_ATM_4Lot",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "santoyapayne",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000427386": {
+  "name": "NewHull_US_V1011_SPX_Hull07x16_Buying_2m_3mConfirm_ATM_4Lot",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "santoyapayne",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000427490": {
+  "name": "NewHull_US_V1011_SPX_Hull07x16_Buying_2m_3mConfirm_ATM_4Lot",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "simpsonpearl",
+  "last_seen": "2026-12-24",
+  "own": true,
+  "gone": true
+ },
+ "1000427518": {
+  "name": "NewHull_IN_V2002_NIFTY_Hull16_SellSpread_5m_Hedge300_Roll70_1Lot_Paper",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "lovecoupons",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000427546": {
+  "name": "NewHull_US_V2002_SPX_Hull16_SellSpread_5m_Hedge80_Roll70_1Lot_Paper",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "lovecoupons",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000427566": {
+  "name": "NewHull_IN_V1014_NIFTY_Hull07_Buying_3mEntry_2mExit_ATM_4Lot",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "charlotteford",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000427578": {
+  "name": "NewHull_US_V1014_SPX_Hull07_Buying_3mEntry_2mExit_ATM_4Lot",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "charlotteford",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000427630": {
+  "name": "NewHull_US_V1012_SPX_Hull16_Buying_3mEntry_2mExit_ATM_4Lot",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "simpsonpearl",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000427678": {
+  "name": "NewHull_IN_V1012_NIFTY_Hull16_Buying_3mEntry_2mExit_ATM_4Lot",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "veronicastanly",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000431394": {
+  "name": "NewHull_US_V1001_SPX_Hull16_Buying_2m_ITM2_4Lot_PremiumLadder_Paper",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "pradeepsingh",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000431402": {
+  "name": "NewHull_US_V1002_SPX_Hull16_Buying_3mEntry_2mExit_ITM2_4Lot_PremiumLadder_Paper",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "enjoyment",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000431406": {
+  "name": "NewHull_US_V1003_SPX_Hull07_Buying_2m_ITM2_4Lot_PremiumLadder_Paper",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "amitrastogi",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000431414": {
+  "name": "NewHull_US_V1004_SPX_Hull07_Buying_3mEntry_2mExit_ITM2_4Lot_PremiumLadder_Paper",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "stellajoseph",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000431422": {
+  "name": "NewHull_US_V2001_SPX_Hull16_SellSpread_5m_FirstSignal_NoADD_1Lot_Paper",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier - PaperTrading",
+  "account_id": "veronicastanly",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000450394": {
+  "name": "HullMA ReEntry NIFTY Weekly ITM2 Buying V6002 - 3m MA16 - Confirm with Supertrend - 3 lots",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000450410": {
+  "name": "HullMA ReEntry NIFTY Weekly ITM2 Buying V6003 - 3m MA16 - Re-entry with Supertrend - 3 lots",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000450418": {
+  "name": "HullMA ReEntry NIFTY Weekly ITM2 Buying V6001 - 3m MA16 - Re-entry only - 3 lots",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000455142": {
+  "name": "HullMA ReEntry SPX ITM2 Buying V6003 - 3m MA16 - Re-entry with Supertrend - 3 lots",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000455158": {
+  "name": "HullMA ReEntry SPX ITM2 Buying V6002 - 3m MA16 - Confirm with Supertrend - 3 lots",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000455162": {
+  "name": "HullMA ReEntry SPX ITM2 Buying V6003 - 3m MA16 - Re-entry with Supertrend - 3 lots",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000456066": {
+  "name": "HullMA ReEntry SPY ITM2 Buying V6022 - 3m MA16 - Confirm with Supertrend - 3 lots",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-29",
+  "own": true,
+  "gone": true
+ },
+ "1000456074": {
+  "name": "HullMA ReEntry SPY ITM2 Buying V6022 - 3m MA16 - Confirm with Supertrend - 3 lots",
+  "currency": "USD",
+  "type": "LIVE AUTO",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-29",
+  "own": true,
+  "gone": true
+ },
+ "1000459174": {
+  "name": "HullMA ReEntry AAPL Weekly ITM2 Buying V6031 - 3m MA16 - Re-entry only - 3 contracts",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000459178": {
+  "name": "HullMA ReEntry AAPL Weekly ITM2 Buying V6032 - 3m MA16 - Confirm with Supertrend - 3 contracts",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000461190": {
+  "name": "EMA9 HighLow SPY ITM2 Buying V5002 - 3m EMA9 - Confirm with Supertrend - 3 contracts",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000461198": {
+  "name": "EMA9 HighLow AAPL ITM2 Buying V5002 - 3m EMA9 - Confirm with Supertrend - 3 contracts",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000461206": {
+  "name": "EMA9 SPY ITM2 Buying V3001 ORPullback 3m AllDay RSI50_ADX25 L3-TREND 3 lots 1DTEFrom1PM",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000461214": {
+  "name": "HullMA ReEntry AAPL Weekly ITM2 Buying V6032 - 3m MA16 - Confirm with Supertrend - 3 contracts",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000466426": {
+  "name": "EMA9_High-Low_Watch_Confirm_3m_-_NIFTY_ITM1_Buying_V3",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000466430": {
+  "name": "EMA9_High-Low_Watch_Confirm_3m_-_NIFTY_ITM1_Buying_V3",
+  "currency": "INR",
+  "type": "LIVE AUTO",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000466610": {
+  "name": "LTP_ITM1_EMA9_High-Low_Watch_Confirm_3m_-_BANKNIFTY_ITM1_Buying_V3",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000466614": {
+  "name": "LTP_ITM1_EMA9_High-Low_Watch_Confirm_3m_-_BANKNIFTY_ITM1_Buying_V3",
+  "currency": "INR",
+  "type": "LIVE AUTO",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000481634": {
+  "name": "HullMA ReEntry SPY ITM1 Buying V6024 - 3m MA16 - Confirm with Supertrend - 3 lots - Ladder 0.50",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000481638": {
+  "name": "HullMA ReEntry SPY ITM1 Buying V6024 - 3m MA16 - Confirm with Supertrend - 3 lots - Ladder 0.50",
+  "currency": "USD",
+  "type": "LIVE AUTO",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000490310": {
+  "name": "Copy of Simple Nifty CE Test",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000490330": {
+  "name": "Copy of Simple Nifty CE Test",
+  "currency": "INR",
+  "type": "LIVE AUTO",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000496862": {
+  "name": "EMA9 SPY ITM1 Buying V7001 - ORPullback 3m 0936-1100 - 3 lots - Ladder 15-25-10 pct",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000496870": {
+  "name": "HullMA ReEntry SPY Credit Spread Selling V6027 - 3m MA16 Confirm Supertrend - 5 wide - 3 lots - Ladd",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000496878": {
+  "name": "EMA9 SPY Credit Spread Selling V7101 - ORPullback 3m 0936-1100 - 5 wide - 3 lots - Ladder 15-25-10 p",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000497266": {
+  "name": "HullMA ReEntry SPY ITM1 Buying V6026 - 3m MA16 Confirm Supertrend - 3 lots - Ladder 15-25-10 pct - f",
+  "currency": "USD",
+  "type": "LIVE AUTO",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000503442": {
+  "name": "HullMA ReEntry SPY ITM1 Buying V6026 - 3m MA16 Confirm Supertrend - 3 lots - Ladder 15-25-10 pct - f",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000503446": {
+  "name": "EMA9 SPY Credit Spread Selling V7101 - ORPullback 3m 0936-1100 - 5 wide - 3 lots - Ladder 15-25-10 p",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000503450": {
+  "name": "EMA9 SPY ITM1 Buying V7001 - ORPullback 3m 0936-1100 - 3 lots - Ladder 15-25-10 pct",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000503454": {
+  "name": "HullMA ReEntry SPY Credit Spread Selling V6027 - 3m MA16 Confirm Supertrend - 5 wide - 3 lots - Ladd",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000503458": {
+  "name": "HullMA ReEntry SPY ITM1 Buying V6026 - 3m MA16 Confirm Supertrend - 3 lots - Ladder 15-25-10 pct - f",
+  "currency": "USD",
+  "type": "LIVE AUTO",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000504246": {
+  "name": "EMA9 HighLow 5-Tickers (No List) ITM2 Buying V5004-v3 - 3m EMA9 - Confirm with Supertrend",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-30",
+  "own": true,
+  "gone": true
+ },
+ "1000505354": {
+  "name": "HullMA ReEntry Multi5A Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000505362": {
+  "name": "HullMA ReEntry Multi5A Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE AUTO",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000505366": {
+  "name": "HullMA ReEntry Multi5B Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Trade Station Paper",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000505370": {
+  "name": "HullMA ReEntry Multi5B Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE AUTO",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000506070": {
+  "name": "HullMA ReEntry NIFTY 50 Weekly ITM1 Buying V6032 - 3m MA16 Confirm Supertrend - 3 lots - Ladder SL25",
+  "currency": "INR",
+  "type": "LIVE OFFLINE",
+  "broker": "Rmoney (Symphony)",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000506074": {
+  "name": "HullMA ReEntry NIFTY 50 Weekly ITM1 Buying V6032 - 3m MA16 Confirm Supertrend - 3 lots - Ladder SL25",
+  "currency": "INR",
+  "type": "LIVE AUTO",
+  "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ }
+}
