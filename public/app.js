@@ -90,7 +90,7 @@ let autoPaper = false;
 let autoMarket = 'US';
 
 /* ---------- External / shared strategy SIDs per account ---------- */
-// accountId -> { sids: [{sid, name, maxCounter, instruments, fetchedCounters, fetchedUpTo, fetchedAt, fetching, progress, error}], addOpen: false, loadedAt: 0 }
+// accountId -> { sids, hasCookie, addOpen, cookieOpen, loadedAt }
 const extSidState = new Map();
 let extSidPollTimer = null;
 
@@ -99,8 +99,8 @@ async function loadExtSids(accountId) {
     const r = await fetch(`api/accounts/${encodeURIComponent(accountId)}/external-sids`);
     if (!r.ok) return; // not supported (hosted or no sidFetcher)
     const data = await r.json();
-    const prev = extSidState.get(accountId) || { addOpen: false, addValue: '' };
-    extSidState.set(accountId, { ...prev, sids: data.data?.sids || [], loadedAt: Date.now() });
+    const prev = extSidState.get(accountId) || { addOpen: false, cookieOpen: false };
+    extSidState.set(accountId, { ...prev, sids: data.data?.sids || [], hasCookie: Boolean(data.data?.hasCookie), loadedAt: Date.now() });
     scheduleExtSidPoll();
     render();
   } catch { /* ignore */ }
@@ -125,18 +125,33 @@ function externalSidsHtml(a) {
   if (state?.hosted) return '';
   const s = extSidState.get(a.id);
   if (!s || (Date.now() - (s.loadedAt || 0) > 60_000 && !s.sids?.some((x) => x.fetching))) {
-    // trigger a load (or background refresh) – update loadedAt first to prevent repeated triggers
-    extSidState.set(a.id, { addOpen: false, ...s, loadedAt: Date.now() });
+    extSidState.set(a.id, { addOpen: false, cookieOpen: false, ...s, loadedAt: Date.now() });
     loadExtSids(a.id);
-    if (!s) return ''; // first load: nothing yet
-    // stale refresh: continue rendering current sids below
+    if (!s) return '';
   }
-  const { sids = [], addOpen } = s;
+  const { sids = [], hasCookie, addOpen, cookieOpen } = s;
 
+  // Cookie section
+  const cookieStatus = hasCookie
+    ? `<span class="dim" style="font-size:11px">Cookie saved</span>`
+    : `<span class="dim" style="font-size:11px;color:var(--warning)">No cookie — paste to enable Fetch</span>`;
+  const cookieToggle = `<button class="btn small ghost" type="button" data-action="ext-sid-cookie-toggle" data-account="${esc(a.id)}">${hasCookie ? 'Update cookie' : 'Paste cookie'}</button>`;
+  const cookieForm = cookieOpen
+    ? `<form class="ext-sid-cookie-form" data-action="ext-sid-cookie-save" data-account="${esc(a.id)}">
+        <div class="ext-sid-cookie-hint">DevTools → Network → any tradetron.tech request → Headers → Cookie. Paste the full string:</div>
+        <textarea class="ext-sid-cookie-input" name="cookie" rows="3" placeholder="theme=eyJ...; tradetron_session=eyJ..." required></textarea>
+        <div style="display:flex;gap:6px;margin-top:4px">
+          <button class="btn small" type="submit">Save</button>
+          <button class="btn small ghost" type="button" data-action="ext-sid-cookie-cancel" data-account="${esc(a.id)}">Cancel</button>
+        </div>
+      </form>`
+    : '';
+
+  // SID rows
   const rows = sids.map((x) => {
     const name = x.name ? `<span class="ext-sid-name">${esc(x.name)}</span>` : '';
-    const counters = x.maxCounter
-      ? `<span class="dim">${x.fetchedCounters} / ${x.maxCounter - 5} counters</span>`
+    const counters = x.maxCounter != null
+      ? `<span class="dim">${x.fetchedCounters} / ${Math.max(0, x.maxCounter - 5)} counters</span>`
       : '';
     const progress = x.fetching && x.progress ? `<span class="dim ext-sid-progress">${esc(x.progress)}</span>` : '';
     const err = x.error ? `<span class="neg" title="${esc(x.error)}">Error</span>` : '';
@@ -147,15 +162,15 @@ function externalSidsHtml(a) {
 
   const addForm = addOpen
     ? `<form class="ext-sid-add-form" data-action="ext-sid-submit" data-account="${esc(a.id)}">
-        <input type="number" class="ext-sid-input" placeholder="SID number" min="1" step="1" data-account="${esc(a.id)}" required>
+        <input type="number" class="ext-sid-input" placeholder="SID number" min="1" step="1" required>
         <button class="btn small" type="submit">Add</button>
         <button class="btn small ghost" type="button" data-action="ext-sid-cancel" data-account="${esc(a.id)}">Cancel</button>
       </form>`
     : `<button class="btn small ghost" type="button" data-action="ext-sid-open-add" data-account="${esc(a.id)}">+ Add external SID</button>`;
 
   return `<div class="ext-sids-section">
-    <div class="ext-sids-head"><span class="ext-sids-title">External strategies</span>${addForm}</div>
-    ${rows}
+    <div class="ext-sids-head"><span class="ext-sids-title">External strategies</span>${cookieStatus}${cookieToggle}${addForm}</div>
+    ${cookieForm}${rows}
   </div>`;
 }
 let lastModel = null;
@@ -2398,6 +2413,23 @@ function bindControls() {
         })
         .catch((err) => alert(`Could not add SID: ${err.message}`));
     }
+    // External SID cookie save form
+    const cookieForm = e.target.closest('[data-action="ext-sid-cookie-save"]');
+    if (cookieForm) {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = cookieForm.dataset.account;
+      const textarea = cookieForm.querySelector('.ext-sid-cookie-input');
+      const cookie = textarea?.value?.trim();
+      if (!cookie) return;
+      postJSON(`api/accounts/${encodeURIComponent(id)}/external-sids/cookie`, { cookie })
+        .then(() => {
+          const s = extSidState.get(id);
+          if (s) extSidState.set(id, { ...s, cookieOpen: false, hasCookie: true });
+          render();
+        })
+        .catch((err) => alert(`Could not save cookie: ${err.message}`));
+    }
   });
   $('#view').addEventListener('change', (e) => {
     reports.onChange(e.target);
@@ -2633,6 +2665,22 @@ function handleAction(target, ev) {
     const id = target.dataset.account;
     const s = extSidState.get(id);
     if (s) extSidState.set(id, { ...s, addOpen: false });
+    render();
+    return;
+  }
+  if (action === 'ext-sid-cookie-toggle') {
+    ev.stopPropagation();
+    const id = target.dataset.account;
+    const s = extSidState.get(id) || { sids: [], loadedAt: 0 };
+    extSidState.set(id, { ...s, cookieOpen: !s.cookieOpen });
+    render();
+    return;
+  }
+  if (action === 'ext-sid-cookie-cancel') {
+    ev.stopPropagation();
+    const id = target.dataset.account;
+    const s = extSidState.get(id);
+    if (s) extSidState.set(id, { ...s, cookieOpen: false });
     render();
     return;
   }

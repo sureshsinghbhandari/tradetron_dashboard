@@ -1,9 +1,11 @@
 /**
  * Fetches deployment data from Tradetron's main website API for external/shared strategy SIDs.
- * Uses the Connect OAuth token (Bearer) to authenticate.
+ * Auth: the user pastes their browser session cookie string once; it is stored locally per account.
+ * (Tradetron's /api/deployments/* uses cookie-based auth, not Bearer tokens.)
  *
  * Data layout under dataDir/sid-data/:
  *   <accountId>/sids.json                      – list of tracked SIDs for this account
+ *   <accountId>/cookie.json                    – stored cookie string for this account
  *   <accountId>/<sid>/info.json                – deployment info incl. max_run_counter
  *   <accountId>/<sid>/counter-<n>.json         – position data for counter n
  */
@@ -13,15 +15,20 @@ import { writeFileAtomic } from './notifications.js';
 
 const TT_API = 'https://tradetron.tech/api';
 
-/** GET a Tradetron API endpoint with a Bearer token. */
-async function ttGet(url, token) {
+/** GET a Tradetron API endpoint using a browser session cookie string. */
+async function ttGet(url, cookie) {
   const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    headers: {
+      Cookie: cookie,
+      Accept: 'application/json',
+      'User-Agent': 'Mozilla/5.0 (compatible; tradetron-dashboard)',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`${res.status}: ${text.slice(0, 150)}`);
+    throw new Error(`${res.status}: ${text.slice(0, 200)}`);
   }
   return res.json();
 }
@@ -45,15 +52,37 @@ export class SidFetcher {
   _sidsFile(accountId) {
     return path.join(this._accountDir(accountId), 'sids.json');
   }
+  _cookieFile(accountId) {
+    return path.join(this._accountDir(accountId), 'cookie.json');
+  }
   _infoFile(accountId, sid) {
     return path.join(this._sidDir(accountId, sid), 'info.json');
   }
   _counterFile(accountId, sid, counter) {
     return path.join(this._sidDir(accountId, sid), `counter-${counter}.json`);
   }
-
   _key(accountId, sid) {
     return `${accountId}/${sid}`;
+  }
+
+  /* ---- Cookie management ---- */
+
+  async getCookie(accountId) {
+    try {
+      const data = JSON.parse(await readFile(this._cookieFile(accountId), 'utf8'));
+      return data.cookie || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async saveCookie(accountId, cookie) {
+    await mkdir(this._accountDir(accountId), { recursive: true });
+    await writeFileAtomic(this._cookieFile(accountId), JSON.stringify({ cookie: String(cookie).trim(), savedAt: new Date().toISOString() }));
+  }
+
+  async hasCookie(accountId) {
+    return Boolean(await this.getCookie(accountId));
   }
 
   /* ---- SID list management ---- */
@@ -83,7 +112,6 @@ export class SidFetcher {
   async removeSid(accountId, sid) {
     const existing = await this.getSids(accountId);
     await this._writeSids(accountId, existing.filter((s) => s !== String(sid)));
-    // clean up data for this SID
     try {
       await rm(this._sidDir(accountId, sid), { recursive: true, force: true });
     } catch { /* ignore */ }
@@ -149,29 +177,29 @@ export class SidFetcher {
   /* ---- Fetch ---- */
 
   /**
-   * Fetch info and all new counter data for a SID.
-   * getToken: async () => string (the Connect OAuth access token for this account)
-   * This runs in the background; call summary() to check progress.
+   * Fetch info and all new counter data for a SID using the stored cookie.
+   * Runs in the background; call summary() / getState() to check progress.
    */
-  async fetchSid(accountId, sid, getToken) {
+  async fetchSid(accountId, sid) {
     const key = this._key(accountId, sid);
-    if (this.state.get(key)?.fetching) return; // already running
-    this.state.set(key, { fetching: true, error: null, fetchedAt: null, progress: 'Getting deployment info…' });
+    if (this.state.get(key)?.fetching) return;
 
-    // run in the background, do not await
-    this._doFetch(accountId, sid, key, getToken).catch((err) => {
+    const cookie = await this.getCookie(accountId);
+    if (!cookie) throw Object.assign(new Error('No Tradetron cookie saved. Paste your cookie first.'), { status: 400 });
+
+    this.state.set(key, { fetching: true, error: null, fetchedAt: null, progress: 'Getting deployment info…' });
+    this._doFetch(accountId, sid, key, cookie).catch((err) => {
       this.state.set(key, { fetching: false, error: err.message, fetchedAt: null, progress: null });
     });
   }
 
-  async _doFetch(accountId, sid, key, getToken) {
+  async _doFetch(accountId, sid, key, cookie) {
     try {
-      const token = await getToken();
       const sidDir = this._sidDir(accountId, sid);
       await mkdir(sidDir, { recursive: true });
 
       // 1. Get deployment info (max_run_counter, name, instruments, …)
-      const info = await ttGet(`${TT_API}/deployments/${sid}`, token);
+      const info = await ttGet(`${TT_API}/deployments/${sid}`, cookie);
       await writeFileAtomic(
         this._infoFile(accountId, sid),
         JSON.stringify({ ...info, _fetchedAt: new Date().toISOString() }, null, 1),
@@ -183,12 +211,10 @@ export class SidFetcher {
         return;
       }
 
-      // 2. Decide which counters to fetch: skip the last 5 (may be incomplete for the current day)
+      // 2. Fetch counters we don't have yet, up to (maxCounter - 5) to skip the incomplete current day
       const targetMax = Math.max(0, maxCounter - 5);
       const alreadyFetched = new Set(await this.getFetchedCounters(accountId, sid));
       const instruments = extractInstruments(info);
-      let fetched = 0;
-      const toFetch = targetMax - alreadyFetched.size;
 
       for (let counter = 1; counter <= targetMax; counter++) {
         if (alreadyFetched.has(counter)) continue;
@@ -197,7 +223,7 @@ export class SidFetcher {
           fetching: true,
           error: null,
           fetchedAt: null,
-          progress: `Counter ${counter} / ${targetMax} (${instruments.length} instrument${instruments.length !== 1 ? 's' : ''})`,
+          progress: `Counter ${counter} / ${targetMax}${instruments.length ? ` · ${instruments.length} instrument${instruments.length !== 1 ? 's' : ''}` : ''}`,
         });
 
         const counterData = { counter, instruments: {}, fetchedAt: new Date().toISOString() };
@@ -207,31 +233,27 @@ export class SidFetcher {
             try {
               const pos = await ttGet(
                 `${TT_API}/deployments/${sid}/positions?instrument=${encodeURIComponent(instrument)}&counter=${counter}`,
-                token,
+                cookie,
               );
               counterData.instruments[instrument] = pos;
             } catch (err) {
               counterData.instruments[instrument] = { error: err.message };
             }
-            await sleep(200); // light rate-limiting
+            await sleep(150);
           }
         } else {
           // Try without instrument filter to discover what's available
           try {
-            const pos = await ttGet(`${TT_API}/deployments/${sid}/positions?counter=${counter}`, token);
+            const pos = await ttGet(`${TT_API}/deployments/${sid}/positions?counter=${counter}`, cookie);
             counterData.raw = pos;
-          } catch {
-            // ignore – counter may have no data
-          }
+          } catch { /* counter may have no data */ }
         }
 
         await writeFileAtomic(
           this._counterFile(accountId, sid, counter),
           JSON.stringify(counterData, null, 1),
         );
-
-        fetched++;
-        await sleep(300); // between counters
+        await sleep(250);
       }
 
       const now = new Date().toISOString();
@@ -245,7 +267,6 @@ export class SidFetcher {
 /** Pull the instrument list from wherever the API puts it. */
 function extractInstruments(info) {
   if (!info) return [];
-  // Try common locations in Tradetron's API response
   if (Array.isArray(info.instruments)) return info.instruments.filter(Boolean);
   if (Array.isArray(info.legs)) return info.legs.map((l) => l.instrument || l.symbol).filter(Boolean);
   if (Array.isArray(info.positions)) return info.positions.map((p) => p.instrument || p.symbol).filter(Boolean);
