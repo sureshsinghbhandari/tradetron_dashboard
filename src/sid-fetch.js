@@ -9,28 +9,54 @@
  *   <accountId>/<sid>/info.json                – deployment info incl. max_run_counter
  *   <accountId>/<sid>/counter-<n>.json         – position data for counter n
  */
+import { spawn } from 'node:child_process';
 import { mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { writeFileAtomic } from './notifications.js';
 
 const TT_API = 'https://tradetron.tech/api';
 
-/** GET a Tradetron API endpoint using a browser session cookie string. */
+/**
+ * GET a Tradetron API endpoint using a browser session cookie string.
+ * Uses curl as a subprocess instead of Node.js native fetch, because Cloudflare blocks
+ * Node.js's TLS fingerprint (JA3) while curl's system TLS (SChannel on Windows) passes through.
+ */
 async function ttGet(url, cookie) {
-  const res = await fetch(url, {
-    headers: {
-      Cookie: cookie,
-      Accept: 'application/json',
-      'User-Agent': 'Mozilla/5.0 (compatible; tradetron-dashboard)',
-      'X-Requested-With': 'XMLHttpRequest',
-    },
-    signal: AbortSignal.timeout(30_000),
+  const args = [
+    '-s', '--max-time', '30',
+    '-w', '\n%{http_code}',  // append status code on its own line
+    '-H', `Cookie: ${cookie}`,
+    '-H', 'Accept: application/json',
+    '-H', 'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    '-H', 'X-Requested-With: XMLHttpRequest',
+    url,
+  ];
+  return new Promise((resolve, reject) => {
+    let stdout = '';
+    let stderr = '';
+    const proc = spawn('curl', args);
+    proc.stdout.on('data', (d) => { stdout += d; });
+    proc.stderr.on('data', (d) => { stderr += d; });
+    proc.on('error', (err) => reject(new Error(`curl not found — install curl or add it to PATH: ${err.message}`)));
+    proc.on('close', (code) => {
+      if (code !== 0) {
+        reject(new Error(`curl error (${code}): ${stderr.trim() || 'connection failed'}`));
+        return;
+      }
+      const nl = stdout.lastIndexOf('\n');
+      const status = nl >= 0 ? parseInt(stdout.slice(nl + 1).trim(), 10) : 0;
+      const body = nl >= 0 ? stdout.slice(0, nl) : stdout;
+      if (status < 200 || status >= 300) {
+        reject(new Error(`${status}: ${body.slice(0, 200)}`));
+        return;
+      }
+      try {
+        resolve(JSON.parse(body));
+      } catch {
+        reject(new Error(`Invalid JSON (HTTP ${status}): ${body.slice(0, 100)}`));
+      }
+    });
   });
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`${res.status}: ${text.slice(0, 200)}`);
-  }
-  return res.json();
 }
 
 /** Sleep ms milliseconds (for light rate-limiting between counter fetches). */
