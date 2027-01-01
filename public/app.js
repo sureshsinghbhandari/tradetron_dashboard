@@ -35,6 +35,7 @@ const ui = {
   typeMode: ['auto', 'offline', 'shared'].includes(saved.typeMode) ? saved.typeMode : 'all',
   privacy: saved.privacy ?? false,
   openOnly: saved.openOnly ?? false,
+  setFilter: typeof saved.setFilter === 'string' ? saved.setFilter : '',
   view: ['positions', 'notifications', 'strategies', 'reports', 'broker'].includes(saved.view) ? saved.view : 'accounts',
   report: { tab: 'daily', group: 'strategy', account: '', strategy: '', ...(saved.report || {}) },
   stratSort: saved.stratSort?.key ? saved.stratSort : { key: 'account', dir: 1 },
@@ -71,6 +72,7 @@ function persistUi() {
       typeMode: ui.typeMode,
       privacy: ui.privacy,
       openOnly: ui.openOnly,
+      setFilter: ui.setFilter,
       view: ui.view,
       notif: ui.notif,
       notifFormat: ui.notifFormat,
@@ -956,7 +958,7 @@ function render() {
     ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
     : ui.view === 'strategies'
       ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket, ui.stratAccount])
-      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchOpen], [...ui.searchPosOpen], [...ui.searchStratOpen], [...ui.posOpen], [...ui.posStratOpen], [...ui.legOpen], ui.view === 'positions' ? [posDate, posHistState, posHist?.date, posHist?.generatedAt, posDates.length] : null]);
+      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.setFilter, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchOpen], [...ui.searchPosOpen], [...ui.searchStratOpen], [...ui.posOpen], [...ui.posStratOpen], [...ui.legOpen], ui.view === 'positions' ? [posDate, posHistState, posHist?.date, posHist?.generatedAt, posDates.length] : null]);
   renderIf('view', viewSig, () => renderView(model));
   fitAccountMeta();
   updateClock();
@@ -1368,6 +1370,12 @@ function renderView(m) {
   $('#btnCollapseAll').disabled = ids.length > 0 && !ids.some(isOpen) && !(ui.view === 'positions' && shownPosStrats.some((k) => posSets().strats.has(k)));
   $('#btnCsv').hidden = ui.view !== 'positions' || !shownPosAccounts.length;
   $('#sortWrap').hidden = !grouped;
+  const setSel = $('#setFilter');
+  const sets = setOptions();
+  setSel.hidden = ui.view !== 'accounts' || sets.length < 2;
+  const setHtml = `<option value="">All sets</option>${sets.map((s) => `<option value="${esc(s)}">Set ${esc(s)}</option>`).join('')}`;
+  if (setSel.dataset.opts !== setHtml) { setSel.innerHTML = setHtml; setSel.dataset.opts = setHtml; }
+  setSel.value = sets.includes(ui.setFilter) ? ui.setFilter : '';
   document.querySelectorAll('#sortWrap .sort-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.sort === ui.accountSort);
     if (btn.dataset.sort === 'roi' && btn.textContent !== `${monthName} ROI`) btn.textContent = `${monthName} ROI`;
@@ -1633,6 +1641,12 @@ async function connectAction(accountId, action, button) {
   pollIn(1500);
 }
 
+/** The distinct "set" values of the accounts, smallest number first. */
+function setOptions() {
+  const sets = new Set((lastModel?.accounts || []).map((a) => a.set).filter((s) => s != null && s !== '').map(String));
+  return [...sets].sort((x, y) => Number(x) - Number(y) || x.localeCompare(y));
+}
+
 function accountsViewHtml(m) {
   const q = ui.search.trim().toLowerCase();
   const rowsOf = new Map(m.accounts.map((a) => [a.id, a.inc.map((d) => filterDeployment(d, q)).filter(Boolean)]));
@@ -1640,7 +1654,8 @@ function accountsViewHtml(m) {
   const nameHit = (a) => Boolean(q) && String(a.name || '').toLowerCase().includes(q);
   searchHits = new Set(q ? m.accounts.filter((a) => rowsOf.get(a.id).length || nameHit(a)).map((a) => a.id) : []);
   // Open only: an account with no deployment holding an open leg is left out altogether; so is one the filter doesn't match
-  const shown = m.accounts.filter((a) => (!ui.openOnly || rowsOf.get(a.id).length) && (!q || searchHits.has(a.id)));
+  const setOn = setOptions().includes(ui.setFilter) ? ui.setFilter : '';
+  const shown = m.accounts.filter((a) => (!setOn || String(a.set ?? '') === setOn) && (!ui.openOnly || rowsOf.get(a.id).length) && (!q || searchHits.has(a.id)));
   sortAccounts(shown, m.primary);
   shownAccounts = shown.map((a) => a.id);
   const cards = shown.map((a) => {
@@ -2698,6 +2713,11 @@ function bindControls() {
     render();
   });
   let searchTimer;
+  $('#setFilter').addEventListener('change', (e) => {
+    ui.setFilter = e.target.value;
+    persistUi();
+    render();
+  });
   $('#search').addEventListener('input', (e) => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {

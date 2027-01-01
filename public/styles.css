@@ -523,3 +523,6 @@ tr.orders-row .caption { margin: 6px 0 0; font-size: 11px; }
 .ext-orders th, .ext-orders td { padding: 3px 8px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); }
 .ext-orders th.num, .ext-orders td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ext-orders-row > td { background: var(--surface-2); }
+
+.set-filter { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line, #d0d5dd); border-radius: 8px; background: var(--card, #fff); color: inherit; }
+.set-filter[hidden] { display: none; }

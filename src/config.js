@@ -230,6 +230,8 @@ function finish(raw, file) {
           order = null;
         }
       }
+      // "set": a group label (1, 2, 10 ...) to filter the accounts by
+      const set = a.set == null || String(a.set).trim() === '' ? null : String(a.set).trim();
       // "username": whose account it is ("alex"), or a list for an account several people share.
       // When any account has one, each person signs in at /u/<username>/ and sees only their own.
       const given = a.username == null || a.username === '' ? [] : Array.isArray(a.username) ? a.username : [a.username];
@@ -239,7 +241,7 @@ function finish(raw, file) {
         if (!ok) problems.push(`"${name}": username "${u}" can only use letters, digits, - and _ (up to 32), starting with a letter or digit.`);
         else if (!usernames.includes(ok)) usernames.push(ok);
       }
-      return { id: explicitId.get(a) || slugify(name, used), name, apiKey, market: normalizeMarket(a.market), order, usernames, connect: a.connect === true, fileIndex: i };
+      return { id: explicitId.get(a) || slugify(name, used), name, apiKey, market: normalizeMarket(a.market), order, set, usernames, connect: a.connect === true, fileIndex: i };
     })
     // shown in "order" (smallest first); accounts without one come after, as they are in the file
     .sort((x, y) => (x.order ?? Infinity) - (y.order ?? Infinity) || x.fileIndex - y.fileIndex)
