@@ -526,3 +526,8 @@ tr.orders-row .caption { margin: 6px 0 0; font-size: 11px; }
 
 .set-filter { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line, #d0d5dd); border-radius: 8px; background: var(--card, #fff); color: inherit; }
 .set-filter[hidden] { display: none; }
+.fav-only[hidden] { display: none; }
+.fav-only[aria-pressed="true"] { border-color: #d9a400; color: #8a6500; background: #fff8dc; }
+.fav-star { border: 0; background: none; padding: 0 4px; font-size: 16px; line-height: 1; cursor: pointer; color: #9aa3ad; }
+.fav-star:hover { color: #d9a400; }
+.fav-star.on { color: #d9a400; }

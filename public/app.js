@@ -36,6 +36,9 @@ const ui = {
   privacy: saved.privacy ?? false,
   openOnly: saved.openOnly ?? false,
   setFilter: typeof saved.setFilter === 'string' ? saved.setFilter : '',
+  favOnly: saved.favOnly === true,
+  favAccounts: new Set(Array.isArray(saved.favAccounts) ? saved.favAccounts : []),
+  favDeps: new Set(Array.isArray(saved.favDeps) ? saved.favDeps : []),
   view: ['positions', 'notifications', 'strategies', 'reports', 'broker'].includes(saved.view) ? saved.view : 'accounts',
   report: { tab: 'daily', group: 'strategy', account: '', strategy: '', ...(saved.report || {}) },
   stratSort: saved.stratSort?.key ? saved.stratSort : { key: 'account', dir: 1 },
@@ -73,6 +76,9 @@ function persistUi() {
       privacy: ui.privacy,
       openOnly: ui.openOnly,
       setFilter: ui.setFilter,
+      favOnly: ui.favOnly,
+      favAccounts: [...ui.favAccounts],
+      favDeps: [...ui.favDeps],
       view: ui.view,
       notif: ui.notif,
       notifFormat: ui.notifFormat,
@@ -958,7 +964,7 @@ function render() {
     ? JSON.stringify([currentMarket(), ui.view, notifStamp, notifLoading, ui.notif, ui.notifFormat, model.accounts.map((a) => [a.id, a.deps.map((d) => d.id)]), state.accounts.map((a) => a.notifications?.error)])
     : ui.view === 'strategies'
       ? JSON.stringify([dataSig, ui.view, ui.search, seenBeforeStamp, ui.stratSort, ui.stratMarket, ui.stratAccount])
-      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.setFilter, ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchOpen], [...ui.searchPosOpen], [...ui.searchStratOpen], [...ui.posOpen], [...ui.posStratOpen], [...ui.legOpen], ui.view === 'positions' ? [posDate, posHistState, posHist?.date, posHist?.generatedAt, posDates.length] : null]);
+      : JSON.stringify([dataSig, ui.view, ui.openOnly, ui.setFilter, ui.favOnly, [...ui.favAccounts], [...ui.favDeps], ui.search, ui.sort, ui.accountSort, [...ui.expanded], [...ui.openAccounts], [...ui.searchOpen], [...ui.searchPosOpen], [...ui.searchStratOpen], [...ui.posOpen], [...ui.posStratOpen], [...ui.legOpen], ui.view === 'positions' ? [posDate, posHistState, posHist?.date, posHist?.generatedAt, posDates.length] : null]);
   renderIf('view', viewSig, () => renderView(model));
   fitAccountMeta();
   updateClock();
@@ -1370,6 +1376,10 @@ function renderView(m) {
   $('#btnCollapseAll').disabled = ids.length > 0 && !ids.some(isOpen) && !(ui.view === 'positions' && shownPosStrats.some((k) => posSets().strats.has(k)));
   $('#btnCsv').hidden = ui.view !== 'positions' || !shownPosAccounts.length;
   $('#sortWrap').hidden = !grouped;
+  const favBtn = $('#favOnlyBtn');
+  favBtn.hidden = ui.view !== 'accounts';
+  favBtn.setAttribute('aria-pressed', String(ui.favOnly));
+  favBtn.textContent = `${ui.favOnly ? '★' : '☆'} Favorites${ui.favAccounts.size + ui.favDeps.size ? ` (${ui.favAccounts.size + ui.favDeps.size})` : ''}`;
   const setSel = $('#setFilter');
   const sets = setOptions();
   setSel.hidden = ui.view !== 'accounts' || sets.length < 2;
@@ -1641,6 +1651,11 @@ async function connectAction(accountId, action, button) {
   pollIn(1500);
 }
 
+/** A star button that marks an account or strategy as a favorite. */
+function starHtml(action, on, attr, what) {
+  return `<button type="button" class="fav-star ${on ? 'on' : ''}" data-action="${action}" ${attr} aria-pressed="${on}" title="${on ? 'Remove' : 'Add'} ${what} ${on ? 'from' : 'to'} the favorites">${on ? '★' : '☆'}</button>`;
+}
+
 /** The distinct "set" values of the accounts, smallest number first. */
 function setOptions() {
   const sets = new Set((lastModel?.accounts || []).map((a) => a.set).filter((s) => s != null && s !== '').map(String));
@@ -1649,13 +1664,16 @@ function setOptions() {
 
 function accountsViewHtml(m) {
   const q = ui.search.trim().toLowerCase();
-  const rowsOf = new Map(m.accounts.map((a) => [a.id, a.inc.map((d) => filterDeployment(d, q)).filter(Boolean)]));
+  // Favorites: a starred account shows whole; otherwise only its starred strategies
+  const favRow = (a, r) => !ui.favOnly || ui.favAccounts.has(a.id) || ui.favDeps.has(r.d.key);
+  const rowsOf = new Map(m.accounts.map((a) => [a.id, a.inc.map((d) => filterDeployment(d, q)).filter(Boolean).filter((r) => favRow(a, r))]));
+  const favHit = (a) => !ui.favOnly || ui.favAccounts.has(a.id) || a.inc.some((d) => ui.favDeps.has(d.key));
   // the filter text also matches an account's name, or part of it
   const nameHit = (a) => Boolean(q) && String(a.name || '').toLowerCase().includes(q);
   searchHits = new Set(q ? m.accounts.filter((a) => rowsOf.get(a.id).length || nameHit(a)).map((a) => a.id) : []);
   // Open only: an account with no deployment holding an open leg is left out altogether; so is one the filter doesn't match
   const setOn = setOptions().includes(ui.setFilter) ? ui.setFilter : '';
-  const shown = m.accounts.filter((a) => (!setOn || String(a.set ?? '') === setOn) && (!ui.openOnly || rowsOf.get(a.id).length) && (!q || searchHits.has(a.id)));
+  const shown = m.accounts.filter((a) => (!setOn || String(a.set ?? '') === setOn) && favHit(a) && (!ui.openOnly || rowsOf.get(a.id).length) && (!q || searchHits.has(a.id)));
   sortAccounts(shown, m.primary);
   shownAccounts = shown.map((a) => a.id);
   const cards = shown.map((a) => {
@@ -1702,7 +1720,7 @@ function accountsViewHtml(m) {
       <div class="account-head" data-action="toggle-account" data-account="${esc(a.id)}" tabindex="0" role="button" aria-expanded="${!collapsed}">
         <span class="caret ${collapsed ? '' : 'open'}" aria-hidden="true">▸</span>
         <div class="account-title">
-          <div class="account-name"><h3>${esc(a.name)}</h3>${pill(st, label)}${solo?.d.status ? pill(statusTone(solo.d.status), solo.d.status) : ''}${a.fromSaved ? `<span title="Tradetron has not answered yet: this is what was saved on this computer at ${esc(stamp(a.lastUpdated))}">${pill('warning', 'Saved copy')}</span>` : ''}</div>
+          <div class="account-name">${starHtml('fav-account', ui.favAccounts.has(a.id), `data-account="${esc(a.id)}"`, 'this account')}<h3>${esc(a.name)}</h3>${pill(st, label)}${solo?.d.status ? pill(statusTone(solo.d.status), solo.d.status) : ''}${a.fromSaved ? `<span title="Tradetron has not answered yet: this is what was saved on this computer at ${esc(stamp(a.lastUpdated))}">${pill('warning', 'Saved copy')}</span>` : ''}</div>
           ${connectHtml(a)}
           ${solo ? `<div class="account-strategy">${esc(solo.d.name)}${solo.d.type ? `<span class="badge ${solo.d.isPaper ? 'paper' : !solo.d.isPaper && /auto/i.test(solo.d.type) ? 'auto' : ''}">${esc(solo.d.type)}</span>` : ''}${solo.d.broker ? `<span class="dim"> · ${esc(solo.d.broker)}</span>` : ''}</div>` : ''}
           <div class="account-meta">
@@ -1751,7 +1769,7 @@ function deploymentsTableHtml(a, rows, extRows = '') {
       const legsCell = d.totalPositions != null ? `${int(d.openPositions)}<span class="dim"> / ${int(d.totalPositions)}</span>` : int(d.openPositions);
       return `<tr class="dep-row ${open ? 'expanded' : ''}" data-action="toggle-dep" data-key="${esc(d.key)}" tabindex="0" aria-expanded="${open}">
           <td class="d-caret" style="width:28px"><span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span></td>
-          <td class="d-name">${esc(d.name)}${typeBadge}${broker}${sidLabel}</td>
+          <td class="d-name">${starHtml('fav-dep', ui.favDeps.has(d.key), `data-key="${esc(d.key)}"`, 'this strategy')}${esc(d.name)}${typeBadge}${broker}${sidLabel}</td>
           <td class="d-status">${d.status ? pill(statusTone(d.status), d.status) : '<span class="dim">—</span>'}</td>
           <td class="num d-legs" data-label="Open legs">${legsCell}</td>
           <td class="num amt d-pnl ${tone(d.pnl)}">${money(d.pnl, d.currency, { sign: true })}</td>
@@ -2926,6 +2944,19 @@ function handleAction(target, ev) {
     persistUi();
     render();
     return;
+  }
+  if (action === 'fav-only') {
+    ui.favOnly = !ui.favOnly;
+    persistUi();
+    return render();
+  }
+  if (action === 'fav-account' || action === 'fav-dep') {
+    ev.stopPropagation();
+    const set = action === 'fav-account' ? ui.favAccounts : ui.favDeps;
+    const id = action === 'fav-account' ? target.dataset.account : target.dataset.key;
+    set.has(id) ? set.delete(id) : set.add(id);
+    persistUi();
+    return render();
   }
   if (action === 'pause') return setHeld(!held);
   if (action === 'type-all') return setTypeMode('all');
