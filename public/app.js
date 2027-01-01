@@ -127,6 +127,16 @@ function scheduleExtSidPoll() {
 const IST_TIME = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const extSideCls = (side) => (/^b/i.test(side || '') ? 'side-buy' : /^s/i.test(side || '') ? 'side-sell' : '');
 
+function extPickerHtml(a, x, s) {
+  const sel = s.ordersSel?.[x.sid];
+  const pnlOf = new Map((x.runCounters || []).map((r) => [Number(r.run_counter), r.pnl]));
+  const options = [...(s.counterList?.[x.sid] || [])].sort((p, q) => q - p).map((n) => {
+    const p = pnlOf.get(n);
+    return `<option value="${n}" ${n === sel ? 'selected' : ''}>Counter ${n}${p != null ? ` · ${money(p, 'INR', { sign: true })}` : ''}</option>`;
+  }).join('');
+  return `<select class="ext-orders-pick" data-action="ext-orders-pick" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}">${options}</select>`;
+}
+
 function extOrdersHtml(a, x, s) {
   const sel = s.ordersSel?.[x.sid];
   const list = s.counterList?.[x.sid];
@@ -137,7 +147,7 @@ function extOrdersHtml(a, x, s) {
     const p = pnlOf.get(n);
     return `<option value="${n}" ${n === sel ? 'selected' : ''}>Counter ${n}${p != null ? ` · ${money(p, 'INR', { sign: true })}` : ''}</option>`;
   }).join('');
-  const picker = `<select class="ext-orders-pick" data-action="ext-orders-pick" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}">${options}</select>`;
+  const picker = extPickerHtml(a, x, s);
   const data = s.ordersCache?.[`${x.sid}/${sel}`];
   let body;
   if (data === 'loading' || data === undefined) body = '<div class="dim" style="padding:8px">Loading…</div>';
@@ -1970,7 +1980,71 @@ function positionGroups(m) {
 const plural = (n, one, many = `${one}s`) => `${int(n)} ${n === 1 ? one : many}`;
 
 /** Shared (external) strategies of an account, as rows of All positions: each opens to its saved orders. India only. */
-function extPosRowsHtml(a, span, q) {
+/** A saved counter file, flattened: one row per ENTRY / EXIT of each instrument. */
+function counterToRows(c) {
+  const rows = [];
+  for (const [instrument, v] of Object.entries(c?.instruments || {})) {
+    for (const p of v?.data?.positions || []) {
+      rows.push({ counter: c.counter, instrument: v.data.instrument || instrument, condition: p.condition || '', side: p.side || '', quantity: p.quantity, price: p.price, amount: p.amount, at: p.at || null, status: [...new Set((p.orders || []).map((o) => o.status).filter(Boolean))] });
+    }
+  }
+  return rows;
+}
+
+/** Orders grouped by instrument into legs, the same shape as a normal strategy's positions (so they look and open the same). */
+function legsFromRows(rows) {
+  const by = new Map();
+  for (const r of [...rows].sort((x, y) => String(x.at).localeCompare(String(y.at)))) {
+    if (!by.has(r.instrument)) by.set(r.instrument, []);
+    by.get(r.instrument).push(r);
+  }
+  return [...by].map(([instrument, list]) => {
+    const orders = list.map((r) => {
+      const side = /^s/i.test(r.side) ? 'SELL' : 'BUY';
+      return { at: r.at, cond: String(r.condition || '').toUpperCase(), side, qty: Math.abs(Number(r.quantity) || 0), price: r.price ?? null, amount: Number(r.amount) };
+    });
+    const entrySide = orders[0].side;
+    const avg = (os) => { const q = os.reduce((t, o) => t + o.qty, 0); return q ? os.reduce((t, o) => t + (o.price || 0) * o.qty, 0) / q : null; };
+    const ins = orders.filter((o) => o.side === entrySide);
+    const outs = orders.filter((o) => o.side !== entrySide);
+    const net = orders.reduce((t, o) => t + (o.side === 'BUY' ? o.qty : -o.qty), 0);
+    const pnl = orders.reduce((t, o) => t - (o.side === 'BUY' ? 1 : -1) * o.qty * (o.price || 0), 0);
+    return {
+      symbol: instrument, side: entrySide, qty: ins.reduce((t, o) => t + o.qty, 0), entryPrice: avg(ins), exitPrice: outs.length ? avg(outs) : null,
+      entryTime: orders[0].at, pnl, status: net === 0 ? 'closed' : 'open', ltp: null, trace: { reported: true, orders },
+    };
+  });
+}
+
+/** The legs of a shared strategy for the day picked (or the counter picked, on the live view); null while they load. */
+function extLegsOf(a, x, day) {
+  const s = extSidState.get(a.id);
+  let rows;
+  if (day) {
+    rows = s?.dayCache?.[`${x.sid}/${day}`];
+    if (rows === undefined) { setTimeout(() => loadExtDay(a.id, x.sid, day), 0); return null; }
+    if (rows === 'loading') return null;
+    if (rows === 'error') return [];
+  } else {
+    const n = s?.ordersSel?.[x.sid];
+    if (n == null) return null;
+    const c = s.ordersCache?.[`${x.sid}/${n}`];
+    if (c === undefined) { setTimeout(() => loadExtCounter(a.id, x.sid, n), 0); return null; }
+    if (c === 'loading') return null;
+    if (c === 'error') return [];
+    rows = counterToRows(c);
+  }
+  return legsFromRows(rows);
+}
+
+/** Every shared strategy that is open in All positions, with its legs (for the column choice). */
+function openExtLegs(groups) {
+  if (state?.hosted) return [];
+  const day = ui.view === 'positions' ? posDate : null;
+  return groups.flatMap(({ a }) => extSidsShown(a).filter((x) => extSidState.get(a.id)?.ordersOpen?.[x.sid]).flatMap((x) => extLegsOf(a, x, day) || []));
+}
+
+function extPosRowsHtml(a, span, q, cols, sort) {
   const s = extSidState.get(a.id);
   const day = ui.view === 'positions' ? posDate : null;
   return extSidsShown(a)
@@ -1987,7 +2061,13 @@ function extPosRowsHtml(a, span, q) {
         <span class="grow"></span>
         ${dayPnl != null ? `<span class="amt ${tone(dayPnl)}" title="${day ? 'P&amp;L of the counters that traded this day' : 'All counters added up'}">${money(dayPnl, 'INR', { sign: true })}</span>` : ''}
       </div></td></tr>`;
-      return open ? `${row}<tr class="ext-orders-row"><td colspan="${span}">${day ? extDayHtml(s, x.sid, day, a.id) : extOrdersHtml(a, x, s)}</td></tr>` : row;
+      if (!open) return row;
+      const legs = extLegsOf(a, x, day);
+      const note = (text) => `<tr class="orders-row"><td colspan="${span}"><div class="dim" style="padding:6px 10px">${text}</div></td></tr>`;
+      if (legs === null) return row + note('Loading…');
+      const picker = !day && s.counterList?.[x.sid]?.length ? `<tr class="orders-row"><td colspan="${span}"><div style="padding:4px 10px">${extPickerHtml(a, x, s)}</div></td></tr>` : '';
+      if (!legs.length) return row + picker + note(day ? 'No orders on this day.' : 'No orders saved for this counter.');
+      return row + picker + legs.sort(legOrder(sort)).map((l) => legRowsHtml(l, 'INR', cols, `${a.id}:${x.sid}:${day || s.ordersSel?.[x.sid]}:${l.symbol}`, span)).join('');
     })
     .join('');
 }
@@ -2010,7 +2090,7 @@ function positionsViewHtml(m) {
   }
 
   const th = sortableTh(sort);
-  const cols = legColumns(rows.map((r) => r.l));
+  const cols = legColumns([...rows.map((r) => r.l), ...openExtLegs(groups)]);
   const span = colsBeforePnl(cols) + 2;
 
   const body = groups
@@ -2045,7 +2125,7 @@ function positionsViewHtml(m) {
           return open ? row + legs.map((l) => legRowsHtml(l, d.currency, cols, `${key}:${l.symbol}`, span)).join('') : row;
         })
         .join('');
-      return head + inner + extPosRowsHtml(a, span, q);
+      return head + inner + extPosRowsHtml(a, span, q, cols, sort);
     })
     .join('');
 
