@@ -519,7 +519,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       // GET .../:sid/dates → the India days with orders; GET .../:sid/date/:YYYY-MM-DD → that day's orders, flat
       if (sid && sub === 'dates' && req.method === 'GET') {
         const idx = await sidFetcher.getDateIndex(accountId, sid);
-        return ok(res, { sid, dates: Object.keys(idx.dates).sort() });
+        return ok(res, { sid, dates: Object.keys(idx.dates).sort(), byDay: idx.dates });
       }
       if (sid && dayArg && req.method === 'GET') {
         return ok(res, { sid, date: dayArg, rows: await sidFetcher.getDayRows(accountId, sid, dayArg) });

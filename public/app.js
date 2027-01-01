@@ -213,8 +213,10 @@ async function loadExtDates() {
   await Promise.all([...extSidState].flatMap(([id, s]) => (s.sids || []).map(async (x) => {
     try {
       const r = await fetch(`api/accounts/${encodeURIComponent(id)}/external-sids/${encodeURIComponent(x.sid)}/dates`);
-      const list = (await r.json()).data?.dates || [];
+      const body = (await r.json()).data;
+      const list = body?.dates || [];
       s.datesCache = { ...(s.datesCache || {}), [x.sid]: list };
+      s.dayCounters = { ...(s.dayCounters || {}), [x.sid]: body?.byDay || {} };
       list.forEach((d) => extra.add(d));
     } catch { /* skip */ }
   })));
@@ -1954,6 +1956,14 @@ function positionGroups(m) {
     const sharedHere = extSidsShown(a).some((x) => !q || `${x.name || ''} ${x.sid} external shared`.toLowerCase().includes(q));
     if (strategies.length || sharedHere) groups.push({ a, strategies });
   }
+  // An earlier day that the saved positions do not cover for an account (the dashboard was not running yet) still shows the account's shared strategies.
+  if (posDate && ui.view === 'positions') {
+    const known = new Set(m.accounts.map((x) => x.id));
+    for (const live of lastModel?.accounts || []) {
+      if (known.has(live.id) || !extSidsShown(live).some((x) => !q || `${x.name || ''} ${x.sid} external shared`.toLowerCase().includes(q))) continue;
+      groups.push({ a: { ...live, pnl: {}, monthPnl: {}, capital: {}, inc: [], deps: [], fromSaved: false }, strategies: [] });
+    }
+  }
   return { groups, notes, sort, q };
 }
 
@@ -1967,12 +1977,15 @@ function extPosRowsHtml(a, span, q) {
     .filter((x) => !q || `${x.name || ''} ${x.sid} external shared`.toLowerCase().includes(q))
     .map((x) => {
       const open = Boolean(s.ordersOpen?.[x.sid]);
+      const dayCounters = day ? s.dayCounters?.[x.sid]?.[day] || [] : null;
+      const pnlOf = new Map((x.runCounters || []).map((r) => [Number(r.run_counter), r.pnl]));
+      const dayPnl = day ? (dayCounters.length ? dayCounters.reduce((t, n) => t + (pnlOf.get(n) || 0), 0) : null) : x.totalPnl;
       const row = `<tr class="group-row strat-row" data-action="ext-sid-orders" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" tabindex="0" role="button" aria-expanded="${open}"><td colspan="${span}"><div class="grp">
         <span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span>
         <span class="grp-name">${esc(x.name || `SID ${x.sid}`)}</span><span class="badge">Shared</span>
         <span class="meta">SID ${esc(x.sid)}${day ? '' : ` · ${plural(x.fetchedCounters || 0, 'counter')} saved`}</span>
         <span class="grow"></span>
-        ${x.totalPnl != null && !day ? `<span class="amt ${tone(x.totalPnl)}" title="All counters added up">${money(x.totalPnl, 'INR', { sign: true })}</span>` : ''}
+        ${dayPnl != null ? `<span class="amt ${tone(dayPnl)}" title="${day ? 'P&amp;L of the counters that traded this day' : 'All counters added up'}">${money(dayPnl, 'INR', { sign: true })}</span>` : ''}
       </div></td></tr>`;
       return open ? `${row}<tr class="ext-orders-row"><td colspan="${span}">${day ? extDayHtml(s, x.sid, day, a.id) : extOrdersHtml(a, x, s)}</td></tr>` : row;
     })
