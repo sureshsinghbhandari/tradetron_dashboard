@@ -148,7 +148,7 @@ export class SidFetcher {
 
   async getInfo(accountId, sid) {
     try {
-      return JSON.parse(await readFile(this._infoFile(accountId, sid), 'utf8'));
+      return unwrapInfo(JSON.parse(await readFile(this._infoFile(accountId, sid), 'utf8')));
     } catch {
       return null;
     }
@@ -230,11 +230,10 @@ export class SidFetcher {
       await mkdir(sidDir, { recursive: true });
 
       // 1. Get deployment info (max_run_counter, name, instruments, …)
-      const info = await ttGet(`${TT_API}/deployments/${sid}`, cookie);
-      await writeFileAtomic(
-        this._infoFile(accountId, sid),
-        JSON.stringify({ ...info, _fetchedAt: new Date().toISOString() }, null, 1),
-      );
+      const raw = await ttGet(`${TT_API}/deployments/${sid}`, cookie);
+      const fetchedAt = new Date().toISOString();
+      await writeFileAtomic(this._infoFile(accountId, sid), JSON.stringify({ ...raw, _fetchedAt: fetchedAt }, null, 1));
+      const info = unwrapInfo(raw); // Tradetron answers { success, data: {...} }
 
       const maxCounter = info.max_run_counter;
       if (!maxCounter || maxCounter <= 0) {
@@ -304,6 +303,12 @@ export class SidFetcher {
       this.state.set(key, { fetching: false, error: err.message, fetchedAt: null, progress: null });
     }
   }
+}
+
+/** The deployment answer is { success, data: {...} }; use the inner object (older saved files may already be flat). */
+function unwrapInfo(o) {
+  if (o && typeof o === 'object' && o.data && typeof o.data === 'object' && !Array.isArray(o.data)) return { ...o.data, _fetchedAt: o._fetchedAt };
+  return o;
 }
 
 /** Pull the instrument list from wherever the API puts it. */
