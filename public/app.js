@@ -32,7 +32,7 @@ const ui = {
   // 'IN' or 'US' once the user picks; until then the market with more deployments
   marketMode: ['IN', 'US'].includes(saved.marketMode) ? saved.marketMode : 'auto',
   // the switch next to it: every strategy, or only Live Auto or Live Offline ones
-  typeMode: ['auto', 'offline'].includes(saved.typeMode) ? saved.typeMode : 'all',
+  typeMode: ['auto', 'offline', 'shared'].includes(saved.typeMode) ? saved.typeMode : 'all',
   privacy: saved.privacy ?? false,
   openOnly: saved.openOnly ?? false,
   view: ['positions', 'notifications', 'strategies', 'reports', 'broker'].includes(saved.view) ? saved.view : 'accounts',
@@ -95,7 +95,7 @@ let autoMarket = 'US';
 const extSidState = new Map();
 let extSidPollTimer = null;
 
-async function loadExtSids(accountId) {
+async function loadExtSids(accountId, quiet = false) {
   try {
     const r = await fetch(`api/accounts/${encodeURIComponent(accountId)}/external-sids`);
     if (!r.ok) return; // not supported (hosted or no sidFetcher)
@@ -103,7 +103,7 @@ async function loadExtSids(accountId) {
     const prev = extSidState.get(accountId) || { addOpen: false, cookieOpen: false };
     extSidState.set(accountId, { ...prev, sids: data.data?.sids || [], hasCookie: Boolean(data.data?.hasCookie), loadedAt: Date.now() });
     scheduleExtSidPoll();
-    render();
+    if (!quiet) render();
   } catch { /* ignore */ }
 }
 
@@ -196,15 +196,31 @@ async function toggleExtOrders(id, sid) {
   if (n != null) loadExtCounter(id, sid, n);
 }
 
+/** The shared strategies of an account that the header switches keep: India only, and not under Live Auto / Live Offline. */
+const extSidsOf = (a) => (state?.hosted || currentMarket() !== 'IN' || ['auto', 'offline'].includes(ui.typeMode) ? [] : extSidState.get(a.id)?.sids || []);
+
+/** Reads every account's shared strategies once, so the Shared switch and the counts know them. */
+let extSidsAsked = false;
+function ensureExtSids() {
+  if (extSidsAsked || state?.hosted || !state?.accounts?.length) return;
+  extSidsAsked = true;
+  Promise.all(state.accounts.map((a) => {
+    if (extSidState.has(a.id)) return null;
+    extSidState.set(a.id, { addOpen: false, cookieOpen: false, loadedAt: Date.now() });
+    return loadExtSids(a.id, true);
+  })).then(() => render());
+}
+
 function extSidTableRowsHtml(a) {
   const s = extSidState.get(a.id);
-  if (!s?.sids?.length) return '';
+  const sids = extSidsOf(a);
+  if (!s || !sids.length) return '';
   const dash = '<span class="dim">—</span>';
-  return s.sids.map((x) => {
+  return sids.map((x) => {
     const displayName = x.name || `SID ${x.sid}`;
     const fetchBtn = `<button class="btn small ghost" type="button" data-action="ext-sid-fetch" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" title="Re-fetch" ${x.fetching ? 'disabled' : ''} style="padding:1px 6px;font-size:11px">${x.fetching ? '…' : '↻'}</button>`;
     const ordersOpen = Boolean(s.ordersOpen?.[x.sid]);
-    const ordersBtn = x.fetchedCounters > 0 ? `<button class="btn small ghost" type="button" data-action="ext-sid-orders" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" aria-expanded="${ordersOpen}" title="Show the saved orders" style="padding:1px 6px;font-size:11px">Orders ${ordersOpen ? '▾' : '▸'}</button>` : '';
+    const caret = `<span class="caret ${ordersOpen ? 'open' : ''}" aria-hidden="true">▸</span> `;
     const removeBtn = `<button class="btn ghost" type="button" data-action="ext-sid-remove" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" title="Remove SID ${esc(x.sid)}" style="padding:1px 5px;font-size:12px">×</button>`;
     const progress = x.fetching && x.progress ? ` · <span style="color:var(--ink-2)">${esc(x.progress)}</span>` : '';
     const err = x.error ? ` · <span class="neg" title="${esc(x.error)}">Error</span>` : '';
@@ -214,9 +230,9 @@ function extSidTableRowsHtml(a) {
     const statusCell = x.fetching ? pill('', 'Fetching') : x.error ? pill('warning', 'Error') : x.fetchedAt ? pill('ok', 'Fetched') : dash;
     const allPnl = x.totalPnl != null ? money(x.totalPnl, 'INR', { sign: true }) : dash;
     const allTone = tone(x.totalPnl);
-    return `<tr class="dep-row ext-sid-dep">
+    return `<tr class="dep-row ext-sid-dep" data-action="ext-sid-orders" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" tabindex="0" role="button" aria-expanded="${ordersOpen}" title="Show the saved orders">
         <td class="d-caret">${removeBtn}</td>
-        <td class="d-name">${esc(displayName)}<span class="badge">External</span>${fetchBtn}${ordersBtn}${counterLine}</td>
+        <td class="d-name">${caret}${esc(displayName)}<span class="badge">Shared</span>${fetchBtn}${counterLine}</td>
         <td class="d-status">${statusCell}</td>
         <td class="num d-legs">${x.maxCounter != null ? int(x.maxCounter) : dash}</td>
         <td class="num amt d-pnl">${dash}</td>
@@ -261,10 +277,10 @@ function externalSidsHtml(a) {
         <button class="btn small" type="submit">Add</button>
         <button class="btn small ghost" type="button" data-action="ext-sid-cancel" data-account="${esc(a.id)}">Cancel</button>
       </form>`
-    : `<button class="btn small ghost" type="button" data-action="ext-sid-open-add" data-account="${esc(a.id)}">+ Add external SID</button>`;
+    : `<button class="btn small ghost" type="button" data-action="ext-sid-open-add" data-account="${esc(a.id)}">+ Add shared SID</button>`;
 
   return `<div class="ext-sids-section">
-    <div class="ext-sids-head"><span class="ext-sids-title">External strategies</span>${cookieStatus}${cookieToggle}${addForm}</div>
+    <div class="ext-sids-head"><span class="ext-sids-title">Shared strategies</span>${cookieStatus}${cookieToggle}${addForm}</div>
     ${cookieForm}
   </div>`;
 }
@@ -315,7 +331,7 @@ function includePaper() {
   return autoPaper;
 }
 
-const TYPES = { auto: 'Live Auto', offline: 'Live Offline' };
+const TYPES = { auto: 'Live Auto', offline: 'Live Offline', shared: 'Shared' };
 
 /** 'auto' or 'offline' for a live deployment, from its Tradetron type ("LIVE AUTO"); 'paper'; null for another type. */
 function depKind(d) {
@@ -482,7 +498,8 @@ function buildModel(s) {
   });
   // with Live Auto or Live Offline picked, an account that has only the other kind is left out
   // (one with no strategies at all stays: it may be one that needs attention)
-  if (ui.typeMode !== 'all') accounts.splice(0, accounts.length, ...accounts.filter((a) => a.deps.length || !a.otherTypes));
+  if (ui.typeMode === 'shared') accounts.splice(0, accounts.length, ...accounts.filter((a) => extSidsOf(a).length));
+  else if (ui.typeMode !== 'all') accounts.splice(0, accounts.length, ...accounts.filter((a) => a.deps.length || !a.otherTypes));
   const inc = accounts.flatMap((a) => a.inc);
   const primary = MARKETS[mk].currency;
   const monthOf = inc.find((d) => d.month);
@@ -835,8 +852,10 @@ function render() {
   $('#optPaper').disabled = ui.typeMode !== 'all';
   $('#optPaper').closest('label').title =
     ui.typeMode === 'all' ? 'Add paper-trading deployments to totals and charts' : `Paper deployments are not ${TYPES[ui.typeMode]}: pick All to include them`;
-  const kinds = { auto: 0, offline: 0 };
+  const kinds = { auto: 0, offline: 0, shared: 0 };
   for (const d of marketDeps) if (depKind(d) in kinds) kinds[depKind(d)] += 1;
+  ensureExtSids();
+  if (!state?.hosted && currentMarket() === 'IN') for (const a of state.accounts) kinds.shared += (extSidState.get(a.id)?.sids || []).length;
   document.querySelectorAll('#typeSwitch [data-type]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.type === ui.typeMode));
     const count = b.querySelector('.count');
@@ -1478,6 +1497,7 @@ function strategiesViewHtml() {
 /** Shown when the selected market has no deployments in any account. */
 function emptyMarketHtml(m) {
   if (m.accounts.some((a) => a.deps.length) || !state.accounts.length) return '';
+  if (ui.typeMode === 'shared') return '';
   if (ui.typeMode !== 'all' && lastModel?.accounts) {
     const kind = TYPES[ui.typeMode];
     return `<div class="card" style="padding:18px 22px;margin-bottom:14px"><h2 style="margin:0 0 6px">No ${kind} deployments in ${MARKETS[m.market].label}</h2>
@@ -1868,12 +1888,32 @@ function positionGroups(m) {
       if (f && f.legs.length) strategies.push({ d, legs: [...f.legs].sort(order) });
     }
     strategies.sort((x, y) => byText(x.d.name, y.d.name));
-    if (strategies.length) groups.push({ a, strategies });
+    const sharedHere = extSidsOf(a).some((x) => !q || `${x.name || ''} ${x.sid} external shared`.toLowerCase().includes(q));
+    if (strategies.length || sharedHere) groups.push({ a, strategies });
   }
   return { groups, notes, sort, q };
 }
 
 const plural = (n, one, many = `${one}s`) => `${int(n)} ${n === 1 ? one : many}`;
+
+/** Shared (external) strategies of an account, as rows of All positions: each opens to its saved orders. India only. */
+function extPosRowsHtml(a, span, q) {
+  const s = extSidState.get(a.id);
+  return extSidsOf(a)
+    .filter((x) => !q || `${x.name || ''} ${x.sid} external shared`.toLowerCase().includes(q))
+    .map((x) => {
+      const open = Boolean(s.ordersOpen?.[x.sid]);
+      const row = `<tr class="group-row strat-row" data-action="ext-sid-orders" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" tabindex="0" role="button" aria-expanded="${open}"><td colspan="${span}"><div class="grp">
+        <span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span>
+        <span class="grp-name">${esc(x.name || `SID ${x.sid}`)}</span><span class="badge">Shared</span>
+        <span class="meta">SID ${esc(x.sid)} · ${plural(x.fetchedCounters || 0, 'counter')} saved</span>
+        <span class="grow"></span>
+        ${x.totalPnl != null ? `<span class="amt ${tone(x.totalPnl)}" title="All counters added up">${money(x.totalPnl, 'INR', { sign: true })}</span>` : ''}
+      </div></td></tr>`;
+      return open ? `${row}<tr class="ext-orders-row"><td colspan="${span}">${extOrdersHtml(a, x, s)}</td></tr>` : row;
+    })
+    .join('');
+}
 
 function positionsViewHtml(m) {
   const { groups, notes, sort, q } = positionGroups(m);
@@ -1888,7 +1928,7 @@ function positionsViewHtml(m) {
   ].filter(Boolean).join(' ');
   const note = text ? `<p class="caption" style="margin:0 0 8px">${text}</p>` : '';
 
-  if (!rows.length) {
+  if (!rows.length && !groups.length) {
     return `<div class="card">${note ? `<div style="padding:12px 18px 0">${note}</div>` : ''}<div class="empty" style="min-height:100px">${q || ui.openOnly ? 'No positions match the filter.' : 'No positions reported.'}</div></div>`;
   }
 
@@ -1906,7 +1946,7 @@ function positionsViewHtml(m) {
           <span class="caret ${folded ? '' : 'open'}" aria-hidden="true">▸</span>
           <strong class="grp-name">${esc(a.name)}</strong>
           ${a.fromSaved ? pill('warning', 'Saved copy') : ''}
-          <span class="meta">${plural(strategies.length, 'strategy', 'strategies')} · ${plural(count, 'position')}</span>
+          <span class="meta">${plural(strategies.length + extSidsOf(a).length, 'strategy', 'strategies')} · ${plural(count, 'position')}</span>
           <span class="grow"></span>
           <span class="grp-fig"><span class="meta">${posDate ? dayName(posDate) : 'Today'}</span> <span class="amt ${tone(a.pnl[cur])}">${money(a.pnl[cur], cur, { sign: true })}</span></span>
           ${mroi != null ? `<span class="grp-fig" title="${esc(monthNote(a, cur))}"><span class="meta">${monthName} ROI</span> <span class="${tone(mroi)}">${pct(mroi)}</span></span>` : ''}
@@ -1928,7 +1968,7 @@ function positionsViewHtml(m) {
           return open ? row + legs.map((l) => legRowsHtml(l, d.currency, cols, `${key}:${l.symbol}`, span)).join('') : row;
         })
         .join('');
-      return head + inner;
+      return head + inner + extPosRowsHtml(a, span, q);
     })
     .join('');
 
@@ -2000,7 +2040,7 @@ function xlsxBlob(header, rows, sheetName) {
 }
 
 /** The positions shown, with the current filter, as an Excel file: one row per ENTRY / EXIT order. */
-function downloadPositionsExcel() {
+async function downloadPositionsExcel() {
   const shown = posModel || lastModel;
   if (!shown) return;
   const { groups } = positionGroups(shown);
@@ -2019,6 +2059,34 @@ function downloadPositionsExcel() {
           rows.push([...head, t(o.cond), t(o.side), { v: o.side === 'SELL' ? -o.qty : o.qty, kind: 'num' }, { v: o.price, kind: 'price' },
             { v: o.price != null ? Math.round(o.price * o.qty * 100) / 100 : null, kind: 'price' }, { v: ms(o.at), kind: 'date' }, ...tail]);
         }
+      }
+    }
+  }
+  // Shared strategies: every saved counter's orders (India only)
+  if (!state?.hosted && currentMarket() === 'IN') {
+    const q = ui.search.trim().toLowerCase();
+    for (const { a } of groups) {
+      for (const x of extSidState.get(a.id)?.sids || []) {
+        if (q && !`${x.name || ''} ${x.sid} external shared`.toLowerCase().includes(q)) continue;
+        try {
+          const base = `api/accounts/${encodeURIComponent(a.id)}/external-sids/${encodeURIComponent(x.sid)}`;
+          const list = (await (await fetch(`${base}/counters`)).json()).data?.counters || [];
+          const files = [];
+          for (let i = 0; i < list.length; i += 6) {
+            files.push(...await Promise.all(list.slice(i, i + 6).map((n) => fetch(`${base}/counter/${n}`).then((r) => r.json()).then((j) => j.data).catch(() => null))));
+          }
+          for (const c of files.filter(Boolean)) {
+            for (const [instrument, v] of Object.entries(c.instruments || {})) {
+              for (const p of v?.data?.positions || []) {
+                const sell = /^s/i.test(p.side || '');
+                const qty = Math.abs(Number(p.quantity) || 0);
+                rows.push([t(a.name), t(x.name || `SID ${x.sid}`), t(v?.data?.instrument || instrument), t(p.condition || ''), t(sell ? 'SELL' : /^b/i.test(p.side || '') ? 'BUY' : p.side || ''),
+                  { v: sell ? -qty : qty, kind: 'num' }, { v: p.price ?? null, kind: 'price' }, { v: p.amount ?? null, kind: 'price' }, { v: ms(p.at), kind: 'date' },
+                  t('INR'), t(`Shared, counter ${c.counter}`), { v: ms(c.fetchedAt), kind: 'date' }]);
+              }
+            }
+          }
+        } catch { /* skip this SID */ }
       }
     }
   }
@@ -2060,7 +2128,7 @@ function notifParams(extra = {}) {
   const since = NOTIF_RANGES[ui.notif.range]?.since;
   if (since) p.set('since', since);
   if (ui.notif.type) p.set('sub_category', ui.notif.type);
-  if (ui.typeMode !== 'all') p.set('deployment_type', ui.typeMode); // the All / Live Auto / Live Offline switch
+  if (ui.typeMode !== 'all' && ui.typeMode !== 'shared') p.set('deployment_type', ui.typeMode); // the All / Live Auto / Live Offline switch
   if (ui.search.trim()) p.set('q', ui.search.trim());
   for (const [k, v] of Object.entries(extra)) if (v != null && v !== '') p.set(k, String(v));
   return p;
