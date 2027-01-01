@@ -179,6 +179,23 @@ export async function generateToken(login, { fetchImpl = fetch, now = () => Date
   throw new Error('Too many redirects on the way back to Tradetron.');
 }
 
+/* ---------- the daily run time, India time */
+
+export const DEFAULT_RUN_AT = '08:30';
+const IST_MS = 5.5 * 3_600_000; // India has no summer time
+const LATE_MS = 4 * 3_600_000; // GitHub starts scheduled runs late; after this the day is left alone
+
+const istDay = (now) => new Date(now + IST_MS).toISOString().slice(0, 10);
+
+/** Whether a scheduled check at `now` should sign this login in: its time has come, and not done today. */
+export function isDue(login, now = Date.now()) {
+  const runAt = login.runAt ?? DEFAULT_RUN_AT;
+  if (!runAt) return false;
+  const day = istDay(now);
+  const late = now - Date.parse(`${day}T${runAt}:00+05:30`);
+  return late >= 0 && late < LATE_MS && login.autoDay !== day;
+}
+
 /* ---------- where the saved logins live */
 
 export const parseLogins = (text) => {
@@ -317,7 +334,7 @@ export class BrokerLogins {
   /** What the page gets: never the password or the secret. */
   async list(owner = null) {
     await this.load();
-    return this.mine(this.logins, owner).map(({ id, name, userId, authUrl, lastRun }) => ({ id, name, userId, authUrl, lastRun: lastRun || null, running: this.running.has(id) }));
+    return this.mine(this.logins, owner).map(({ id, name, userId, authUrl, runAt = DEFAULT_RUN_AT, lastRun }) => ({ id, name, userId, authUrl, runAt, lastRun: lastRun || null, running: this.running.has(id) }));
   }
 
   /** Adds, or with an id changes; an empty password or secret keeps the saved one. */
@@ -325,6 +342,8 @@ export class BrokerLogins {
     const text = (v) => String(v ?? '').trim();
     return this.change((logins) => {
       const old = input.id ? this.find(logins, input.id, owner) : null;
+      const runAt = input.runAt === undefined ? old?.runAt ?? DEFAULT_RUN_AT : text(input.runAt).slice(0, 5);
+      if (runAt && !/^([01]\d|2[0-3]):[0-5]\d$/.test(runAt)) throw bad('Give the run time as hours and minutes, such as 08:30.');
       const next = {
         id: old?.id || randomUUID(),
         owner: old ? old.owner : owner,
@@ -333,6 +352,9 @@ export class BrokerLogins {
         userId: text(input.userId).toUpperCase(),
         password: String(input.password || old?.password || ''),
         totpSecret: text(input.totpSecret) ? cleanSecret(input.totpSecret) : old?.totpSecret || '',
+        runAt,
+        // a new time may run again today
+        autoDay: old && (old.runAt ?? DEFAULT_RUN_AT) === runAt ? old.autoDay : undefined,
         lastRun: old?.lastRun || null,
       };
       if (!next.name || !next.userId || !next.password || !next.totpSecret) throw bad('Fill in the name, user ID, password and authenticator secret.');
@@ -354,6 +376,16 @@ export class BrokerLogins {
     await this.load();
     const now = Date.now();
     return { code: totp(this.find(this.logins, id, owner).totpSecret, now), seconds: Math.ceil((30_000 - (now % 30_000)) / 1000) };
+  }
+
+  /** Marks today's automatic run as taken, before signing in, so a failure is not tried again. */
+  claim(id, now = Date.now()) {
+    return this.change((logins) => {
+      const login = logins.find((l) => l.id === id);
+      if (!login || !isDue(login, now)) return false;
+      login.autoDay = istDay(now);
+      return true;
+    });
   }
 
   /** Makes the token now and keeps how it went. A failure is an answer too, not an error. */

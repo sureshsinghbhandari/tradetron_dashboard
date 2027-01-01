@@ -422,8 +422,11 @@ AES-encrypted row in the dashboard's Supabase table, locked with `broker-key.loc
 they are plain text in `broker-logins.local.json`. Both files are ignored by Git. Keep a copy of `broker-key.local`:
 without it the logins have to be typed again.
 
-**Every day at 8:30 AM IST** `.github/workflows/broker-token.yml` signs in every saved login (GitHub may start it
-late). One-time setup, under the repository's Settings → Secrets and variables → Actions: `SUPABASE_URL`,
+**Automatically every day.** Each login has a run time in the tab (IST, 8:30 AM unless changed; empty turns it
+off). `.github/workflows/broker-token.yml` checks every 15 minutes and signs in the logins whose time has come.
+GitHub often starts scheduled runs late, so set the time well before you need the token; more than 4 hours late,
+the day is skipped. In a private repository these checks use up the free Actions minutes. One-time setup, under the
+repository's Settings → Secrets and variables → Actions: `SUPABASE_URL`,
 `SUPABASE_SECRET_KEY` and `TT_BROKER_KEY` (the text of `broker-key.local`). After that, a login added or changed in
 the tab is picked up by itself. The workflow only runs from the default branch, so push it first; **Run workflow**
 on the Actions page tries it at once. A failed login fails the run, and GitHub emails you. Nothing is retried, so a

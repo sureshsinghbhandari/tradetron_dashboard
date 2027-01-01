@@ -2,8 +2,9 @@ name: Daily broker token
 
 on:
   schedule:
-    # 03:00 UTC = 8:30 AM IST. GitHub may start scheduled runs late.
-    - cron: '0 3 * * *'
+    # a check every 15 minutes: each login's own time (IST) is set in the Broker Token tab.
+    # Off the hour, where GitHub delays fewer runs.
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch: # "Run workflow" button, to try it
 
 permissions:
