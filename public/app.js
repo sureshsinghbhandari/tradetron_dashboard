@@ -199,6 +199,68 @@ async function toggleExtOrders(id, sid) {
 /** The shared strategies of an account that the header switches keep: India only, and not under Live Auto / Live Offline. */
 const extSidsOf = (a) => (state?.hosted || currentMarket() !== 'IN' || ['auto', 'offline'].includes(ui.typeMode) ? [] : extSidState.get(a.id)?.sids || []);
 
+/** In All positions on an earlier day, only the shared strategies that traded that day. */
+const extSidsShown = (a) => {
+  const list = extSidsOf(a);
+  if (!(ui.view === 'positions' && posDate)) return list;
+  const dates = extSidState.get(a.id)?.datesCache || {};
+  return list.filter((x) => (dates[x.sid] || []).includes(posDate));
+};
+
+/** The India days each shared strategy has orders for: read once, and added to the dates the day picker knows. */
+async function loadExtDates() {
+  const extra = new Set();
+  await Promise.all([...extSidState].flatMap(([id, s]) => (s.sids || []).map(async (x) => {
+    try {
+      const r = await fetch(`api/accounts/${encodeURIComponent(id)}/external-sids/${encodeURIComponent(x.sid)}/dates`);
+      const list = (await r.json()).data?.dates || [];
+      s.datesCache = { ...(s.datesCache || {}), [x.sid]: list };
+      list.forEach((d) => extra.add(d));
+    } catch { /* skip */ }
+  })));
+  extDays = extra;
+  mergeExtDays();
+}
+let extDays = new Set();
+function mergeExtDays() {
+  if (!extDays.size) return;
+  const all = new Set([...posDates, ...extDays]);
+  if (all.size === posDates.length) return;
+  posDates = [...all].sort().reverse();
+  memo.delete('view');
+  render();
+}
+
+async function loadExtDay(id, sid, day) {
+  const s = extSidState.get(id);
+  if (!s) return;
+  s.dayCache = s.dayCache || {};
+  const key = `${sid}/${day}`;
+  if (s.dayCache[key]) return;
+  s.dayCache[key] = 'loading';
+  try {
+    const r = await fetch(`api/accounts/${encodeURIComponent(id)}/external-sids/${encodeURIComponent(sid)}/date/${day}`);
+    const j = await r.json();
+    s.dayCache[key] = r.ok && j.data ? j.data.rows : 'error';
+  } catch { s.dayCache[key] = 'error'; }
+  render();
+}
+
+/** One India day's orders of a shared strategy, across its counters. */
+function extDayHtml(s, sid, day, id) {
+  const rows = s.dayCache?.[`${sid}/${day}`];
+  if (rows === undefined) { loadExtDay(id, sid, day); return '<div class="dim" style="padding:8px">Loading…</div>'; }
+  if (rows === 'loading') return '<div class="dim" style="padding:8px">Loading…</div>';
+  if (rows === 'error') return '<div class="dim" style="padding:8px">Could not load this day.</div>';
+  if (!rows.length) return '<div class="dim" style="padding:8px">No orders on this day.</div>';
+  const body = rows.map((p) => {
+    const sell = /^s/i.test(p.side || '');
+    const qty = Math.abs(Number(p.quantity) || 0);
+    return `<tr><td>${esc(p.instrument)}</td><td>${esc(p.condition)}</td><td class="${extSideCls(p.side)}">${sell ? 'SELL' : /^b/i.test(p.side || '') ? 'BUY' : esc(p.side || '')}</td><td class="num">${int(sell ? -qty : qty)}</td><td class="num">${esc(String(p.price ?? ''))}</td><td class="num">${p.amount != null ? money(p.amount, 'INR', { decimals: 2 }) : '—'}</td><td>${esc(p.at ? IST_TIME.format(new Date(p.at)) : '—')} IST</td><td>${esc((p.status || []).join(', ') || '—')}</td><td class="num">${p.counter}</td></tr>`;
+  }).join('');
+  return `<div class="ext-orders-box"><div class="table-wrap"><table class="ext-orders"><thead><tr><th>Instrument</th><th>Condition</th><th>Side</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th>Time</th><th>Status</th><th class="num">Counter</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+}
+
 /** Reads every account's shared strategies once, so the Shared switch and the counts know them. */
 let extSidsAsked = false;
 function ensureExtSids() {
@@ -208,7 +270,7 @@ function ensureExtSids() {
     if (extSidState.has(a.id)) return null;
     extSidState.set(a.id, { addOpen: false, cookieOpen: false, loadedAt: Date.now() });
     return loadExtSids(a.id, true);
-  })).then(() => render());
+  })).then(() => { render(); loadExtDates(); });
 }
 
 function extSidTableRowsHtml(a) {
@@ -748,6 +810,7 @@ async function loadPosDates() {
   } catch {
     posDates = [];
   }
+  if (extDays.size) posDates = [...new Set([...posDates, ...extDays])].sort().reverse();
   memo.delete('view');
   render();
 }
@@ -1888,7 +1951,7 @@ function positionGroups(m) {
       if (f && f.legs.length) strategies.push({ d, legs: [...f.legs].sort(order) });
     }
     strategies.sort((x, y) => byText(x.d.name, y.d.name));
-    const sharedHere = extSidsOf(a).some((x) => !q || `${x.name || ''} ${x.sid} external shared`.toLowerCase().includes(q));
+    const sharedHere = extSidsShown(a).some((x) => !q || `${x.name || ''} ${x.sid} external shared`.toLowerCase().includes(q));
     if (strategies.length || sharedHere) groups.push({ a, strategies });
   }
   return { groups, notes, sort, q };
@@ -1899,18 +1962,19 @@ const plural = (n, one, many = `${one}s`) => `${int(n)} ${n === 1 ? one : many}`
 /** Shared (external) strategies of an account, as rows of All positions: each opens to its saved orders. India only. */
 function extPosRowsHtml(a, span, q) {
   const s = extSidState.get(a.id);
-  return extSidsOf(a)
+  const day = ui.view === 'positions' ? posDate : null;
+  return extSidsShown(a)
     .filter((x) => !q || `${x.name || ''} ${x.sid} external shared`.toLowerCase().includes(q))
     .map((x) => {
       const open = Boolean(s.ordersOpen?.[x.sid]);
       const row = `<tr class="group-row strat-row" data-action="ext-sid-orders" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" tabindex="0" role="button" aria-expanded="${open}"><td colspan="${span}"><div class="grp">
         <span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span>
         <span class="grp-name">${esc(x.name || `SID ${x.sid}`)}</span><span class="badge">Shared</span>
-        <span class="meta">SID ${esc(x.sid)} · ${plural(x.fetchedCounters || 0, 'counter')} saved</span>
+        <span class="meta">SID ${esc(x.sid)}${day ? '' : ` · ${plural(x.fetchedCounters || 0, 'counter')} saved`}</span>
         <span class="grow"></span>
-        ${x.totalPnl != null ? `<span class="amt ${tone(x.totalPnl)}" title="All counters added up">${money(x.totalPnl, 'INR', { sign: true })}</span>` : ''}
+        ${x.totalPnl != null && !day ? `<span class="amt ${tone(x.totalPnl)}" title="All counters added up">${money(x.totalPnl, 'INR', { sign: true })}</span>` : ''}
       </div></td></tr>`;
-      return open ? `${row}<tr class="ext-orders-row"><td colspan="${span}">${extOrdersHtml(a, x, s)}</td></tr>` : row;
+      return open ? `${row}<tr class="ext-orders-row"><td colspan="${span}">${day ? extDayHtml(s, x.sid, day, a.id) : extOrdersHtml(a, x, s)}</td></tr>` : row;
     })
     .join('');
 }
@@ -1946,7 +2010,7 @@ function positionsViewHtml(m) {
           <span class="caret ${folded ? '' : 'open'}" aria-hidden="true">▸</span>
           <strong class="grp-name">${esc(a.name)}</strong>
           ${a.fromSaved ? pill('warning', 'Saved copy') : ''}
-          <span class="meta">${plural(strategies.length + extSidsOf(a).length, 'strategy', 'strategies')} · ${plural(count, 'position')}</span>
+          <span class="meta">${plural(strategies.length + extSidsShown(a).length, 'strategy', 'strategies')} · ${plural(count, 'position')}</span>
           <span class="grow"></span>
           <span class="grp-fig"><span class="meta">${posDate ? dayName(posDate) : 'Today'}</span> <span class="amt ${tone(a.pnl[cur])}">${money(a.pnl[cur], cur, { sign: true })}</span></span>
           ${mroi != null ? `<span class="grp-fig" title="${esc(monthNote(a, cur))}"><span class="meta">${monthName} ROI</span> <span class="${tone(mroi)}">${pct(mroi)}</span></span>` : ''}
@@ -2066,10 +2130,21 @@ async function downloadPositionsExcel() {
   if (!state?.hosted && currentMarket() === 'IN') {
     const q = ui.search.trim().toLowerCase();
     for (const { a } of groups) {
-      for (const x of extSidState.get(a.id)?.sids || []) {
+      for (const x of extSidsShown(a)) {
         if (q && !`${x.name || ''} ${x.sid} external shared`.toLowerCase().includes(q)) continue;
         try {
           const base = `api/accounts/${encodeURIComponent(a.id)}/external-sids/${encodeURIComponent(x.sid)}`;
+          if (posDate) {
+            const dayRows = (await (await fetch(`${base}/date/${posDate}`)).json()).data?.rows || [];
+            for (const p of dayRows) {
+              const sell = /^s/i.test(p.side || '');
+              const qty = Math.abs(Number(p.quantity) || 0);
+              rows.push([t(a.name), t(x.name || `SID ${x.sid}`), t(p.instrument), t(p.condition), t(sell ? 'SELL' : /^b/i.test(p.side || '') ? 'BUY' : p.side || ''),
+                { v: sell ? -qty : qty, kind: 'num' }, { v: p.price ?? null, kind: 'price' }, { v: p.amount ?? null, kind: 'price' }, { v: ms(p.at), kind: 'date' },
+                t('INR'), t(`Shared, counter ${p.counter}`), { v: null, kind: 'date' }]);
+            }
+            continue;
+          }
           const list = (await (await fetch(`${base}/counters`)).json()).data?.counters || [];
           const files = [];
           for (let i = 0; i < list.length; i += 6) {

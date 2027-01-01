@@ -465,7 +465,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       return ok(res, { saved: true });
     }
 
-    const extSid = /^\/api\/accounts\/([^/]+)\/external-sids(?:\/(\d+)(?:\/(fetch|counters|counter\/(\d+)))?)?$/.exec(pathname);
+    const extSid = /^\/api\/accounts\/([^/]+)\/external-sids(?:\/(\d+)(?:\/(fetch|counters|counter\/(\d+)|dates|date\/(\d{4}-\d{2}-\d{2})))?)?$/.exec(pathname);
     if (extSid && sidFetcher) {
       const accountId = decodeURIComponent(extSid[1]);
       if (!dash.findWorker(accountId)) return fail(res, 404, 'No such account.');
@@ -473,6 +473,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       const sid = extSid[2];
       const sub = extSid[3];
       const counterArg = extSid[4];
+      const dayArg = extSid[5];
 
       // GET  /api/accounts/:id/external-sids  → list all SIDs with summaries + cookie status
       if (!sid && req.method === 'GET') {
@@ -513,6 +514,15 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
       if (sid && sub === 'counters' && req.method === 'GET') {
         const counters = await sidFetcher.getFetchedCounters(accountId, sid);
         return ok(res, { sid, counters });
+      }
+
+      // GET .../:sid/dates → the India days with orders; GET .../:sid/date/:YYYY-MM-DD → that day's orders, flat
+      if (sid && sub === 'dates' && req.method === 'GET') {
+        const idx = await sidFetcher.getDateIndex(accountId, sid);
+        return ok(res, { sid, dates: Object.keys(idx.dates).sort() });
+      }
+      if (sid && dayArg && req.method === 'GET') {
+        return ok(res, { sid, date: dayArg, rows: await sidFetcher.getDayRows(accountId, sid, dayArg) });
       }
 
       // GET /api/accounts/:id/external-sids/:sid/counter/:n → one counter's data
