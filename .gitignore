@@ -11,7 +11,7 @@ probe-output/
 node_modules/
 
 # collected notifications and exports (your trading data)
-data/
+#data/
 #exports/
 
 # Python caches
