@@ -23,3 +23,7 @@ brokers.local.json
 broker-logins.local.json
 broker-key.local
 supabase.local.json
+
+# a pasted Tradetron browser session and the dashboard sign-in sessions: never commit these
+data/sid-data/*/cookie.json
+data/sessions.json
