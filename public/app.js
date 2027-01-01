@@ -1377,7 +1377,7 @@ function renderView(m) {
   $('#btnCsv').hidden = ui.view !== 'positions' || !shownPosAccounts.length;
   $('#sortWrap').hidden = !grouped;
   const favBtn = $('#favOnlyBtn');
-  favBtn.hidden = ui.view !== 'accounts';
+  favBtn.hidden = ui.view !== 'accounts' && ui.view !== 'positions';
   favBtn.setAttribute('aria-pressed', String(ui.favOnly));
   favBtn.textContent = `${ui.favOnly ? '★' : '☆'} Favorites${ui.favAccounts.size + ui.favDeps.size ? ` (${ui.favAccounts.size + ui.favDeps.size})` : ''}`;
   const setSel = $('#setFilter');
@@ -1984,11 +1984,12 @@ function positionGroups(m) {
       if (d.positions.kept) notes.kept += 1;
       else if (d.positions.locked && d.openPositions) notes.locked += 1;
       if (d.positions.hidden) notes.hidden += 1;
+      if (ui.favOnly && !ui.favAccounts.has(a.id) && !ui.favDeps.has(`${a.id}:${d.id}`)) continue;
       const f = filterDeployment(d, q);
       if (f && f.legs.length) strategies.push({ d, legs: [...f.legs].sort(order) });
     }
     strategies.sort((x, y) => byText(x.d.name, y.d.name));
-    const sharedHere = extSidsShown(a).some((x) => !q || `${x.name || ''} ${x.sid} external shared`.toLowerCase().includes(q));
+    const sharedHere = (!ui.favOnly || ui.favAccounts.has(a.id)) && extSidsShown(a).some((x) => !q || `${x.name || ''} ${x.sid} external shared`.toLowerCase().includes(q));
     if (strategies.length || sharedHere) groups.push({ a, strategies });
   }
   // An earlier day that the saved positions do not cover for an account (the dashboard was not running yet) still shows the account's shared strategies.
@@ -2126,6 +2127,7 @@ function positionsViewHtml(m) {
       const mroi = monthRoi(a, cur);
       const head = `<tr class="group-row acct-row" data-action="toggle-pos-account" data-account="${esc(a.id)}" tabindex="0" role="button" aria-expanded="${!folded}"><td colspan="${span}"><div class="grp">
           <span class="caret ${folded ? '' : 'open'}" aria-hidden="true">▸</span>
+          ${starHtml('fav-account', ui.favAccounts.has(a.id), `data-account="${esc(a.id)}"`, 'this account')}
           <strong class="grp-name">${esc(a.name)}</strong>
           ${a.fromSaved ? pill('warning', 'Saved copy') : ''}
           <span class="meta">${plural(strategies.length + extSidsShown(a).length, 'strategy', 'strategies')} · ${plural(count, 'position')}</span>
@@ -2140,6 +2142,7 @@ function positionsViewHtml(m) {
           const open = posSets().strats.has(key);
           const row = `<tr class="group-row strat-row" data-action="toggle-pos-strat" data-key="${esc(key)}" tabindex="0" role="button" aria-expanded="${open}"><td colspan="${span}"><div class="grp">
             <span class="caret ${open ? 'open' : ''}" aria-hidden="true">▸</span>
+            ${starHtml('fav-dep', ui.favDeps.has(key), `data-key="${esc(key)}"`, 'this strategy')}
             <span class="grp-name">${esc(d.name)}</span>
             ${d.type ? `<span class="badge ${d.isPaper ? 'paper' : ''}">${esc(d.type)}</span>` : ''}
             ${d.status ? pill(statusTone(d.status), d.status) : ''}
@@ -2150,7 +2153,7 @@ function positionsViewHtml(m) {
           return open ? row + legs.map((l) => legRowsHtml(l, d.currency, cols, `${key}:${l.symbol}`, span)).join('') : row;
         })
         .join('');
-      return head + inner + extPosRowsHtml(a, span, q, cols, sort);
+      return head + inner + (ui.favOnly && !ui.favAccounts.has(a.id) ? '' : extPosRowsHtml(a, span, q, cols, sort));
     })
     .join('');
 
