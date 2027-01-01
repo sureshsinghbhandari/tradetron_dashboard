@@ -1,0 +1,682 @@
+{
+ "success": true,
+ "data": {
+  "id": 28769458,
+  "template_id": 9491438,
+  "template_name": "part 3 Booster far otm hedge",
+  "creator_name": "Edgocity",
+  "creator_id": 2616805,
+  "subscriber_id": 953070,
+  "subscriber_name": "Jainam xtx",
+  "status": "Active",
+  "deployment_type": "LIVE AUTO",
+  "exchange": "NFO",
+  "deployed_on": "2026-04-01",
+  "broker_name": "SW Capital Pro",
+  "minimum_multiple": 1,
+  "min_multiple": 1,
+  "max_multiple": 100,
+  "capital": 390000,
+  "is_stockbag": false,
+  "exclude_booked_pnl": false,
+  "kind": "Algo",
+  "run_counter": 162,
+  "max_run_counter": 162,
+  "position_count": 0,
+  "open_position_count": 0,
+  "pnl": 0,
+  "exposure": 0,
+  "all_pnl": 137844.04489552602,
+  "last_pnl": 7763.000068664551,
+  "country": "IN",
+  "currency_code": "INR",
+  "currency": "₹ ",
+  "source": "shared",
+  "access_level": "Read",
+  "is_shared": true,
+  "share_kind": "code",
+  "is_global_pt": false,
+  "can_delete": false,
+  "template_edit_url": null,
+  "run_counters": [
+   {
+    "run_counter": 162,
+    "pnl": 0
+   },
+   {
+    "run_counter": 161,
+    "pnl": 7763.000068664551
+   },
+   {
+    "run_counter": 160,
+    "pnl": -940.4997856914997
+   },
+   {
+    "run_counter": 159,
+    "pnl": 1536.000509262085
+   },
+   {
+    "run_counter": 158,
+    "pnl": 4840.999611616135
+   },
+   {
+    "run_counter": 157,
+    "pnl": -10108.000259399414
+   },
+   {
+    "run_counter": 156,
+    "pnl": 292.49931110069156
+   },
+   {
+    "run_counter": 155,
+    "pnl": 3932.500092983246
+   },
+   {
+    "run_counter": 154,
+    "pnl": 4221.999977529049
+   },
+   {
+    "run_counter": 153,
+    "pnl": 5547.0001792907715
+   },
+   {
+    "run_counter": 152,
+    "pnl": 5680.999505445361
+   },
+   {
+    "run_counter": 151,
+    "pnl": 5411.249705553055
+   },
+   {
+    "run_counter": 150,
+    "pnl": -1310.9998926520348
+   },
+   {
+    "run_counter": 149,
+    "pnl": -2287.99991607666
+   },
+   {
+    "run_counter": 148,
+    "pnl": -507.0004787668586
+   },
+   {
+    "run_counter": 147,
+    "pnl": -9971.000796556473
+   },
+   {
+    "run_counter": 146,
+    "pnl": 24470.00029206276
+   },
+   {
+    "run_counter": 145,
+    "pnl": -1141.999626159668
+   },
+   {
+    "run_counter": 144,
+    "pnl": -7722.000335175544
+   },
+   {
+    "run_counter": 143,
+    "pnl": 3532.7503114938736
+   },
+   {
+    "run_counter": 142,
+    "pnl": 16135.000073313713
+   },
+   {
+    "run_counter": 141,
+    "pnl": 1115.9992980957031
+   },
+   {
+    "run_counter": 140,
+    "pnl": 10295.99970817566
+   },
+   {
+    "run_counter": 139,
+    "pnl": 17475.000972747803
+   },
+   {
+    "run_counter": 138,
+    "pnl": -9672.99969792366
+   },
+   {
+    "run_counter": 137,
+    "pnl": -3334.00053024292
+   },
+   {
+    "run_counter": 136,
+    "pnl": 6584.500696454197
+   },
+   {
+    "run_counter": 135,
+    "pnl": 1855.7499194145203
+   },
+   {
+    "run_counter": 134,
+    "pnl": 5293.999837636948
+   },
+   {
+    "run_counter": 133,
+    "pnl": -7686.999053955078
+   },
+   {
+    "run_counter": 132,
+    "pnl": -10504.000741541386
+   },
+   {
+    "run_counter": 131,
+    "pnl": 5859.75127696991
+   },
+   {
+    "run_counter": 130,
+    "pnl": -6836.9992661476135
+   },
+   {
+    "run_counter": 129,
+    "pnl": 7009.000282287598
+   },
+   {
+    "run_counter": 128,
+    "pnl": 8072.9994190484285
+   },
+   {
+    "run_counter": 127,
+    "pnl": 6821.749507188797
+   },
+   {
+    "run_counter": 126,
+    "pnl": -4452.9997527599335
+   },
+   {
+    "run_counter": 125,
+    "pnl": -4120.999927520752
+   },
+   {
+    "run_counter": 124,
+    "pnl": 9346.499910056591
+   },
+   {
+    "run_counter": 123,
+    "pnl": -11649.00032043457
+   },
+   {
+    "run_counter": 122,
+    "pnl": 23669.000556468964
+   },
+   {
+    "run_counter": 121,
+    "pnl": 6759.999752044678
+   },
+   {
+    "run_counter": 120,
+    "pnl": -7809.749197196215
+   },
+   {
+    "run_counter": 119,
+    "pnl": 5684.250266551971
+   },
+   {
+    "run_counter": 118,
+    "pnl": 6009.999876022339
+   },
+   {
+    "run_counter": 117,
+    "pnl": -9867.999420166016
+   },
+   {
+    "run_counter": 116,
+    "pnl": -3545.7499482296407
+   },
+   {
+    "run_counter": 115,
+    "pnl": 4390.75044631958
+   },
+   {
+    "run_counter": 114,
+    "pnl": -2633.9999425411224
+   },
+   {
+    "run_counter": 113,
+    "pnl": 1489.9998474121094
+   },
+   {
+    "run_counter": 112,
+    "pnl": 6265.999848805368
+   },
+   {
+    "run_counter": 111,
+    "pnl": -3393.0000960826874
+   },
+   {
+    "run_counter": 109,
+    "pnl": -9323.000538349152
+   },
+   {
+    "run_counter": 108,
+    "pnl": 8556.99987411499
+   },
+   {
+    "run_counter": 107,
+    "pnl": -1567.4998891353607
+   },
+   {
+    "run_counter": 106,
+    "pnl": 11272.499599456787
+   },
+   {
+    "run_counter": 105,
+    "pnl": 8647.000141143799
+   },
+   {
+    "run_counter": 104,
+    "pnl": 1092.9998016357422
+   },
+   {
+    "run_counter": 103,
+    "pnl": -2687.750221900642
+   },
+   {
+    "run_counter": 102,
+    "pnl": 3779.7498047351837
+   },
+   {
+    "run_counter": 101,
+    "pnl": 390.9999442100525
+   },
+   {
+    "run_counter": 100,
+    "pnl": -6777.999954223633
+   },
+   {
+    "run_counter": 99,
+    "pnl": -9941.749400645494
+   },
+   {
+    "run_counter": 98,
+    "pnl": -5005.0003254413605
+   },
+   {
+    "run_counter": 97,
+    "pnl": -7142.0001745224
+   },
+   {
+    "run_counter": 96,
+    "pnl": 7612.999420166016
+   },
+   {
+    "run_counter": 95,
+    "pnl": 2928.249653056264
+   },
+   {
+    "run_counter": 94,
+    "pnl": 1742.0000433921814
+   },
+   {
+    "run_counter": 93,
+    "pnl": 3584.000105857849
+   },
+   {
+    "run_counter": 92,
+    "pnl": -1826.9997024536133
+   },
+   {
+    "run_counter": 91,
+    "pnl": -793.0005237087607
+   },
+   {
+    "run_counter": 90,
+    "pnl": -9311.249604821205
+   },
+   {
+    "run_counter": 89,
+    "pnl": 4542.999768257141
+   },
+   {
+    "run_counter": 88,
+    "pnl": 1132.7995491027832
+   },
+   {
+    "run_counter": 86,
+    "pnl": -7591.499863564968
+   },
+   {
+    "run_counter": 85,
+    "pnl": 3184.500460624695
+   },
+   {
+    "run_counter": 84,
+    "pnl": -2173.00024330616
+   },
+   {
+    "run_counter": 83,
+    "pnl": 2377.9995822906494
+   },
+   {
+    "run_counter": 82,
+    "pnl": -2476.500016320497
+   },
+   {
+    "run_counter": 81,
+    "pnl": -2557.749598622322
+   },
+   {
+    "run_counter": 80,
+    "pnl": 3322.000174820423
+   },
+   {
+    "run_counter": 79,
+    "pnl": -6410.000171661377
+   },
+   {
+    "run_counter": 78,
+    "pnl": 3799.2500602453947
+   },
+   {
+    "run_counter": 77,
+    "pnl": 2834.000292122364
+   },
+   {
+    "run_counter": 76,
+    "pnl": -1029.0001368522644
+   },
+   {
+    "run_counter": 75,
+    "pnl": 803.0002212524414
+   },
+   {
+    "run_counter": 74,
+    "pnl": -9919.000297933817
+   },
+   {
+    "run_counter": 73,
+    "pnl": 705.2499628067017
+   },
+   {
+    "run_counter": 72,
+    "pnl": 693.0002826452255
+   },
+   {
+    "run_counter": 70,
+    "pnl": 393.0005931854248
+   },
+   {
+    "run_counter": 68,
+    "pnl": 5686.50026679039
+   },
+   {
+    "run_counter": 67,
+    "pnl": 2267.999725341797
+   },
+   {
+    "run_counter": 66,
+    "pnl": -654.0004408359528
+   },
+   {
+    "run_counter": 65,
+    "pnl": -3742.0003509521484
+   },
+   {
+    "run_counter": 64,
+    "pnl": 926.2495818175375
+   },
+   {
+    "run_counter": 63,
+    "pnl": 6886.750576496124
+   },
+   {
+    "run_counter": 62,
+    "pnl": 4424.999526888132
+   },
+   {
+    "run_counter": 61,
+    "pnl": -9799.000015258789
+   },
+   {
+    "run_counter": 60,
+    "pnl": -487.50085743144155
+   },
+   {
+    "run_counter": 59,
+    "pnl": 5658.250244855881
+   },
+   {
+    "run_counter": 58,
+    "pnl": 4627.999815940857
+   },
+   {
+    "run_counter": 57,
+    "pnl": -10039.000358581543
+   },
+   {
+    "run_counter": 56,
+    "pnl": -2210.0005905888975
+   },
+   {
+    "run_counter": 55,
+    "pnl": 2242.499907016754
+   },
+   {
+    "run_counter": 54,
+    "pnl": 5619.00017619133
+   },
+   {
+    "run_counter": 53,
+    "pnl": -467.0005989074707
+   },
+   {
+    "run_counter": 52,
+    "pnl": -3355.4997566342354
+   },
+   {
+    "run_counter": 51,
+    "pnl": -10120.500183105469
+   },
+   {
+    "run_counter": 50,
+    "pnl": -10340.00016093254
+   },
+   {
+    "run_counter": 49,
+    "pnl": -6183.998870849609
+   },
+   {
+    "run_counter": 48,
+    "pnl": -9789.00014296174
+   },
+   {
+    "run_counter": 46,
+    "pnl": 1361.7501038312912
+   },
+   {
+    "run_counter": 45,
+    "pnl": 1987.9997389018536
+   },
+   {
+    "run_counter": 44,
+    "pnl": -2395.0005054473877
+   },
+   {
+    "run_counter": 43,
+    "pnl": 6051.500149015337
+   },
+   {
+    "run_counter": 42,
+    "pnl": -1751.7502045631409
+   },
+   {
+    "run_counter": 40,
+    "pnl": -3878.9996467530727
+   },
+   {
+    "run_counter": 39,
+    "pnl": -10367.000694274902
+   },
+   {
+    "run_counter": 38,
+    "pnl": -3233.7497176602483
+   },
+   {
+    "run_counter": 37,
+    "pnl": 1494.9992096424103
+   },
+   {
+    "run_counter": 36,
+    "pnl": 2990.0007659196854
+   },
+   {
+    "run_counter": 35,
+    "pnl": -10792.999649047852
+   },
+   {
+    "run_counter": 34,
+    "pnl": -9997.00010150671
+   },
+   {
+    "run_counter": 33,
+    "pnl": 11150.749408006668
+   },
+   {
+    "run_counter": 32,
+    "pnl": 4358.999863490462
+   },
+   {
+    "run_counter": 31,
+    "pnl": -2621.9998279586434
+   },
+   {
+    "run_counter": 30,
+    "pnl": -11396.99990272522
+   },
+   {
+    "run_counter": 29,
+    "pnl": 6751.999667063355
+   },
+   {
+    "run_counter": 28,
+    "pnl": 9932.999744415283
+   },
+   {
+    "run_counter": 27,
+    "pnl": -5489.250033367425
+   },
+   {
+    "run_counter": 26,
+    "pnl": -4608.500626087189
+   },
+   {
+    "run_counter": 25,
+    "pnl": 3786.000529527664
+   },
+   {
+    "run_counter": 24,
+    "pnl": 2519.000415802002
+   },
+   {
+    "run_counter": 23,
+    "pnl": 14039.999628793448
+   },
+   {
+    "run_counter": 22,
+    "pnl": 9707.750396728516
+   },
+   {
+    "run_counter": 21,
+    "pnl": 11824.000054746866
+   },
+   {
+    "run_counter": 20,
+    "pnl": -10038.001403808594
+   },
+   {
+    "run_counter": 19,
+    "pnl": -10247.249551936984
+   },
+   {
+    "run_counter": 18,
+    "pnl": 1800.500591993332
+   },
+   {
+    "run_counter": 17,
+    "pnl": -10039.999480247498
+   },
+   {
+    "run_counter": 16,
+    "pnl": 8528.999786376953
+   },
+   {
+    "run_counter": 15,
+    "pnl": 17228.999844118953
+   },
+   {
+    "run_counter": 14,
+    "pnl": -2862.000045776367
+   },
+   {
+    "run_counter": 13,
+    "pnl": 1166.00017555058
+   },
+   {
+    "run_counter": 12,
+    "pnl": -696.9999122619629
+   },
+   {
+    "run_counter": 11,
+    "pnl": 8284.249894861132
+   },
+   {
+    "run_counter": 10,
+    "pnl": -4679.99941110611
+   },
+   {
+    "run_counter": 9,
+    "pnl": 6176.999181956053
+   },
+   {
+    "run_counter": 8,
+    "pnl": 2112.000045776367
+   },
+   {
+    "run_counter": 7,
+    "pnl": 6691.749618090689
+   },
+   {
+    "run_counter": 6,
+    "pnl": 2580.4997396469116
+   },
+   {
+    "run_counter": 5,
+    "pnl": -8736.999768614769
+   },
+   {
+    "run_counter": 4,
+    "pnl": 10880.999528691173
+   },
+   {
+    "run_counter": 3,
+    "pnl": 9132.500371932983
+   },
+   {
+    "run_counter": 2,
+    "pnl": 23065.999392569065
+   },
+   {
+    "run_counter": 1,
+    "pnl": 10188.999290466309
+   }
+  ],
+  "till_allowed_counter": 0,
+  "hide_nil_qty": false,
+  "bt_report_url": null,
+  "exit_on_error": false,
+  "can_view_internals": false,
+  "execution_options": [],
+  "can_manage": true,
+  "blocked_term": null,
+  "renew_url": null,
+  "builder_label": null,
+  "clear_exit_pending": false,
+  "exit_without_orders": false,
+  "positions": []
+ },
+ "_fetchedAt": "2026-12-31T03:39:41.926Z"
+}
