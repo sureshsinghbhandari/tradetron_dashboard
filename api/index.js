@@ -5,6 +5,7 @@
  * - Settings come from the project's Environment Variables, never from the repo:
  *     TT_ACCOUNTS_JSON   the text of accounts.json (holds the API keys: mark it Sensitive)
  *     TT_PASSWORDS_JSON  the text of passwords.json (made on the PC: start-dashboard.bat, option 3)
+ *     TT_BROKER_KEY      with SUPABASE_URL and SUPABASE_SECRET_KEY: turns on the Broker Token tab
  *     TT_TIMEZONE        your time zone, e.g. America/New_York (Vercel does not allow TZ)
  * - Nothing runs between requests, so an open page is what refreshes its accounts (at the usual
  *   refreshSeconds), and nobody's keys are used while nobody looks.
@@ -16,6 +17,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { Auth } from '../src/auth.js';
+import { BrokerLogins, cloudSource } from '../src/broker-login.js';
 import { cloudSettings, newestPublished, pullPublished } from '../src/cloud.js';
 import { loadConfig } from '../src/config.js';
 import { Connect } from '../src/connect.js';
@@ -100,7 +102,10 @@ async function build() {
     await connect.load(config.accounts.map((a) => a.id));
     dashboard.setConnect(connect);
   }
-  const handler = createHandler({ dashboard, config, auth, host: '0.0.0.0', port: 443, launchExplorer: false, publicServer: true });
+  // the Broker Token tab: needs the same three settings as the daily GitHub run
+  const brokerKeySetting = setting('TT_BROKER_KEY')?.trim();
+  const brokers = cloud && brokerKeySetting ? new BrokerLogins({ source: cloudSource({ settings: cloud, key: brokerKeySetting }), online: true }) : null;
+  const handler = createHandler({ dashboard, config, auth, host: '0.0.0.0', port: 443, launchExplorer: false, publicServer: true, brokers });
   return { handler };
 }
 

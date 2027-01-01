@@ -2734,7 +2734,7 @@ const reports = createReports({
   currentMarket, depMarket, typeShown, includePaper, MARKETS,
 });
 
-const broker = createBrokerTab({ getJSON, postJSON, esc, hosted: () => Boolean(state?.hosted), stamp, render });
+const broker = createBrokerTab({ esc, hosted: () => Boolean(state?.hosted), stamp, render });
 
 bindControls();
 poll();

@@ -412,7 +412,7 @@ there is no import.
 
 ## Broker token (Finvasia / Shoonya)
 
-NSE needs a new broker token every day. The **Broker Token** tab (PC only) keeps, for each broker login, the
+NSE needs a new broker token every day. The **Broker Token** tab keeps, for each broker login, the
 Tradetron login address (`https://finvasiav4.broker.tradetron.tech/auth/<number>`), the broker user ID, password
 and the authenticator **secret key**. **Show code** checks the secret against your authenticator app;
 **Generate token now** signs in and sends the token to Tradetron.
@@ -429,6 +429,10 @@ the tab is picked up by itself. The workflow only runs from the default branch, 
 on the Actions page tries it at once. A failed login fails the run, and GitHub emails you. Nothing is retried, so a
 wrong password can't lock the account. In a public repository GitHub switches schedules off after 60 days without
 a commit.
+
+**On the website (Vercel).** Add `TT_BROKER_KEY` (the text of `broker-key.local`), `SUPABASE_URL` and
+`SUPABASE_SECRET_KEY` to the project's Environment Variables, then redeploy. The tab there always asks for a
+password, even with `noPasswords`, so the person needs one in `TT_PASSWORDS_JSON`.
 
 The sign-in uses the requests of Shoonya's own login page, not a published API, so a change there can break it.
 

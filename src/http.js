@@ -327,14 +327,21 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         // nothing is fetched while no page is open: a page asking is what refreshes its accounts
         // (an address under /api/accounts/<id>/ is about that account only: only that one is refreshed)
         // (reading saved positions asks Tradetron for nothing, so it refreshes nothing)
-        if (config.onDemand && !pathname.startsWith('/api/positions') && !pathname.startsWith('/api/reports') && !pathname.startsWith('/api/connect')) {
+        if (config.onDemand && !pathname.startsWith('/api/positions') && !pathname.startsWith('/api/reports') && !pathname.startsWith('/api/connect') && !pathname.startsWith('/api/broker-logins')) {
           const only = /^\/api\/accounts\/([^/]+)\//.exec(pathname);
           await scope.refreshDue({ accountId: only ? decodeURIComponent(only[1]) : null });
         }
-        // broker logins hold passwords: this PC only, and with sign-in on each person sees their own
+        // broker logins hold passwords: with sign-in on each person sees their own
         if (pathname.startsWith('/api/broker-logins')) {
-          if (!brokers || config.hosted || publicServer) return fail(res, 400, 'Broker logins are kept on the PC only.');
+          if (!brokers) return fail(res, 400, config.hosted ? 'To use this here, add SUPABASE_URL, SUPABASE_SECRET_KEY and TT_BROKER_KEY to the server\'s settings, then redeploy.' : 'Broker logins are not available here.');
           if (signIn && !who) return fail(res, 401, 'Open your own page to use your broker logins.');
+          // on the internet a password is asked for, also when noPasswords opens the rest of the page
+          if (config.hosted || publicServer) {
+            if (!signIn) return fail(res, 403, 'Turn on sign-in to use broker logins on a server.');
+            if (!auth.hasPassword(who)) return fail(res, 403, `Set a password for ${who} (TT_PASSWORDS_JSON) to use broker logins on a server.`);
+            const proven = Boolean(parseBasicAuth(req.headers.authorization)) || auth.sessionUser(parseCookies(req.headers.cookie)[cookieName(who)]) === who;
+            if (!proven) return fail(res, 403, 'Enter your dashboard password to use the broker logins.', { needPassword: true });
+          }
           return await brokerApi(req, res, pathname, signIn ? who : null);
         }
         return await api(req, res, pathname, url, scope, exportDir);
