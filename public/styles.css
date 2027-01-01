@@ -164,6 +164,8 @@ a.btn { color: inherit; text-decoration: none; display: inline-flex; align-items
 /* ---------- charts */
 .chart { padding: 8px 20px 16px; min-height: 160px; }
 .chart svg { display: block; width: 100%; overflow: visible; }
+.chart-cols { display: flex; gap: 32px; }
+.chart-cols svg { flex: 0 0 auto; width: auto; }
 .chart text { font-size: 12px; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
 .chart text.ink { fill: var(--ink); }
 .chart text.name { font-size: 13px; fill: var(--ink); }

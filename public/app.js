@@ -20,7 +20,8 @@ const saved = (() => {
 })();
 
 // The sections above the tabs, and whether each is open until the user clicks it.
-const SECTION_DEFAULTS = { today: true, accounts: true };
+// the P&L by account chart starts collapsed on every load; the top figure keeps what you chose
+const SECTION_DEFAULTS = { today: true, accounts: false };
 // Only what differs from the defaults is saved. Before, all were ("sections"), and "accounts" started
 // closed: a saved "closed" for it may be just that old default, so it is left out.
 const savedSections = saved.sectionChoices ?? { ...saved.sections, accounts: undefined };
@@ -58,7 +59,7 @@ const ui = {
   searchStratOpen: new Set(),
   expanded: new Set(),
   search: '',
-  sections: Object.fromEntries(Object.entries(SECTION_DEFAULTS).map(([k, open]) => [k, savedSections[k] ?? open])),
+  sections: Object.fromEntries(Object.entries(SECTION_DEFAULTS).map(([k, open]) => [k, k === 'accounts' ? open : savedSections[k] ?? open])),
 };
 
 function persistUi() {
@@ -1030,14 +1031,18 @@ function renderAccountsChart(el, m) {
     return;
   }
 
-  const W = Math.max(300, el.clientWidth - 40);
+  // Many accounts: two columns side by side on a wide screen (one scale for both), one column on a phone
   const count = rows.length;
-  const rowH = count > 15 ? 22 : count > 10 ? 28 : 36;
-  const barH = count > 15 ? 13 : count > 10 ? 17 : 20;
-  const nameFontSize = count > 15 ? '11px' : count > 10 ? '12px' : '13px';
+  const cols = count > 10 && el.clientWidth >= 900 ? 2 : 1;
+  const gap = 32;
+  const W = cols === 2 ? Math.floor((el.clientWidth - 40 - gap) / 2) : Math.max(300, el.clientWidth - 40);
+  const perCol = Math.ceil(count / cols);
+  const rowH = perCol > 15 ? 22 : perCol > 10 ? 28 : 36;
+  const barH = perCol > 15 ? 13 : perCol > 10 ? 17 : 20;
+  const nameFontSize = perCol > 15 ? '11px' : perCol > 10 ? '12px' : '13px';
   const top = 4;
   const axisH = 22;
-  const H = top + rows.length * rowH + axisH;
+  const H = top + perCol * rowH + axisH;
   const longestName = Math.max(...rows.map((r) => textWidth(r.a.name, `${nameFontSize} system-ui`)));
   const labelW = Math.min(longestName + 4, 200, Math.round(W * 0.42));
 
@@ -1063,35 +1068,39 @@ function renderAccountsChart(el, m) {
     })
     .join('');
 
-  const bars = rows
-    .map((r, i) => {
-      const y = top + i * rowH;
-      const by = y + (rowH - barH) / 2;
-      const name = truncate(r.a.name, labelW, `${nameFontSize} system-ui`);
-      let mark = '';
-      let label = '';
-      if (r.pnl == null) {
-        const right = hi > 0;
-        label = `<text x="${right ? zx + 6 : zx - 6}" y="${y + rowH / 2 + 4}" text-anchor="${right ? 'start' : 'end'}">no data</text>`;
-      } else {
-        const xe = sx(r.pnl);
-        mark = `<path class="${r.pnl >= 0 ? 'bar-pos' : 'bar-neg'}" d="${barPath(zx, xe, by, barH)}"/>`;
-        const lx = r.pnl >= 0 ? xe + 6 : xe - 6;
-        label = `<text class="ink amt" x="${lx}" y="${y + rowH / 2 + 4}" text-anchor="${r.pnl >= 0 ? 'start' : 'end'}">${esc(money(r.pnl, cur, { sign: true }))}</text>`;
-      }
-      return `<g>
+  const part = (start) => {
+    const bars = rows
+      .slice(start, start + perCol)
+      .map((r, j) => {
+        const i = start + j;
+        const y = top + j * rowH;
+        const by = y + (rowH - barH) / 2;
+        const name = truncate(r.a.name, labelW, `${nameFontSize} system-ui`);
+        let mark = '';
+        let label = '';
+        if (r.pnl == null) {
+          const right = hi > 0;
+          label = `<text x="${right ? zx + 6 : zx - 6}" y="${y + rowH / 2 + 4}" text-anchor="${right ? 'start' : 'end'}">no data</text>`;
+        } else {
+          const xe = sx(r.pnl);
+          mark = `<path class="${r.pnl >= 0 ? 'bar-pos' : 'bar-neg'}" d="${barPath(zx, xe, by, barH)}"/>`;
+          const lx = r.pnl >= 0 ? xe + 6 : xe - 6;
+          label = `<text class="ink amt" x="${lx}" y="${y + rowH / 2 + 4}" text-anchor="${r.pnl >= 0 ? 'start' : 'end'}">${esc(money(r.pnl, cur, { sign: true }))}</text>`;
+        }
+        return `<g>
         <rect class="hover-bg" data-i="${i}" x="0" y="${y}" width="${W}" height="${rowH}" rx="6" fill="transparent"/>
         <text class="name" x="0" y="${y + rowH / 2 + 4.5}" style="font-size:${nameFontSize}">${esc(name)}</text>
         ${mark}${label}
       </g>`;
-    })
-    .join('');
-
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Bar chart of P&L by account">
+      })
+      .join('');
+    return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Bar chart of P&L by account">
     ${grid}
     <line class="zero" x1="${zx}" x2="${zx}" y1="${top}" y2="${H - axisH}"/>
     ${bars}
   </svg>`;
+  };
+  el.innerHTML = cols === 2 ? `<div class="chart-cols">${part(0)}${part(perCol)}</div>` : part(0).replace(`width="${W}" `, '');
 
   el.querySelectorAll('.hover-bg').forEach((rect) => {
     const r = rows[Number(rect.dataset.i)];

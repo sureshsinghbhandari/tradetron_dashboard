@@ -3376,7 +3376,8 @@
   "broker": "Trade Station Paper",
   "account_id": "sureshsinghbhandari",
   "last_seen": "2026-12-31",
-  "own": true
+  "own": true,
+  "gone": true
  },
  "1000455158": {
   "name": "HullMA ReEntry SPX ITM2 Buying V6002 - 3m MA16 - Confirm with Supertrend - 3 lots",
@@ -3424,7 +3425,8 @@
   "broker": "Trade Station Paper",
   "account_id": "sureshsinghbhandari",
   "last_seen": "2026-12-31",
-  "own": true
+  "own": true,
+  "gone": true
  },
  "1000459178": {
   "name": "HullMA ReEntry AAPL Weekly ITM2 Buying V6032 - 3m MA16 - Confirm with Supertrend - 3 contracts",
@@ -3433,7 +3435,8 @@
   "broker": "Trade Station Paper",
   "account_id": "sureshsinghbhandari",
   "last_seen": "2026-12-31",
-  "own": true
+  "own": true,
+  "gone": true
  },
  "1000461190": {
   "name": "EMA9 HighLow SPY ITM2 Buying V5002 - 3m EMA9 - Confirm with Supertrend - 3 contracts",
@@ -3472,7 +3475,8 @@
   "broker": "Trade Station Paper",
   "account_id": "sureshsinghbhandari",
   "last_seen": "2026-12-31",
-  "own": true
+  "own": true,
+  "gone": true
  },
  "1000466426": {
   "name": "EMA9_High-Low_Watch_Confirm_3m_-_NIFTY_ITM1_Buying_V3",
@@ -3597,7 +3601,8 @@
   "broker": "Trade Station Paper",
   "account_id": "sureshsinghbhandari",
   "last_seen": "2026-12-31",
-  "own": true
+  "own": true,
+  "gone": true
  },
  "1000503446": {
   "name": "EMA9 SPY Credit Spread Selling V7101 - ORPullback 3m 0936-1100 - 5 wide - 3 lots - Ladder 15-25-10 p",
@@ -3626,7 +3631,8 @@
   "broker": "Trade Station Paper",
   "account_id": "sureshsinghbhandari",
   "last_seen": "2026-12-31",
-  "own": true
+  "own": true,
+  "gone": true
  },
  "1000503458": {
   "name": "HullMA ReEntry SPY ITM1 Buying V6026 - 3m MA16 Confirm Supertrend - 3 lots - Ladder 15-25-10 pct - f",
@@ -3635,7 +3641,8 @@
   "broker": "Tradier",
   "account_id": "sureshsinghbhandari",
   "last_seen": "2026-12-31",
-  "own": true
+  "own": true,
+  "gone": true
  },
  "1000504246": {
   "name": "EMA9 HighLow 5-Tickers (No List) ITM2 Buying V5004-v3 - 3m EMA9 - Confirm with Supertrend",
@@ -3654,7 +3661,8 @@
   "broker": "Trade Station Paper",
   "account_id": "sureshsinghbhandari",
   "last_seen": "2026-12-31",
-  "own": true
+  "own": true,
+  "gone": true
  },
  "1000505362": {
   "name": "HullMA ReEntry Multi5A Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
@@ -3663,7 +3671,8 @@
   "broker": "Tradier",
   "account_id": "sureshsinghbhandari",
   "last_seen": "2026-12-31",
-  "own": true
+  "own": true,
+  "gone": true
  },
  "1000505366": {
   "name": "HullMA ReEntry Multi5B Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
@@ -3672,7 +3681,8 @@
   "broker": "Trade Station Paper",
   "account_id": "sureshsinghbhandari",
   "last_seen": "2026-12-31",
-  "own": true
+  "own": true,
+  "gone": true
  },
  "1000505370": {
   "name": "HullMA ReEntry Multi5B Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
@@ -3681,7 +3691,8 @@
   "broker": "Tradier",
   "account_id": "sureshsinghbhandari",
   "last_seen": "2026-12-31",
-  "own": true
+  "own": true,
+  "gone": true
  },
  "1000506070": {
   "name": "HullMA ReEntry NIFTY 50 Weekly ITM1 Buying V6032 - 3m MA16 Confirm Supertrend - 3 lots - Ladder SL25",
@@ -3697,6 +3708,141 @@
   "currency": "INR",
   "type": "LIVE AUTO",
   "broker": "Finvasia V4",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000521982": {
+  "name": "HullMA ReEntry Pair_SPY_QQQ Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true,
+  "gone": true
+ },
+ "1000521994": {
+  "name": "HullMA ReEntry Pair_AMZN_GOOGL Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true,
+  "gone": true
+ },
+ "1000522002": {
+  "name": "HullMA ReEntry Pair_AAPL_MSFT Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true,
+  "gone": true
+ },
+ "1000522006": {
+  "name": "HullMA ReEntry Pair_TSLA_AMD Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true,
+  "gone": true
+ },
+ "1000522010": {
+  "name": "HullMA ReEntry META Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true,
+  "gone": true
+ },
+ "1000522018": {
+  "name": "HullMA ReEntry NVDA Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true,
+  "gone": true
+ },
+ "1000522030": {
+  "name": "HullMA ReEntry SPY ITM1 Buying V6032 - 3m MA16 Confirm Supertrend - 4 lots - Ladder SL15 TP5 TP10 TP",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true,
+  "gone": true
+ },
+ "1000522038": {
+  "name": "HullMA ReEntry SPY ITM1 Buying V6032 - 3m MA16 Confirm Supertrend - 4 lots - Ladder SL15 TP5 TP10 TP",
+  "currency": "USD",
+  "type": "LIVE AUTO",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true,
+  "gone": true
+ },
+ "1000522278": {
+  "name": "HullMA ReEntry Pair_AAPL_MSFT Weekly ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE AUTO",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true,
+  "gone": true
+ },
+ "1000523106": {
+  "name": "HullMA ReEntry SPY Daily PM_NEXT ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000523110": {
+  "name": "HullMA ReEntry SPY Daily PM_NEXT ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE AUTO",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000523170": {
+  "name": "HullMA ReEntry QQQ Daily PM_NEXT ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000523174": {
+  "name": "HullMA ReEntry QQQ Daily PM_NEXT ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE AUTO",
+  "broker": "Tradier",
+  "account_id": "sureshsinghbhandari",
+  "last_seen": "2026-12-31",
+  "own": true
+ },
+ "1000523286": {
+  "name": "HullMA ReEntry AAPL Daily ITM2 Buying V6032 - Ladder TP1=5% TP2=10% SL=Entry",
+  "currency": "USD",
+  "type": "LIVE OFFLINE",
+  "broker": "Tradier",
   "account_id": "sureshsinghbhandari",
   "last_seen": "2026-12-31",
   "own": true
