@@ -245,16 +245,27 @@ export class SidFetcher {
       // 2. Fetch per-counter position detail only when instruments are known.
       //    If not (e.g. shared NFO options strategies), the P&L per counter is already
       //    in info.run_counters — no further API calls needed.
-      const instruments = extractInstruments(info);
-      if (!instruments.length) {
-        // run_counters in info.json already has {run_counter, pnl} for every counter.
-        const now = new Date().toISOString();
-        this.state.set(key, { fetching: false, error: null, fetchedAt: now, progress: null });
-        return;
-      }
-
-      const targetMax = Math.max(0, maxCounter - 5);
+      let instruments = extractInstruments(info);
+      const targetMax = maxCounter;
       const alreadyFetched = new Set(await this.getFetchedCounters(accountId, sid));
+
+      // Shared strategies list no instruments (internals hidden). Ask for a whole counter with no
+      // instrument filter; if Tradetron refuses, keep only the per-counter P&L and say so.
+      const wholeCounter = !instruments.length;
+      if (wholeCounter) {
+        try {
+          await ttGet(`${TT_API}/deployments/${sid}/positions?counter=${targetMax}`, cookie);
+        } catch (err) {
+          this.state.set(key, {
+            fetching: false,
+            error: `No instruments listed and a whole-counter request was refused (${err.message}). Only the per-counter P&L was saved.`,
+            fetchedAt: null,
+            progress: null,
+          });
+          return;
+        }
+        instruments = [null];
+      }
 
       for (let counter = 1; counter <= targetMax; counter++) {
         if (alreadyFetched.has(counter)) continue;
@@ -263,19 +274,19 @@ export class SidFetcher {
           fetching: true,
           error: null,
           fetchedAt: null,
-          progress: `Counter ${counter} / ${targetMax} · ${instruments.length} instrument${instruments.length !== 1 ? 's' : ''}`,
+          progress: wholeCounter ? `Counter ${counter} / ${targetMax}` : `Counter ${counter} / ${targetMax} · ${instruments.length} instrument${instruments.length !== 1 ? 's' : ''}`,
         });
 
         const counterData = { counter, instruments: {}, fetchedAt: new Date().toISOString() };
         for (const instrument of instruments) {
           try {
             const pos = await ttGet(
-              `${TT_API}/deployments/${sid}/positions?instrument=${encodeURIComponent(instrument)}&counter=${counter}`,
+              instrument ? `${TT_API}/deployments/${sid}/positions?instrument=${encodeURIComponent(instrument)}&counter=${counter}` : `${TT_API}/deployments/${sid}/positions?counter=${counter}`,
               cookie,
             );
-            counterData.instruments[instrument] = pos;
+            counterData.instruments[instrument || 'all'] = pos;
           } catch (err) {
-            counterData.instruments[instrument] = { error: err.message };
+            counterData.instruments[instrument || 'all'] = { error: err.message };
           }
           await sleep(150);
         }
