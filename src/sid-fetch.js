@@ -241,59 +241,42 @@ export class SidFetcher {
         return;
       }
 
-      // 2. Fetch per-counter position detail only when instruments are known.
-      //    If not (e.g. shared NFO options strategies), the P&L per counter is already
-      //    in info.run_counters — no further API calls needed.
-      let instruments = extractInstruments(info);
-      const targetMax = maxCounter;
+      // 2. Per counter: GET /deployments/<sid>?counter=N lists that counter's positions (each with its
+      //    instrument), then GET .../positions?instrument=<instrument>&counter=N gives each one's orders.
+      //    Counters with no positions are saved as empty (so they are not asked again), except the newest
+      //    counter, which is still running.
       const alreadyFetched = new Set(await this.getFetchedCounters(accountId, sid));
+      const listed = Array.isArray(info.run_counters) ? info.run_counters.map((r) => Number(r.run_counter)) : [];
+      const counters = (listed.length ? listed : Array.from({ length: maxCounter }, (_, i) => i + 1))
+        .filter((n) => n >= 1 && n <= maxCounter)
+        .sort((x, y) => x - y);
 
-      // Shared strategies list no instruments (internals hidden). Ask for a whole counter with no
-      // instrument filter; if Tradetron refuses, keep only the per-counter P&L and say so.
-      const wholeCounter = !instruments.length;
-      if (wholeCounter) {
-        try {
-          await ttGet(`${TT_API}/deployments/${sid}/positions?counter=${targetMax}`, cookie);
-        } catch (err) {
-          this.state.set(key, {
-            fetching: false,
-            error: `No instruments listed and a whole-counter request was refused (${err.message}). Only the per-counter P&L was saved.`,
-            fetchedAt: null,
-            progress: null,
-          });
-          return;
-        }
-        instruments = [null];
-      }
+      for (const counter of counters) {
+        // the two newest counters can still change, so they are always read again
+        if (alreadyFetched.has(counter) && counter < maxCounter - 1) continue;
 
-      for (let counter = 1; counter <= targetMax; counter++) {
-        if (alreadyFetched.has(counter)) continue;
+        this.state.set(key, { fetching: true, error: null, fetchedAt: null, progress: `Counter ${counter} / ${maxCounter}` });
 
-        this.state.set(key, {
-          fetching: true,
-          error: null,
-          fetchedAt: null,
-          progress: wholeCounter ? `Counter ${counter} / ${targetMax}` : `Counter ${counter} / ${targetMax} · ${instruments.length} instrument${instruments.length !== 1 ? 's' : ''}`,
-        });
+        const counterInfo = unwrapInfo(await ttGet(`${TT_API}/deployments/${sid}?counter=${counter}`, cookie));
+        const instruments = [...new Set(extractInstruments(counterInfo))];
+        await sleep(150);
 
         const counterData = { counter, instruments: {}, fetchedAt: new Date().toISOString() };
         for (const instrument of instruments) {
           try {
-            const pos = await ttGet(
-              instrument ? `${TT_API}/deployments/${sid}/positions?instrument=${encodeURIComponent(instrument)}&counter=${counter}` : `${TT_API}/deployments/${sid}/positions?counter=${counter}`,
+            counterData.instruments[instrument] = await ttGet(
+              `${TT_API}/deployments/${sid}/positions?instrument=${encodeURIComponent(instrument)}&counter=${counter}`,
               cookie,
             );
-            counterData.instruments[instrument || 'all'] = pos;
           } catch (err) {
-            counterData.instruments[instrument || 'all'] = { error: err.message };
+            counterData.instruments[instrument] = { error: err.message };
           }
           await sleep(150);
         }
 
-        await writeFileAtomic(
-          this._counterFile(accountId, sid, counter),
-          JSON.stringify(counterData, null, 1),
-        );
+        // The newest counter may still be running: keep it only when it has positions.
+        if (!instruments.length && counter >= maxCounter) continue;
+        await writeFileAtomic(this._counterFile(accountId, sid, counter), JSON.stringify(counterData, null, 1));
         await sleep(250);
       }
 
