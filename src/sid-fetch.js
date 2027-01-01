@@ -16,6 +16,8 @@ import path from 'node:path';
 import { writeFileAtomic } from './notifications.js';
 
 const TT_API = 'https://tradetron.tech/api';
+/** The newest counters can still change, so they are always read again. */
+const RECHECK_NEWEST = 5;
 
 const IST_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
 /** The India calendar day (YYYY-MM-DD) of an ISO time, or null. */
@@ -304,8 +306,8 @@ export class SidFetcher {
         .sort((x, y) => x - y);
 
       for (const counter of counters) {
-        // the two newest counters can still change, so they are always read again
-        if (alreadyFetched.has(counter) && counter < maxCounter - 1) continue;
+        // the newest counters can still change, so they are always read again
+        if (alreadyFetched.has(counter) && counter <= maxCounter - RECHECK_NEWEST) continue;
 
         this.state.set(key, { fetching: true, error: null, fetchedAt: null, progress: `Counter ${counter} / ${maxCounter}` });
 
@@ -326,7 +328,7 @@ export class SidFetcher {
           await sleep(150);
         }
 
-        counterData.complete = counter < maxCounter - 1 && Object.values(counterData.instruments).every((v) => !v?.error);
+        counterData.complete = counter <= maxCounter - RECHECK_NEWEST && Object.values(counterData.instruments).every((v) => !v?.error);
         // The newest counter may still be running: keep it only when it has positions.
         if (!instruments.length && counter >= maxCounter) continue;
         await writeFileAtomic(this._counterFile(accountId, sid, counter), JSON.stringify(counterData, null, 1));
