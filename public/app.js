@@ -142,31 +142,23 @@ function extOrdersHtml(a, x, s) {
   const list = s.counterList?.[x.sid];
   if (!list) return '<div class="dim" style="padding:8px">Loading…</div>';
   if (!list.length) return '<div class="dim" style="padding:8px">No orders saved yet. Press ↻ to fetch them.</div>';
-  const pnlOf = new Map((x.runCounters || []).map((r) => [Number(r.run_counter), r.pnl]));
-  const options = [...list].sort((p, q) => q - p).map((n) => {
-    const p = pnlOf.get(n);
-    return `<option value="${n}" ${n === sel ? 'selected' : ''}>Counter ${n}${p != null ? ` · ${money(p, 'INR', { sign: true })}` : ''}</option>`;
-  }).join('');
   const picker = extPickerHtml(a, x, s);
   const data = s.ordersCache?.[`${x.sid}/${sel}`];
   let body;
   if (data === 'loading' || data === undefined) body = '<div class="dim" style="padding:8px">Loading…</div>';
   else if (data === 'error') body = '<div class="dim" style="padding:8px">Could not load this counter.</div>';
   else {
-    const rows = [];
-    for (const [instrument, v] of Object.entries(data.instruments || {})) {
-      if (v?.error) { rows.push(`<tr><td>${esc(instrument)}</td><td colspan="7" class="neg">${esc(v.error)}</td></tr>`); continue; }
-      for (const p of v?.data?.positions || []) {
-        const qty = Math.abs(Number(p.quantity) || 0);
-        const signed = /^s/i.test(p.side || '') ? -qty : qty;
-        const status = (p.orders || []).map((o) => o.status).filter(Boolean);
-        const when = p.at ? IST_TIME.format(new Date(p.at)) : '—';
-        rows.push(`<tr><td>${esc(v.data.instrument || instrument)}</td><td>${esc(p.condition || '')}</td><td class="${extSideCls(p.side)}">${/^b/i.test(p.side || '') ? 'BUY' : /^s/i.test(p.side || '') ? 'SELL' : esc(p.side || '')}</td><td class="num">${int(signed)}</td><td class="num">${esc(String(p.price ?? ''))}</td><td class="num">${p.amount != null ? money(p.amount, 'INR', { decimals: 2 }) : '—'}</td><td>${esc(when)} IST</td><td>${esc([...new Set(status)].join(', ') || '—')}</td></tr>`);
-      }
+    // The same grouped format as any strategy: a row per symbol, open it for its ENTRY / EXIT orders.
+    const failed = Object.entries(data.instruments || {}).filter(([, v]) => v?.error).map(([k, v]) => `<div class="neg" style="padding:2px 8px">${esc(k)}: ${esc(v.error)}</div>`).join('');
+    const legs = legsFromRows(counterToRows(data));
+    if (!legs.length) body = `${failed}<div class="dim" style="padding:8px">No positions in this counter.</div>`;
+    else {
+      const cols = legColumns(legs);
+      const legSum = legs.reduce((t, l) => t + l.pnl, 0);
+      const sort = legSort();
+      const rows = legs.sort(legOrder(sort)).map((l) => legRowsHtml(l, 'INR', cols, `${a.id}:${x.sid}:${sel}:${l.symbol}`, colsBeforePnl(cols) + 2)).join('');
+      body = `${failed}<div class="table-wrap"><table class="grid legs-table cards"><thead><tr>${legHeadCells(cols, sortableTh(sort))}</tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="${colsBeforePnl(cols)}">Sum of legs shown</td><td class="num amt ${tone(legSum)}">${money(legSum, 'INR', { sign: true, decimals: 2 })}</td><td></td></tr></tfoot></table></div>`;
     }
-    body = rows.length
-      ? `<div class="table-wrap"><table class="ext-orders"><thead><tr><th>Instrument</th><th>Condition</th><th>Side</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th>Time</th><th>Status</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`
-      : '<div class="dim" style="padding:8px">No positions in this counter.</div>';
   }
   return `<div class="ext-orders-box"><div style="margin-bottom:6px">${picker}</div>${body}</div>`;
 }
@@ -301,7 +293,7 @@ function extSidTableRowsHtml(a) {
     const counterLine = x.maxCounter != null
       ? `<div class="dim" style="font-size:11px">SID ${esc(x.sid)} · ${x.maxCounter} counter${x.maxCounter !== 1 ? 's' : ''}${progress}${err}</div>`
       : `<div class="dim" style="font-size:11px">SID ${esc(x.sid)}${progress}${err}</div>`;
-    const statusCell = x.fetching ? pill('', 'Fetching') : x.error ? pill('warning', 'Error') : x.fetchedAt ? pill('ok', 'Fetched') : dash;
+    const statusCell = x.fetching ? pill('neutral', 'Fetching') : x.error ? pill('warning', 'Error') : x.fetchedAt ? pill('good', 'Fetched') : dash;
     const allPnl = x.totalPnl != null ? money(x.totalPnl, 'INR', { sign: true }) : dash;
     const allTone = tone(x.totalPnl);
     return `<tr class="dep-row ext-sid-dep" data-action="ext-sid-orders" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" tabindex="0" role="button" aria-expanded="${ordersOpen}" title="Show the saved orders">
