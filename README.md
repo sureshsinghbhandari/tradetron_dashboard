@@ -221,7 +221,7 @@ npm run demo
 | `offHoursRefreshSeconds` | `900` | The same while the market is closed (15 minutes). It goes by the market of the account's strategies: one with India and US strategies is fast while either is open, but positions of the closed market are then still read only this often, unless their P&L moves. A long wait ends when the market opens, and **Refresh now** works any time. Holidays count as open days |
 | `refreshWhenClosed` | `false` | `false`: an account refreshes only while its page is open in a browser (see `idlePauseMinutes`) or a script asks the local API. With sign-in on, only the accounts of the person whose page is open. `true`: refresh all the time the dashboard runs. On Vercel it is always `false` |
 | `localNoAuth` | `false` | Only with sign-in on. `true` lets programs on this PC call `/api/...` without a username and password and see **every account** (see "Several people", below). Must be `true` without quotes. Ignored on Vercel, Docker and `HOST=0.0.0.0` |
-| `noPasswords` | `false` | Only with sign-in on (accounts have a `username`). `true`: no password is asked for, on this PC **and on Vercel**. Opening `/u/<username>/` shows that person's accounts; the address `/` alone still shows nothing. So **the username in the address is the only key**: anyone who knows or guesses it sees that person's P&L, so use long usernames nobody can guess (for a public Vercel copy especially). Must be `true` without quotes |
+| `noPasswords` | `false` | Only with sign-in on (accounts have a `username`). `true`: no password is asked for, on this PC **and on Vercel**. Opening `/u/<username>/` shows that person's accounts; the address `/` alone still shows nothing. So **the username in the address is the only key**: anyone who knows or guesses it sees that person's P&L and can use their [broker logins](#broker-token-finvasia--shoonya), including to trade in that broker account, so use long usernames nobody can guess (for a public Vercel copy especially). Must be `true` without quotes |
 | `listRefresh` | `"scheduled"` | When an account's list of strategies is read. The list also holds each strategy's status, capital and Today's P&L. `"scheduled"`: on start, 30 minutes before each of the account's markets opens, 2 hours after each opens, and when you press **Refresh accounts** (or an account's own **Refresh**), for example after deploying a strategy. In between, only the positions of its strategies are read and a strategy's P&L is **added up from its legs** (when Tradetron's answer holds all of them; otherwise the listed figure stays); its status and capital stay as last listed. `"always"`: with every refresh, as before. The demo always does |
 | `listBeforeOpenMinutes` / `listAfterOpenMinutes` | `30` / `120` | The two moments of `"scheduled"` |
 | `idlePauseMinutes` | `5` | An open page that nobody uses for this many minutes (no click, key, scroll, tap or mouse movement) stops refreshing and says so, to save API calls. Using it again refreshes it at once. `0`: never pause. No effect with `"refreshWhenClosed": true` |
@@ -434,8 +434,10 @@ wrong password can't lock the account. In a public repository GitHub switches sc
 a commit.
 
 **On the website (Vercel).** Add `TT_BROKER_KEY` (the text of `broker-key.local`), `SUPABASE_URL` and
-`SUPABASE_SECRET_KEY` to the project's Environment Variables, then redeploy. The tab there always asks for a
-password, even with `noPasswords`, so the person needs one in `TT_PASSWORDS_JSON`.
+`SUPABASE_SECRET_KEY` to the project's Environment Variables, then redeploy. With `noPasswords`, the tab there asks for no password, so **anyone who has your page address can
+use your broker logins**: read the user ID and authenticator code, sign in, or change the login address and so
+trade in your broker account. Without `noPasswords` it asks for a
+password, so the person needs one in `TT_PASSWORDS_JSON`.
 
 The sign-in uses the requests of Shoonya's own login page, not a published API, so a change there can break it.
 

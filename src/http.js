@@ -338,8 +338,8 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         if (pathname.startsWith('/api/broker-logins')) {
           if (!brokers) return fail(res, 400, config.hosted ? 'To use this here, add SUPABASE_URL, SUPABASE_SECRET_KEY and TT_BROKER_KEY to the server\'s settings, then redeploy.' : 'Broker logins are not available here.');
           if (signIn && !who) return fail(res, 401, 'Open your own page to use your broker logins.');
-          // on the internet a password is asked for, also when noPasswords opens the rest of the page
-          if (config.hosted || publicServer) {
+          // on the internet a password is asked for, unless noPasswords opens the whole page, broker logins too
+          if ((config.hosted || publicServer) && !passwordless) {
             if (!signIn) return fail(res, 403, 'Turn on sign-in to use broker logins on a server.');
             if (!auth.hasPassword(who)) return fail(res, 403, `Set a password for ${who} (TT_PASSWORDS_JSON) to use broker logins on a server.`);
             const proven = Boolean(parseBasicAuth(req.headers.authorization)) || auth.sessionUser(parseCookies(req.headers.cookie)[cookieName(who)]) === who;
