@@ -8,6 +8,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ROOT, normalizeUsername } from './config.js';
 import { parseBasicAuth, parseCookies, SESSION_DAYS } from './auth.js';
+import { Favorites, FAVORITES_USER } from './favorites.js';
 import { freePath, renderFile, safeFileName } from './notifications.js';
 import { openApiSpec } from './openapi.js';
 
@@ -186,6 +187,7 @@ const forwardedProto = (req) => String(req.headers['x-forwarded-proto'] || '').s
  * launchExplorer: false in tests, so "Open exports folder" opens nothing.
  */
 export function createHandler({ dashboard, config, auth, host, port, launchExplorer = true, publicServer = false, brokers = null, sidFetcher = null }) {
+  const favorites = new Favorites(path.join(config.dataDir, 'favorites.json'));
   return async (req, res) => {
     const signIn = auth.enabled;
     // noPasswords (accounts.json): /u/<username>/ opens with no password, on any host. The username in the address is
@@ -233,7 +235,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
           // keep as is: fails the check below
         }
         pageUser = normalizeUsername(raw);
-        if (!pageUser || (passwordless && !auth.users.has(pageUser))) return fail(res, 404, 'No such page.');
+        if (!pageUser || (passwordless && !auth.users.has(pageUser) && pageUser !== FAVORITES_USER)) return fail(res, 404, 'No such page.');
         if (pageUser !== m[1] || m[2] == null) return redirect(res, `/u/${pageUser}${m[2] || '/'}${url.search}`);
         pathname = m[2];
       }
@@ -257,7 +259,7 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         } else if (pageUser) {
           const token = parseCookies(req.headers.cookie)[cookieName(pageUser)];
           if (auth.sessionUser(token) === pageUser) who = pageUser;
-          else if (passwordless && auth.users.has(pageUser)) who = pageUser; // noPasswords: the address is the key
+          else if (passwordless && (auth.users.has(pageUser) || pageUser === FAVORITES_USER)) who = pageUser; // noPasswords: the address is the key
         }
       }
 
@@ -322,7 +324,8 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
         }
         // with sign-in on, everything below sees only this person's accounts and export folder
         // (with localNoAuth and no sign-in: every account, and the exports folder itself)
-        const scope = signIn && who ? dashboard.forUser(who) : dashboard;
+        await favorites.load();
+        const scope = signIn && who ? (who === FAVORITES_USER && !auth.users.has(who) ? dashboard.forFavorites(favorites) : dashboard.forUser(who)) : dashboard;
         const exportDir = signIn && who ? path.join(config.exportDir, who) : config.exportDir;
         // nothing is fetched while no page is open: a page asking is what refreshes its accounts
         // (an address under /api/accounts/<id>/ is about that account only: only that one is refreshed)
@@ -343,6 +346,14 @@ export function createHandler({ dashboard, config, auth, host, port, launchExplo
             if (!proven) return fail(res, 403, 'Enter your dashboard password to use the broker logins.', { needPassword: true });
           }
           return await brokerApi(req, res, pathname, signIn ? who : null);
+        }
+        if (pathname === '/api/favorites') {
+          const ids = scope.workers.map((w) => w.account.id);
+          if (req.method === 'POST') {
+            const body = await readBody(req);
+            await favorites.set(body.kind, body.id, body.on !== false, ids);
+          }
+          return sendJson(res, 200, favorites.forAccounts(ids));
         }
         return await api(req, res, pathname, url, scope, exportDir);
       }

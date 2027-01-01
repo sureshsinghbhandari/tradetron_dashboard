@@ -36,7 +36,7 @@ const ui = {
   privacy: saved.privacy ?? false,
   openOnly: saved.openOnly ?? false,
   setFilter: typeof saved.setFilter === 'string' ? saved.setFilter : '',
-  favOnly: saved.favOnly === true,
+  favOnly: saved.favOnly === true || PAGE_USER === 'favorites',
   favAccounts: new Set(Array.isArray(saved.favAccounts) ? saved.favAccounts : []),
   favDeps: new Set(Array.isArray(saved.favDeps) ? saved.favDeps : []),
   view: ['positions', 'notifications', 'strategies', 'reports', 'broker'].includes(saved.view) ? saved.view : 'accounts',
@@ -692,6 +692,26 @@ function watchUse() {
   });
 }
 
+/** The stars live on the server, so every page (and /u/favorites/) sees the same ones. The first time, stars kept in this browser are sent up. */
+let favSynced = false;
+async function syncFavorites() {
+  try {
+    const f = await getJSON('api/favorites');
+    if (!favSynced) {
+      favSynced = true;
+      const local = [...ui.favAccounts].filter((id) => !f.accounts.includes(id)).map((id) => ({ kind: 'account', id }))
+        .concat([...ui.favDeps].filter((k) => !f.deps.includes(k)).map((id) => ({ kind: 'dep', id })));
+      for (const x of local) await fetch('api/favorites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...x, on: true }) }).catch(() => {});
+      if (local.length) return syncFavorites();
+    }
+    ui.favAccounts = new Set(f.accounts);
+    ui.favDeps = new Set(f.deps);
+    persistUi();
+  } catch {
+    // keep what is shown
+  }
+}
+
 async function poll() {
   clearTimeout(pollTimer);
   if (held && Date.now() >= liveUntil) {
@@ -711,6 +731,7 @@ async function poll() {
   } catch {
     serverDown = true;
   }
+  await syncFavorites();
   render();
   pollIn(POLL_MS);
 }
@@ -1377,7 +1398,7 @@ function renderView(m) {
   $('#btnCsv').hidden = ui.view !== 'positions' || !shownPosAccounts.length;
   $('#sortWrap').hidden = !grouped;
   const favBtn = $('#favOnlyBtn');
-  favBtn.hidden = ui.view !== 'accounts' && ui.view !== 'positions';
+  favBtn.hidden = (ui.view !== 'accounts' && ui.view !== 'positions') || PAGE_USER === 'favorites';
   favBtn.setAttribute('aria-pressed', String(ui.favOnly));
   favBtn.textContent = `${ui.favOnly ? '★' : '☆'} Favorites${ui.favAccounts.size + ui.favDeps.size ? ` (${ui.favAccounts.size + ui.favDeps.size})` : ''}`;
   const setSel = $('#setFilter');
@@ -2957,8 +2978,10 @@ function handleAction(target, ev) {
     ev.stopPropagation();
     const set = action === 'fav-account' ? ui.favAccounts : ui.favDeps;
     const id = action === 'fav-account' ? target.dataset.account : target.dataset.key;
-    set.has(id) ? set.delete(id) : set.add(id);
+    const on = !set.has(id);
+    on ? set.add(id) : set.delete(id);
     persistUi();
+    fetch('api/favorites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: action === 'fav-account' ? 'account' : 'dep', id, on }) }).catch(() => {});
     return render();
   }
   if (action === 'pause') return setHeld(!held);

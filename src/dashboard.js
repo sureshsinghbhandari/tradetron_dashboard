@@ -744,6 +744,15 @@ export class Dashboard {
     return view;
   }
 
+  /** The dashboard as the /u/favorites/ page sees it: only the accounts that have a star or a starred strategy. */
+  forFavorites(favorites) {
+    const view = Object.create(this);
+    view.username = 'favorites';
+    const ids = favorites.accountIds();
+    view.workers = this.workers.filter((w) => ids.has(w.account.id));
+    return view;
+  }
+
   /** Accounts by id or name (comma-separated, case-insensitive). Empty means all. */
   resolveAccounts(param) {
     const wanted = String(param || '').split(',').map((s) => s.trim()).filter(Boolean);
