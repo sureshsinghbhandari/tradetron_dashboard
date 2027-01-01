@@ -470,7 +470,8 @@ table.grid tfoot td { font-weight: 600; border-top: 1px solid var(--baseline); b
 .broker p { margin: 4px 0; font-size: 13px; }
 .broker-card { padding: 14px 16px; }
 .broker-url { overflow-wrap: anywhere; }
-.broker summary { cursor: pointer; font-size: 13px; margin-top: 6px; }
+.broker-time { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); gap: 4px; }
+.broker-time .broker-actions { margin-top: 0; }
 .broker-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 .broker-actions .grow { flex: 1; }
 .broker-last.ok b, .broker-code { color: var(--good, #0a7d33); }

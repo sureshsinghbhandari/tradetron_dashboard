@@ -14,6 +14,7 @@ export function createBrokerTab({ esc, hosted, stamp: when, render, fetchImpl = 
   let note = ''; // the last error or answer of an action
   const busy = new Set();
   const codes = new Map();
+  const saved = new Set(); // logins whose time was just saved
 
   const changed = () => {
     stamp += 1;
@@ -71,8 +72,7 @@ export function createBrokerTab({ esc, hosted, stamp: when, render, fetchImpl = 
       ${field('Broker user ID', 'userId', 'text', login.userId || '', 'FA12345')}
       ${field('Broker password', 'password', 'password', '', saved)}
       ${field('Authenticator secret key', 'totpSecret', 'password', '', saved || 'The long key, not the 6-digit code')}
-      <label><span>Run automatically every day at (IST, India time)</span><input name="runAt" type="time" value="${esc(login.id ? login.runAt : '08:30')}"></label>
-      <p class="muted">Leave the time empty to turn the automatic run off.</p>
+      ${login.id ? '' : '<label><span>Automatic daily run at (IST, India time)</span><input name="runAt" type="time" value="08:30"></label>'}
       <div class="broker-actions">
         <button class="btn primary" type="submit">Save</button>
         <button class="btn" type="button" data-action="broker-cancel">Cancel</button>
@@ -80,11 +80,16 @@ export function createBrokerTab({ esc, hosted, stamp: when, render, fetchImpl = 
     </form>`;
   }
 
-  /** "08:30" -> "8:30 AM" */
-  const clock = (t) => {
-    const [h, m] = t.split(':').map(Number);
-    return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
-  };
+  /** The automatic run of one login, on its card. */
+  function autoRun(l) {
+    if (!online) return '<p class="muted">Automatic daily run: not set up (needs Supabase, see the README).</p>';
+    return `<form class="broker-form broker-time" data-id="${esc(l.id)}">
+      <label><span><b>Automatic daily run (GitHub Actions)</b> at, IST (India time)</span>
+        <span class="broker-actions"><input name="runAt" type="time" value="${esc(l.runAt)}"><button class="btn" type="submit">Save time</button>
+          <span class="muted">${saved.has(l.id) ? 'Saved' : l.runAt ? 'On' : 'Off'}</span></span></label>
+      <p class="muted">GitHub checks every 15 minutes and often starts late, so leave some margin. Empty the time to turn it off.</p>
+    </form>`;
+  }
 
   function card(l) {
     if (editing === l.id) return `<div class="card broker-card">${form(l)}</div>`;
@@ -96,7 +101,6 @@ export function createBrokerTab({ esc, hosted, stamp: when, render, fetchImpl = 
     return `<div class="card broker-card">
       <div class="broker-head"><b>${esc(l.name)}</b> <span class="muted">${esc(l.userId)}</span></div>
       <p class="muted broker-url">${esc(l.authUrl)}</p>
-      <p>${!online ? '' : l.runAt ? `Runs daily at <b>${clock(l.runAt)} IST</b>` : 'Automatic run is off'}</p>
       ${last}
       <div class="broker-actions">
         <button class="btn primary" type="button" data-action="broker-run" data-value="${id}" ${running ? 'disabled' : ''}>${running ? 'Signing in…' : 'Generate token now'}</button>
@@ -106,6 +110,7 @@ export function createBrokerTab({ esc, hosted, stamp: when, render, fetchImpl = 
         <button class="btn ghost" type="button" data-action="broker-edit" data-value="${id}">Edit</button>
         <button class="btn ghost" type="button" data-action="broker-remove" data-value="${id}">Remove</button>
       </div>
+      ${autoRun(l)}
     </div>`;
   }
 
@@ -124,24 +129,6 @@ export function createBrokerTab({ esc, hosted, stamp: when, render, fetchImpl = 
       ${note ? `<div class="notice info"><span class="icon">i</span><div>${esc(note)}</div></div>` : ''}
       ${data.map(card).join('')}
       ${editing === 'new' ? `<div class="card broker-card">${form({})}</div>` : '<div><button class="btn" type="button" data-action="broker-add">Add broker login</button></div>'}
-      ${daily()}
-    </div>`;
-  }
-
-  function daily() {
-    const title = '<b>Automatic daily run (GitHub Actions)</b>';
-    if (online) {
-      return `<div class="card broker-card">${title}
-        <p>Logins are saved encrypted in your Supabase, where GitHub Actions reads them: <b>adding or changing one needs nothing else</b>.</p>
-        <p class="muted">Set each login’s time with <b>Edit</b>. GitHub checks every 15 minutes and often starts late, so set it well before you need the token.</p>
-        <details><summary class="muted">One-time GitHub setup</summary>
-          <p class="muted">In the repository, under <b>Settings → Secrets and variables → Actions</b>, add <code>SUPABASE_URL</code> and <code>SUPABASE_SECRET_KEY</code> (both from <code>supabase.local.json</code>) and <code>TT_BROKER_KEY</code>, copied with:</p>
-          <pre>Get-Content broker-key.local | Set-Clipboard</pre>
-        </details>
-      </div>`;
-    }
-    return `<div class="card broker-card">${title}
-      <p>Not set up yet: logins are saved on this PC only. Put your Supabase project's address and secret key in <code>supabase.local.json</code>, then restart the dashboard. Logins you have already added move there by themselves.</p>
     </div>`;
   }
 
@@ -197,12 +184,17 @@ export function createBrokerTab({ esc, hosted, stamp: when, render, fetchImpl = 
       changed();
       return load(true);
     }
-    const body = { id: el.dataset.id || undefined, ...Object.fromEntries(new FormData(el)) };
+    const id = el.dataset.id || undefined;
+    // the card's time form sends the rest as saved; an empty password and secret keep what is saved
+    const kept = el.classList.contains('broker-time') ? data?.find((l) => l.id === id) : null;
+    const body = { ...(kept && { name: kept.name, authUrl: kept.authUrl, userId: kept.userId }), id, ...Object.fromEntries(new FormData(el)) };
     note = '';
     // a refused save keeps the form and what was typed: only the message is added
     call('', body)
       .then(() => {
-        editing = null;
+        if (kept) saved.add(id);
+        else editing = null;
+        asked = 0;
         changed();
         load(true);
       })
