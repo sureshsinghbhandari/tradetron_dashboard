@@ -123,6 +123,79 @@ function scheduleExtSidPoll() {
 }
 
 /** <tr> rows for fetched external SIDs, appended inside the same deployments table. */
+/* Orders view of a shared SID: pick a counter, see its saved orders (fetched by the server into data/sid-data). */
+const IST_TIME = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+const extSideCls = (side) => (/^b/i.test(side || '') ? 'side-buy' : /^s/i.test(side || '') ? 'side-sell' : '');
+
+function extOrdersHtml(a, x, s) {
+  const sel = s.ordersSel?.[x.sid];
+  const list = s.counterList?.[x.sid];
+  if (!list) return '<div class="dim" style="padding:8px">Loading…</div>';
+  if (!list.length) return '<div class="dim" style="padding:8px">No orders saved yet. Press ↻ to fetch them.</div>';
+  const pnlOf = new Map((x.runCounters || []).map((r) => [Number(r.run_counter), r.pnl]));
+  const options = [...list].sort((p, q) => q - p).map((n) => {
+    const p = pnlOf.get(n);
+    return `<option value="${n}" ${n === sel ? 'selected' : ''}>Counter ${n}${p != null ? ` · ${money(p, 'INR', { sign: true })}` : ''}</option>`;
+  }).join('');
+  const picker = `<select class="ext-orders-pick" data-action="ext-orders-pick" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}">${options}</select>`;
+  const data = s.ordersCache?.[`${x.sid}/${sel}`];
+  let body;
+  if (data === 'loading' || data === undefined) body = '<div class="dim" style="padding:8px">Loading…</div>';
+  else if (data === 'error') body = '<div class="dim" style="padding:8px">Could not load this counter.</div>';
+  else {
+    const rows = [];
+    for (const [instrument, v] of Object.entries(data.instruments || {})) {
+      if (v?.error) { rows.push(`<tr><td>${esc(instrument)}</td><td colspan="7" class="neg">${esc(v.error)}</td></tr>`); continue; }
+      for (const p of v?.data?.positions || []) {
+        const qty = Math.abs(Number(p.quantity) || 0);
+        const signed = /^s/i.test(p.side || '') ? -qty : qty;
+        const status = (p.orders || []).map((o) => o.status).filter(Boolean);
+        const when = p.at ? IST_TIME.format(new Date(p.at)) : '—';
+        rows.push(`<tr><td>${esc(v.data.instrument || instrument)}</td><td>${esc(p.condition || '')}</td><td class="${extSideCls(p.side)}">${/^b/i.test(p.side || '') ? 'BUY' : /^s/i.test(p.side || '') ? 'SELL' : esc(p.side || '')}</td><td class="num">${int(signed)}</td><td class="num">${esc(String(p.price ?? ''))}</td><td class="num">${p.amount != null ? money(p.amount, 'INR', { decimals: 2 }) : '—'}</td><td>${esc(when)} IST</td><td>${esc([...new Set(status)].join(', ') || '—')}</td></tr>`);
+      }
+    }
+    body = rows.length
+      ? `<div class="table-wrap"><table class="ext-orders"><thead><tr><th>Instrument</th><th>Condition</th><th>Side</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th>Time</th><th>Status</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`
+      : '<div class="dim" style="padding:8px">No positions in this counter.</div>';
+  }
+  return `<div class="ext-orders-box"><div style="margin-bottom:6px">${picker}</div>${body}</div>`;
+}
+
+async function loadExtCounter(id, sid, n) {
+  const s = extSidState.get(id);
+  if (!s) return;
+  s.ordersCache = s.ordersCache || {};
+  const key = `${sid}/${n}`;
+  if (s.ordersCache[key] && s.ordersCache[key] !== 'error') return;
+  s.ordersCache[key] = 'loading';
+  render();
+  try {
+    const r = await fetch(`api/accounts/${encodeURIComponent(id)}/external-sids/${encodeURIComponent(sid)}/counter/${n}`);
+    const j = await r.json();
+    s.ordersCache[key] = r.ok && j.data ? j.data : 'error';
+  } catch { s.ordersCache[key] = 'error'; }
+  render();
+}
+
+async function toggleExtOrders(id, sid) {
+  const s = extSidState.get(id);
+  if (!s) return;
+  s.ordersOpen = { ...(s.ordersOpen || {}), [sid]: !s.ordersOpen?.[sid] };
+  render();
+  if (!s.ordersOpen[sid]) return;
+  try {
+    const r = await fetch(`api/accounts/${encodeURIComponent(id)}/external-sids/${encodeURIComponent(sid)}/counters`);
+    const j = await r.json();
+    const list = j.data?.counters || [];
+    s.counterList = { ...(s.counterList || {}), [sid]: list };
+    s.ordersSel = { ...(s.ordersSel || {}) };
+    if (list.length && !list.includes(s.ordersSel[sid])) s.ordersSel[sid] = list[list.length - 1];
+  } catch { s.counterList = { ...(s.counterList || {}), [sid]: [] }; }
+  render();
+  const n = s.ordersSel?.[sid];
+  if (n != null) loadExtCounter(id, sid, n);
+}
+
 function extSidTableRowsHtml(a) {
   const s = extSidState.get(a.id);
   if (!s?.sids?.length) return '';
@@ -130,6 +203,8 @@ function extSidTableRowsHtml(a) {
   return s.sids.map((x) => {
     const displayName = x.name || `SID ${x.sid}`;
     const fetchBtn = `<button class="btn small ghost" type="button" data-action="ext-sid-fetch" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" title="Re-fetch" ${x.fetching ? 'disabled' : ''} style="padding:1px 6px;font-size:11px">${x.fetching ? '…' : '↻'}</button>`;
+    const ordersOpen = Boolean(s.ordersOpen?.[x.sid]);
+    const ordersBtn = x.fetchedCounters > 0 ? `<button class="btn small ghost" type="button" data-action="ext-sid-orders" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" aria-expanded="${ordersOpen}" title="Show the saved orders" style="padding:1px 6px;font-size:11px">Orders ${ordersOpen ? '▾' : '▸'}</button>` : '';
     const removeBtn = `<button class="btn ghost" type="button" data-action="ext-sid-remove" data-account="${esc(a.id)}" data-sid="${esc(x.sid)}" title="Remove SID ${esc(x.sid)}" style="padding:1px 5px;font-size:12px">×</button>`;
     const progress = x.fetching && x.progress ? ` · <span style="color:var(--ink-2)">${esc(x.progress)}</span>` : '';
     const err = x.error ? ` · <span class="neg" title="${esc(x.error)}">Error</span>` : '';
@@ -141,7 +216,7 @@ function extSidTableRowsHtml(a) {
     const allTone = tone(x.totalPnl);
     return `<tr class="dep-row ext-sid-dep">
         <td class="d-caret">${removeBtn}</td>
-        <td class="d-name">${esc(displayName)}<span class="badge">External</span>${fetchBtn}${counterLine}</td>
+        <td class="d-name">${esc(displayName)}<span class="badge">External</span>${fetchBtn}${ordersBtn}${counterLine}</td>
         <td class="d-status">${statusCell}</td>
         <td class="num d-legs">${x.maxCounter != null ? int(x.maxCounter) : dash}</td>
         <td class="num amt d-pnl">${dash}</td>
@@ -151,7 +226,7 @@ function extSidTableRowsHtml(a) {
         <td class="num d-roi">${dash}</td>
         <td class="num d-mroi">${dash}</td>
         <td class="num d-aroi">${dash}</td>
-      </tr>`;
+      </tr>${ordersOpen ? `<tr class="ext-orders-row"><td></td><td colspan="10">${extOrdersHtml(a, x, s)}</td></tr>` : ''}`;
   }).join('');
 }
 
@@ -2428,6 +2503,16 @@ function bindControls() {
     render();
   };
   $('#btnExpandAll').addEventListener('click', () => foldAll(true));
+  $('#view').addEventListener('change', (e) => {
+    const pick = e.target.closest?.('[data-action="ext-orders-pick"]');
+    if (!pick) return;
+    const { account: id, sid } = pick.dataset;
+    const st = extSidState.get(id);
+    if (!st) return;
+    st.ordersSel = { ...(st.ordersSel || {}), [sid]: Number(pick.value) };
+    loadExtCounter(id, sid, Number(pick.value));
+    render();
+  });
   $('#view').addEventListener('submit', (e) => {
     broker.onSubmit(e);
     // External SID add form
@@ -2724,6 +2809,11 @@ function handleAction(target, ev) {
     fetch(`api/accounts/${encodeURIComponent(id)}/external-sids/${encodeURIComponent(sid)}`, { method: 'DELETE' })
       .then((r) => r.ok ? loadExtSids(id) : r.json().then((j) => { throw new Error(j.error || `HTTP ${r.status}`); }))
       .catch((err) => alert(`Could not remove SID: ${err.message}`));
+    return;
+  }
+  if (action === 'ext-sid-orders') {
+    ev.stopPropagation();
+    toggleExtOrders(target.dataset.account, target.dataset.sid);
     return;
   }
   if (action === 'ext-sid-fetch') {
